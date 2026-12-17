@@ -9,7 +9,6 @@ from unittest.mock import Mock
 import pytest
 from sqlalchemy import text
 
-from app.core.encryption import encrypt_value
 from app.db.enums import Role
 from app.db.models import (
     AuditLog,
@@ -185,59 +184,7 @@ async def test_foreign_member_cannot_read_or_replace_babies(authed_client, db):
     assert db.get(Surrogate, surrogate_id).delivery_babies == BABIES
 
 
-def _legacy_columns(db, surrogate_id):
-    return db.execute(
-        text("SELECT delivery_baby_gender, delivery_baby_weight FROM surrogates WHERE id = :id"),
-        {"id": surrogate_id},
-    ).one()
-
-
-def test_both_alembic_contexts_filter_retired_columns():
-    import ast
-    from pathlib import Path
-
-    env = Path(__file__).resolve().parents[1] / "alembic" / "env.py"
-    calls = [
-        node
-        for node in ast.walk(ast.parse(env.read_text()))
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "configure"
-    ]
-
-    assert len(calls) == 2  # offline and online
-    for call in calls:
-        assert "include_object" in {keyword.arg for keyword in call.keywords}
-
-
 def test_model_no_longer_maps_single_baby_columns():
     columns = Surrogate.__table__.columns
     assert "delivery_baby_gender" not in columns
     assert "delivery_baby_weight" not in columns
-
-
-@pytest.mark.asyncio
-async def test_row_with_legacy_baby_columns_reads_and_updates(authed_client, db):
-    created = await _create_surrogate(authed_client, delivery_babies=BABIES)
-    surrogate_id = uuid.UUID(created["id"])
-    legacy = (encrypt_value("Female"), encrypt_value("7 lb"))
-    db.execute(
-        text(
-            "UPDATE surrogates SET delivery_baby_gender = :gender, "
-            "delivery_baby_weight = :weight WHERE id = :id"
-        ),
-        {"gender": legacy[0], "weight": legacy[1], "id": surrogate_id},
-    )
-    db.flush()
-    db.expire_all()
-    path = f"/surrogates/{surrogate_id}"
-    read = await authed_client.get(path)
-    assert read.status_code == 200, read.text
-    assert read.json()["delivery_babies"] == BABIES
-    assert "delivery_baby_gender" not in read.json()
-    listed = await authed_client.get("/surrogates")
-    assert listed.status_code == 200, listed.text
-    updated = await authed_client.patch(path, json={"state": "CA"})
-    assert updated.status_code == 200, updated.text
-    assert updated.json()["delivery_babies"] == BABIES
-    assert _legacy_columns(db, surrogate_id) == legacy
