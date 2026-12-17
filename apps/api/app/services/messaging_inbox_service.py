@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.db.models import IntakeLead, MetaLead, Surrogate, TwilioRoute
@@ -235,7 +236,7 @@ def _conversation_rows(
             )
             .limit(limit)
             .offset(offset)
-        ).tuples()
+        )
     )
     return rows, int(total)
 
@@ -254,7 +255,7 @@ def _last_messages(
             MessagingMessage.organization_id == organization_id,
             MessagingMessage.conversation_id.in_(conversation_ids),
         )
-        .distinct(MessagingMessage.conversation_id)
+        .ext(distinct_on(MessagingMessage.conversation_id))
         .order_by(
             MessagingMessage.conversation_id,
             MessagingMessage.created_at.desc(),
@@ -387,7 +388,7 @@ def _get_conversation_row(
     ).one_or_none()
     if row is None:
         raise MessagingInboxNotFound("Conversation not found")
-    return row._tuple()
+    return row
 
 
 def _media_by_message(
