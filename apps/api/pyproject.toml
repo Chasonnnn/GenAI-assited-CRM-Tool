@@ -62,7 +62,7 @@ dependencies = [
     "tzdata==2026.6",
     "holidays==0.111",
     # Rate limiting (distributed storage for multi-worker setups)
-    "redis==7.4.1",
+    "redis==8.2.1",
     # Export storage (S3)
     "boto3==1.45.1",
     # Image processing (EXIF stripping)
