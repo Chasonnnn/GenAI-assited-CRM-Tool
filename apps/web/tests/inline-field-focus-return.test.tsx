@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { useState } from "react"
+import { createPortal } from "react-dom"
 import { describe, expect, it, vi } from "vitest"
 
 import { InlineDateField } from "@/components/inline-date-field"
 import { InlineEditField } from "@/components/inline-edit-field"
+import { useInlineEditorFocus } from "@/lib/hooks/use-inline-editor-focus"
 import {
     InlineHeightField,
     InlineRaceField,
@@ -424,5 +427,86 @@ describe("inline field focus when the user leaves (Chromium blur)", () => {
         fireEvent.click(option)
         await waitFor(() => expect(onSave).toHaveBeenCalledWith("b"))
         await waitFor(() => expect(screen.getByRole("button", { name: "Edit Education" })).toHaveFocus())
+    })
+})
+
+/** An editor with a portal child, as a select list or calendar has. */
+function PortalEditor() {
+    const [open, setOpen] = useState(false)
+    const { returnTargetRef, editorProps, requestReturn, returnFocusOnClose } =
+        useInlineEditorFocus<HTMLButtonElement>(open)
+    if (!open) {
+        return (
+            <button type="button" ref={returnTargetRef} onClick={() => setOpen(true)}>
+                Edit probe
+            </button>
+        )
+    }
+    return (
+        <div {...editorProps}>
+            <button type="button" onClick={requestReturn}>
+                Request
+            </button>
+            <button
+                type="button"
+                onClick={() => {
+                    returnFocusOnClose()
+                    setOpen(false)
+                }}
+            >
+                Close
+            </button>
+            {createPortal(<button type="button">In portal</button>, document.body)}
+        </div>
+    )
+}
+
+/** A mouse press on a focusable control: pointerdown, then focusin, in one task. */
+function pressInside(element: HTMLElement) {
+    fireEvent.pointerDown(element)
+    act(() => element.focus())
+}
+
+describe("inline field focus when a click stays inside the editor", () => {
+    it("returns focus after a click into the field while a Save-button save runs", async () => {
+        const save = deferred()
+        const input = renderTextWithNeighbours(vi.fn(() => save.promise))
+        fireEvent.change(input, { target: { value: "Updated" } })
+        const saveButton = screen.getByRole("button", { name: "Save Name" })
+        act(() => saveButton.focus())
+        fireEvent.click(saveButton)
+        pressInside(input)
+        fireEvent.click(input)
+        await flushOutsideChecks()
+        await act(async () => save.resolve())
+        await waitFor(() => expect(screen.getByRole("button", { name: "Edit Name" })).toHaveFocus())
+    })
+
+    it("returns focus after a click on a portal child while a return is pending", async () => {
+        render(<PortalEditor />)
+        fireEvent.click(screen.getByRole("button", { name: "Edit probe" }))
+        fireEvent.click(screen.getByRole("button", { name: "Request" }))
+        const portalButton = screen.getByRole("button", { name: "In portal" })
+        pressInside(portalButton)
+        fireEvent.click(portalButton)
+        await flushOutsideChecks()
+        fireEvent.click(screen.getByRole("button", { name: "Close" }))
+        expect(screen.getByRole("button", { name: "Edit probe" })).toHaveFocus()
+    })
+
+    it("still cancels the return after a click outside while a return is pending", async () => {
+        render(
+            <>
+                <PortalEditor />
+                <input aria-label="Notes" />
+            </>,
+        )
+        fireEvent.click(screen.getByRole("button", { name: "Edit probe" }))
+        fireEvent.click(screen.getByRole("button", { name: "Request" }))
+        const notes = screen.getByRole("textbox", { name: "Notes" })
+        pressInside(notes)
+        await flushOutsideChecks()
+        fireEvent.click(screen.getByRole("button", { name: "Close" }))
+        expect(notes).toHaveFocus()
     })
 })

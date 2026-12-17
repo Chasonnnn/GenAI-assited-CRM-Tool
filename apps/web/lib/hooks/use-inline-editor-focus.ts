@@ -18,7 +18,9 @@ import { useCallback, useEffect, useMemo, useRef, type FocusEvent, type PointerE
 export function useInlineEditorFocus<T extends HTMLElement = HTMLElement>(active: boolean) {
     const requestedRef = useRef(false)
     const returnPendingRef = useRef(false)
-    const seenInsideRef = useRef<Event | null>(null)
+    // Every event the editor's own handlers saw. A click sends pointerdown and focusin in one task,
+    // so keeping only the last event would count the pointerdown as outside.
+    const seenInsideRef = useRef(new WeakSet<Event>())
 
     useEffect(() => {
         if (!active) return
@@ -27,7 +29,7 @@ export function useInlineEditorFocus<T extends HTMLElement = HTMLElement>(active
         const onOutsideCandidate = (event: Event) => {
             if (!requestedRef.current) return
             setTimeout(() => {
-                if (seenInsideRef.current !== event) requestedRef.current = false
+                if (!seenInsideRef.current.has(event)) requestedRef.current = false
             }, 0)
         }
         document.addEventListener("focusin", onOutsideCandidate, true)
@@ -64,10 +66,10 @@ export function useInlineEditorFocus<T extends HTMLElement = HTMLElement>(active
     const editorProps = useMemo(
         () => ({
             onFocus: (event: FocusEvent<HTMLElement>) => {
-                seenInsideRef.current = event.nativeEvent
+                seenInsideRef.current.add(event.nativeEvent)
             },
             onPointerDown: (event: PointerEvent<HTMLElement>) => {
-                seenInsideRef.current = event.nativeEvent
+                seenInsideRef.current.add(event.nativeEvent)
             },
         }),
         [],
