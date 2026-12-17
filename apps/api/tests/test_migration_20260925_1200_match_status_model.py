@@ -11,8 +11,9 @@ from alembic import command
 from app.db.enums import AuditEventType
 from app.db.models import AutomationWorkflow
 from app.services import audit_service, pipeline_service, version_service
-from tests.test_match_events import _create_case, _create_intended_parent
+from tests.test_match_events import _create_intended_parent
 from tests.test_migration_20260829_donor_module import _alembic_config, _insert_donor_fixture
+from tests.test_migration_20260905_match_cases import _insert_surrogate
 from tests.test_migration_20260920_workflow_template_subject_type import _insert_template
 
 REVISION = "20260925_1200_match_status_model"
@@ -51,7 +52,9 @@ def test_upgrade_preserves_reasons_history_and_rejects_unknown_statuses(
                     ]
                 ):
                     ip = _create_intended_parent(db, org_id)
-                    surrogate = None if donor else _create_case(db, org_id, user_id, stage)
+                    surrogate_id = (
+                        None if donor else _insert_surrogate(connection, org_id, user_id, stage)
+                    )
                     match_id = uuid4()
                     rejection_reason = "Not a fit" if label == "rejected" else None
                     closure_reason = "Another match accepted" if label == "auto_closed" else None
@@ -67,7 +70,7 @@ def test_upgrade_preserves_reasons_history_and_rejects_unknown_statuses(
                             "id": match_id,
                             "org": org_id,
                             "number": f"M{10001 + index}",
-                            "surrogate": surrogate.id if surrogate else None,
+                            "surrogate": surrogate_id,
                             "donor": fixture["donor_id"] if donor else None,
                             "kind": "donor" if donor else "surrogate",
                             "ip": ip.id,
