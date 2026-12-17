@@ -1,7 +1,7 @@
 {
   "name": "my-v0-project",
   "version": "0.3.0",
-  "packageManager": "pnpm@12.9.1",
+  "packageManager": "pnpm@12.29.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -14,8 +14,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "typecheck:tests": "tsc --noEmit --incremental false -p tests/tsconfig.json",
     "typecheck:compat": "tsc6 --noEmit",
-    "test": "NODE_OPTIONS=--no-experimental-webstorage vitest run",
-    "test:watch": "NODE_OPTIONS=--no-experimental-webstorage vitest",
+    "test": "NODE_OPTIONS=--no-webstorage vitest run",
+    "test:watch": "NODE_OPTIONS=--no-webstorage vitest",
     "test:all": "pnpm run test",
     "test:e2e": "E2E_TELEMETRY_DISABLED=1 e2e run",
     "check": "pnpm run typecheck && pnpm run typecheck:tests && pnpm run lint && pnpm run test",
@@ -62,7 +62,7 @@
     "@tanstack/react-query-devtools": "^5.108.7",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^24.13.3",
+    "@types/node": "^26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@typescript/native": "npm:typescript@7.0.2",

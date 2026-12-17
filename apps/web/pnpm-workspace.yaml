@@ -29,3 +29,8 @@ allowBuilds:
   lightningcss: true
   msw: false
   sharp: true
+permissions:
+  e2e:
+    skills: false
+lockfile:
+  includeResolutionSettings: true

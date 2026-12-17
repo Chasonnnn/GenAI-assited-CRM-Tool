@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -48,7 +47,7 @@ def test_api_images_pin_python_and_uv_versions() -> None:
 
 def test_web_dockerfile_pins_node_and_optimizes_cache() -> None:
     content = _read("apps/web/Dockerfile")
-    expected = "FROM node:24.18.0-bookworm-slim"
+    expected = "FROM node:26.15.0-bookworm-slim"
     assert f"{expected} AS builder" in content
     assert f"{expected} AS runner" in content
 
@@ -66,11 +65,14 @@ def test_web_dockerfile_pins_node_and_optimizes_cache() -> None:
 
 def test_web_dockerfile_uses_the_repository_pnpm_release_for_frozen_installs() -> None:
     content = _read("apps/web/Dockerfile")
-    package = json.loads(_read("apps/web/package.json"))
-    pnpm_release = package["packageManager"].split("+")[0]
+    copy_idx = content.find("COPY scripts/install-pnpm.mjs /tmp/install-pnpm.mjs")
+    setup_idx = content.find("RUN node /tmp/install-pnpm.mjs /opt/pnpm")
+    install_idx = content.find("RUN pnpm install --frozen-lockfile\n")
 
-    assert f"corepack prepare {pnpm_release} --activate" in content
-    assert "RUN pnpm install --frozen-lockfile\n" in content
+    # Node 25 and later ship no Corepack; the pinned installer checks the pnpm archive digest.
+    assert "corepack" not in content
+    assert -1 < copy_idx < setup_idx < install_idx
+    assert 'ENV PATH="/opt/pnpm:${PATH}"' in content
     assert "--config.optional" not in content
 
 

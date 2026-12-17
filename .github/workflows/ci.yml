@@ -362,14 +362,13 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
-          node-version: '24.18.0'
+          node-version: '26.15.0'
           package-manager-cache: false
 
-      - name: Enable pnpm via corepack
-        working-directory: apps/web
+      - name: Install pnpm
         run: |
-          corepack enable
-          corepack prepare pnpm@12.9.1 --activate
+          node scripts/install-pnpm.mjs "$RUNNER_TEMP/pnpm"
+          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
       
       - name: Install dependencies
         working-directory: apps/web
@@ -416,14 +415,13 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
-          node-version: '24.18.0'
+          node-version: '26.15.0'
           package-manager-cache: false
 
-      - name: Enable pnpm via corepack
-        working-directory: apps/web
+      - name: Install pnpm
         run: |
-          corepack enable
-          corepack prepare pnpm@12.9.1 --activate
+          node scripts/install-pnpm.mjs "$RUNNER_TEMP/pnpm"
+          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
 
       - name: Install dependencies
         working-directory: apps/web
@@ -455,14 +453,13 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
-          node-version: '24.18.0'
+          node-version: '26.15.0'
           package-manager-cache: false
 
-      - name: Enable pnpm via corepack
-        working-directory: apps/web
+      - name: Install pnpm
         run: |
-          corepack enable
-          corepack prepare pnpm@12.9.1 --activate
+          node scripts/install-pnpm.mjs "$RUNNER_TEMP/pnpm"
+          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
 
       - name: Install dependencies
         working-directory: apps/web
@@ -540,15 +537,14 @@ jobs:
         if: env.RUN_FRONTEND == 'true'
         uses: actions/setup-node@v6
         with:
-          node-version: '24.18.0'
+          node-version: '26.15.0'
           package-manager-cache: false
 
-      - name: Enable pnpm via corepack
+      - name: Install pnpm
         if: env.RUN_FRONTEND == 'true'
-        working-directory: apps/web
         run: |
-          corepack enable
-          corepack prepare pnpm@12.9.1 --activate
+          node scripts/install-pnpm.mjs "$RUNNER_TEMP/pnpm"
+          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
       
       - name: Run Oxlint
         if: env.RUN_FRONTEND == 'true'
@@ -656,15 +652,14 @@ jobs:
         if: env.RUN_FRONTEND == 'true'
         uses: actions/setup-node@v6
         with:
-          node-version: '24.18.0'
+          node-version: '26.15.0'
           package-manager-cache: false
 
-      - name: Enable pnpm via corepack
+      - name: Install pnpm
         if: env.RUN_FRONTEND == 'true'
-        working-directory: apps/web
         run: |
-          corepack enable
-          corepack prepare pnpm@12.9.1 --activate
+          node scripts/install-pnpm.mjs "$RUNNER_TEMP/pnpm"
+          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
 
       - name: Install frontend dependencies
         if: env.RUN_FRONTEND == 'true'

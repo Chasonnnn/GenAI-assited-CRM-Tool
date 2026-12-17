@@ -59,7 +59,7 @@ def test_web_builder_uses_one_immutable_cache_seed_for_both_stages(build_web, pu
     seed = (
         "registry.example/crm/web@sha256:" + "a" * 64
         if pull_status == "0"
-        else "node:24.18.0-bookworm-slim"
+        else "node:26.15.0-bookworm-slim"
     )
     for call in builds:
         assert f"NEXT_CACHE_IMAGE={seed}" in call

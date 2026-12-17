@@ -548,23 +548,25 @@ def test_ci_backend_coverage_floors_read_the_xml_totals(tmp_path) -> None:
         assert (result.returncode == 0) == passes
 
 
-def test_ci_uses_the_repository_pnpm_release() -> None:
+def test_ci_installs_the_repository_pnpm_release() -> None:
     workflow = CI_WORKFLOW.read_text()
-    package = json.loads((ROOT / "apps/web/package.json").read_text())
-    expected_version = package["packageManager"].split("@", 1)[1].split("+", 1)[0]
+    node_setups = workflow.count("uses: actions/setup-node@v6")
+    pnpm_installs = workflow.count('node scripts/install-pnpm.mjs "$RUNNER_TEMP/pnpm"')
 
-    prepared_versions = set(re.findall(r"corepack prepare pnpm@([^ ]+) --activate", workflow))
+    # Node 25 and later ship no Corepack; every job with Node installs the pinned pnpm.
+    assert "corepack" not in workflow
+    assert node_setups and pnpm_installs == node_setups
 
-    assert prepared_versions == {expected_version}
 
-
-def test_package_manager_is_corepack_compatible_and_mise_checksum_pinned() -> None:
+def test_package_manager_matches_mise_and_the_pnpm_installer() -> None:
     package = json.loads((ROOT / "apps/web/package.json").read_text())
     mise_config = tomllib.loads((ROOT / "mise.toml").read_text())
     mise_lock = tomllib.loads((ROOT / "mise.lock").read_text())
+    installer = (ROOT / "scripts/install-pnpm.mjs").read_text()
     pnpm_version = mise_config["tools"]["pnpm"]
 
     assert package["packageManager"] == f"pnpm@{pnpm_version}"
+    assert f'const PNPM_VERSION = "{pnpm_version}"' in installer
 
     locked_pnpm = mise_lock["tools"]["pnpm"]
     assert len(locked_pnpm) == 1
@@ -578,6 +580,9 @@ def test_package_manager_is_corepack_compatible_and_mise_checksum_pinned() -> No
     assert set(locked_platforms) == set(mise_config["settings"]["lockfile_platforms"])
     for platform in locked_platforms.values():
         assert re.fullmatch(r"sha256:[0-9a-f]{64}", platform["checksum"])
+
+    linux_x64_digest = locked_platforms["linux-x64"]["checksum"].removeprefix("sha256:")
+    assert f'"linux-x64": "{linux_x64_digest}"' in installer
 
 
 def test_ci_uses_the_repository_mise_runtime_versions() -> None:
