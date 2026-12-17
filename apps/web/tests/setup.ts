@@ -66,6 +66,9 @@ vi.mock('@/lib/context/ai-context', () => ({
 // jsdom 31 schedules rendering frames with the global setTimeout. A frame requested while a test
 // uses fake timers holds a fake timer that never fires after vi.useRealTimers(), and every later
 // requestAnimationFrame in the worker then waits on it. Start each test with a fresh scheduler.
+// Remove this block when jsdom schedules frames without the global setTimeout, or when no test
+// requests a frame under fake timers. Check by deleting the block and running
+// `pnpm test -- --maxWorkers=1`: the serial run must pass (with jsdom 31.3.0 it fails 53 tests).
 const jsdomWindow = window as typeof window & { _renderingScheduler?: object; _document?: object }
 
 afterEach(() => {

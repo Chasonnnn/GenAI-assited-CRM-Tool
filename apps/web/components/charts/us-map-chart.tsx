@@ -140,7 +140,7 @@ export function USMapChart({
                                             fill={fillColor}
                                             stroke="#d4d4d4"
                                             strokeWidth={0.5}
-                                            className="cursor-pointer outline-none hover:fill-[#60a5fa] focus:fill-[#60a5fa]"
+                                            className="cursor-pointer outline-none hover:fill-[#60a5fa] focus-visible:fill-[#60a5fa]"
                                             onMouseEnter={() => {
                                                 // Could add tooltip state here
                                             }}

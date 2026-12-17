@@ -38,7 +38,9 @@ describe("USMapChart", () => {
         expect(newYork).toHaveAttribute("fill", "#f5f5f5")
         for (const state of [california, newYork]) {
             expect(state).toHaveAttribute("d", expect.stringMatching(/^M/))
-            expect(state).toHaveClass("cursor-pointer", "outline-none", "hover:fill-[#60a5fa]", "focus:fill-[#60a5fa]")
+            expect(state).toHaveClass("cursor-pointer", "outline-none", "hover:fill-[#60a5fa]", "focus-visible:fill-[#60a5fa]")
+            // A click must not keep the hover color: only keyboard focus highlights a state.
+            expect(state).not.toHaveClass("focus:fill-[#60a5fa]")
             expect(state).not.toHaveAttribute("style")
             expect(state).toHaveAttribute("tabindex", "0")
         }
