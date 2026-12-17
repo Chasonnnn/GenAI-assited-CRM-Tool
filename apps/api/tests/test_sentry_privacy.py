@@ -250,6 +250,8 @@ async def test_breadcrumbs_carry_no_query_string_client_ip_email_or_access_line(
     sentry_capture, caplog
 ):
     caplog.set_level(logging.INFO)
+    # Production quiets httpx; INFO here proves the hook on its request lines.
+    caplog.set_level(logging.INFO, logger="httpx")
     await _call_token_route(_token_app(_outbound_and_redis_calls))
 
     payload = _payload(sentry_capture)
@@ -269,6 +271,8 @@ async def test_breadcrumbs_carry_no_query_string_client_ip_email_or_access_line(
 @pytest.mark.asyncio
 async def test_spans_carry_route_template_without_query_token_or_referer(sentry_capture, caplog):
     caplog.set_level(logging.INFO)
+    # Production quiets httpx; INFO here proves the hook on its request lines.
+    caplog.set_level(logging.INFO, logger="httpx")
     await _call_token_route(_token_app(_outbound_and_redis_calls))
 
     payload = _payload(sentry_capture)

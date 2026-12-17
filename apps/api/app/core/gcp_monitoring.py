@@ -12,6 +12,16 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+# These HTTP clients log each request URL, query string included, at INFO. Some
+# provider calls carry credentials in the query string (Meta access_token).
+URL_LOGGING_HTTP_LOGGERS = ("httpx", "httpx2")
+
+
+def quiet_url_logging_http_clients() -> None:
+    """Keep request URLs out of logs; client warnings and errors still log."""
+    for name in URL_LOGGING_HTTP_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+
 
 @dataclass(frozen=True)
 class MonitoringClients:
@@ -71,8 +81,18 @@ def setup_gcp_monitoring(service_name: str) -> MonitoringClients:
     """
     Initialize GCP Cloud Logging and Error Reporting.
 
+    The API and the worker both call this at startup. It also quiets the HTTP
+    client loggers, after Cloud Logging setup, whether monitoring is on or off.
+
     Returns MonitoringClients with logging_enabled and an optional error_reporter.
     """
+    try:
+        return _setup_gcp_monitoring(service_name)
+    finally:
+        quiet_url_logging_http_clients()
+
+
+def _setup_gcp_monitoring(service_name: str) -> MonitoringClients:
     if not _monitoring_enabled():
         return MonitoringClients(error_reporter=None, logging_enabled=False)
 
