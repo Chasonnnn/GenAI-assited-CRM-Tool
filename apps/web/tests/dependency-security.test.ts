@@ -51,7 +51,7 @@ function compareVersions(left: string, right: string): number {
 
 describe("Dependency security guards", () => {
     it.each([
-        ["sharp", "0.35.5"],
+        ["sharp", "0.35.6"],
         ["@tiptap/core", "3.30.5"],
         ["baseline-browser-mapping", "2.11.0"],
         ["happy-dom", "21.0.4"],
@@ -199,8 +199,8 @@ describe("Dependency security guards", () => {
 
         expect(nextVersion).toBeDefined()
         expect(bundleAnalyzerVersion).toBeDefined()
-        expect(compareVersions(nextVersion!, "16.4.1")).toBeGreaterThanOrEqual(0)
-        expect(compareVersions(bundleAnalyzerVersion!, "16.4.1")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(nextVersion!, "16.5.2")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(bundleAnalyzerVersion!, "16.5.2")).toBeGreaterThanOrEqual(0)
     })
 
     it("holds React and TypeScript on the validated compatibility line", () => {

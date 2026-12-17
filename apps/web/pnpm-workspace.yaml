@@ -31,7 +31,7 @@ overrides:
   js-yaml: 4.2.0
   "@babel/core": 8.0.1
   "markdown-it>linkify-it": 5.0.2
-  "next>sharp": 0.35.5
+  "next>sharp": 0.35.6
   "e2e>zod": 4.6.6
 
 packageExtensions:
