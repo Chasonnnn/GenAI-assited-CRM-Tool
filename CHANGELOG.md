@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.91.90](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/compare/surrogacy-crm-platform-v0.91.89...surrogacy-crm-platform-v0.91.90) (2026-12-17)
+
+
+### Features
+
+* record delivery details for each baby and let intended parents at Delivered accept a match ([#874](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/874)) ([11c1a8e](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/11c1a8e0bddbd77a61682e5257a16786278116b7))
+
+
+### Bug Fixes
+
+* consolidate validated fixes from bot PRs [#868](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/868) [#869](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/869) [#870](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/870) [#871](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/871) ([#872](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/872)) ([3279fa6](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/3279fa68a5d10490b631c90f7fdc5210973f8f63))
+* keep tokens, URLs and provider text out of logs and Sentry ([#877](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/877)) ([e947da0](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/e947da046f571fa91f9a12e87624bde2b3fbf1cf))
+* provider error storage, inline edit focus, match title layout, and Terraform Redis and load balancer settings ([#878](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/878)) ([8405e71](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/8405e71fd11a7b1845aca2c28d27600df239afc4))
+* upgrade dependencies past open security advisories ([#875](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/875)) ([e148e83](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/e148e83c9e5b9b121fe9070d35a59d031c7db339))
+
+
+### Maintenance
+
+* move the web and API dependencies to their latest versions ([#876](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/876)) ([a31416d](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/a31416da808e77f3dd3ac844483ff0913371ee84))
+
 ## [0.91.89](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/compare/surrogacy-crm-platform-v0.91.88...surrogacy-crm-platform-v0.91.89) (2026-11-07)
 
 
