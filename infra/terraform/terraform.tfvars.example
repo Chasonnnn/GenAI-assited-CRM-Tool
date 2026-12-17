@@ -90,6 +90,12 @@ enable_domain_mapping = true
 # For pre-existing buckets, keep manage_storage_buckets=false and still set:
 # storage_service_account_email = "crm-storage-sa@your-project-id.iam.gserviceaccount.com"
 
+# Redis version (optional). Set it to the live version of crm-redis.
+# Read the live value with:
+#   gcloud redis instances describe crm-redis --region <region> --format='value(redisVersion)'
+# A value that differs from the live version upgrades the instance on apply.
+# redis_version = "REDIS_7_2"
+
 # Private Service Access (optional override)
 # private_service_access_address = "10.10.0.0"
 # private_service_access_prefix_length = 16

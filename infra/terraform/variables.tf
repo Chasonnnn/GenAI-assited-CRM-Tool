@@ -334,6 +334,17 @@ variable "redis_memory_size_gb" {
   default     = 1
 }
 
+variable "redis_version" {
+  description = "Redis version of the crm-redis instance, for example REDIS_7_2. Set it to the live version. Null leaves the version to the provider and changes nothing on apply."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.redis_version == null || can(regex("^REDIS_[0-9]+_[0-9]+$", var.redis_version))
+    error_message = "redis_version must be null or have the form REDIS_<major>_<minor>, for example REDIS_7_2."
+  }
+}
+
 variable "vpc_connector_cidr" {
   description = "CIDR range for the VPC connector used by Cloud Run."
   type        = string
