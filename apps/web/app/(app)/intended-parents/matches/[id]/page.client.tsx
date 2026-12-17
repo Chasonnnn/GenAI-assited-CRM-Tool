@@ -119,9 +119,10 @@ function MatchDetailHeader({
                     <ArrowLeftIcon className="mr-1 size-4" aria-hidden="true" />
                     Matches
                 </Button>
-                {/* Full row on phones so the title wraps across the width instead of a narrow column. */}
-                <div className="min-w-0 flex-1 basis-full flex flex-wrap items-center gap-2 sm:basis-0">
-                    <h1 className="text-xl font-semibold">
+                {/* Full row on phones. From sm up the title keeps 16rem; when the row has no room for the
+                    status and actions beside it, they move below it as one group instead of squeezing it. */}
+                <div className="min-w-0 flex-1 basis-full flex flex-wrap items-center gap-2 sm:basis-64">
+                    <h1 className="min-w-0 break-words text-xl font-semibold">
                         {(match.match_kind === "donor" ? match.donor_name || "Donor" : match.surrogate_name || "Surrogate")} ↔ {match.ip_name || "Intended Parents"}
                     </h1>
                     <span className="text-sm text-muted-foreground">
@@ -133,11 +134,13 @@ function MatchDetailHeader({
                         </StageBadge>
                     )}
                 </div>
-                <Badge className={getMatchStatusBadgeClassName(match.status)}>
-                    {getMatchStatusLabel(match.status)}
-                </Badge>
-                <MatchConflictBadge show={match.surrogate_has_accepted_match} />
-                <MatchActionControls match={match} pending={pending} onAction={onAction} />
+                <div className="flex flex-wrap items-center gap-3">
+                    <Badge className={getMatchStatusBadgeClassName(match.status)}>
+                        {getMatchStatusLabel(match.status)}
+                    </Badge>
+                    <MatchConflictBadge show={match.surrogate_has_accepted_match} />
+                    <MatchActionControls match={match} pending={pending} onAction={onAction} />
+                </div>
             </div>
         </div>
     )
