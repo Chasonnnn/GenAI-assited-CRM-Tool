@@ -50,7 +50,7 @@ def test_dependency_pins_match_security_fixes():
         "pillow": "13.0.0",
         "pyasn1": "0.6.5",
         "pydantic-settings": "2.16.4",
-        "pypdf": "6.21.4",
+        "pypdf": "7.4.0",
         "python-multipart": "0.0.34",
         "starlette": "1.10.0",
     }
