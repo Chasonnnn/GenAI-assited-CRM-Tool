@@ -192,6 +192,24 @@ def _legacy_columns(db, surrogate_id):
     ).one()
 
 
+def test_both_alembic_contexts_filter_retired_columns():
+    import ast
+    from pathlib import Path
+
+    env = Path(__file__).resolve().parents[1] / "alembic" / "env.py"
+    calls = [
+        node
+        for node in ast.walk(ast.parse(env.read_text()))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "configure"
+    ]
+
+    assert len(calls) == 2  # offline and online
+    for call in calls:
+        assert "include_object" in {keyword.arg for keyword in call.keywords}
+
+
 def test_model_no_longer_maps_single_baby_columns():
     columns = Surrogate.__table__.columns
     assert "delivery_baby_gender" not in columns

@@ -367,12 +367,11 @@ def provider_response_message(
 def safe_error_text(exc: BaseException, *, summary: bool = True) -> str:
     """Return the text to store or return for an exception from mixed sources.
 
-    An HTTP client or provider exception gets its category sentence. Any other
-    exception is app-authored and keeps its own text.
+    An HTTP client or provider exception, or an exception with one in its
+    __cause__ or __context__ chain, gets its category sentence: an app wrapper
+    can copy the provider text into its own message. Any other exception is
+    app-authored and keeps its own text.
     """
-    global _CLIENT_TYPES
-    if _CLIENT_TYPES is None:
-        _CLIENT_TYPES = _client_exception_types()
-    if isinstance(exc, _CLIENT_TYPES):
+    if is_client_exception(exc):
         return provider_error_message(exc, summary=summary)
     return str(exc)

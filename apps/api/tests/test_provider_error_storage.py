@@ -25,7 +25,6 @@ from app.core.encryption import encrypt_token
 from app.core.safe_errors import (
     PROVIDER_ERROR_SENTENCES,
     ProviderErrorCategory,
-    provider_error_message,
     safe_error_text,
 )
 from app.db.enums import JobStatus, JobType
@@ -182,15 +181,25 @@ def test_provider_sdk_errors_store_the_category_sentence():
 def test_app_authored_errors_keep_their_text():
     for message in ("Page token unavailable", "cancelled", "Transcription timed out"):
         assert safe_error_text(RuntimeError(message)) == message
-    # A wrapper the app raised keeps its own message; only the client exception is replaced.
+    assert safe_error_text(ValueError("Mailbox sync failed")) == "Mailbox sync failed"
+
+
+@pytest.mark.parametrize("link", ["cause", "context"])
+def test_app_wrapper_of_a_provider_error_stores_the_sentence(link):
+    """An app exception can copy the provider text into its own message."""
     try:
         try:
-            raise _client_error(500)
+            raise _client_error(503)
         except httpx.HTTPStatusError as exc:
-            raise ValueError("Mailbox sync failed") from exc
-    except ValueError as wrapped:
-        assert safe_error_text(wrapped) == "Mailbox sync failed"
-        _assert_safe(provider_error_message(wrapped), Category.UNAVAILABLE)
+            if link == "cause":
+                raise RuntimeError(f"Mailbox sync failed: {exc}") from exc
+            raise RuntimeError(f"Mailbox sync failed: {exc}")  # noqa: B904 - implicit context
+    except RuntimeError as wrapped:
+        assert URL_MARKER in str(wrapped)
+        text = safe_error_text(wrapped)
+
+    _assert_safe(text, Category.UNAVAILABLE)
+    assert text.endswith("(HTTPStatusError status=503)")
 
 
 # ---------------------------------------------------------------------------
