@@ -1,6 +1,7 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useId, useRef, useState, type Ref } from "react"
+import { flushSync } from "react-dom"
 import { HeartPulseIcon, Loader2Icon, PencilIcon, PlusIcon, XIcon } from "lucide-react"
 import { parseISO, differenceInDays, addDays, format, isValid } from "date-fns"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -294,6 +295,7 @@ const DELIVERY_BABY_ROWS: { field: DeliveryBabyField; label: string }[] = [
 ]
 
 function DeliveryBabyBlock({
+    ref,
     number,
     baby,
     readOnly,
@@ -301,6 +303,7 @@ function DeliveryBabyBlock({
     onSaveField,
     onRemove,
 }: {
+    ref?: Ref<HTMLDivElement>
     number: number
     baby: DeliveryBaby
     readOnly: boolean
@@ -311,7 +314,7 @@ function DeliveryBabyBlock({
     const headingId = useId()
 
     return (
-        <div role="group" aria-labelledby={headingId} className="space-y-3">
+        <div ref={ref} role="group" aria-labelledby={headingId} className="space-y-3">
             <div className="flex items-center justify-between gap-2">
                 <div id={headingId} className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     Baby {number}
@@ -362,6 +365,10 @@ function DeliveryBabiesSection({
     const [pendingAfter, setPendingAfter] = useState<number | null>(null)
     const [removeIndex, setRemoveIndex] = useState<number | null>(null)
     const [isRemoveOpen, setIsRemoveOpen] = useState(false)
+    const blockRefs = useRef<(HTMLDivElement | null)[]>([])
+    const addButtonRef = useRef<HTMLButtonElement>(null)
+    // Set by a confirmed removal: the dialog then sends focus to a remaining block, since its trigger is gone.
+    const removedIndexRef = useRef<number | null>(null)
 
     const hasPendingBlock = !readOnly && pendingAfter === savedBabies.length
     const blocks =
@@ -379,9 +386,21 @@ function DeliveryBabiesSection({
         await onUpdate({ delivery_babies: normalizeDeliveryBabies(next) })
     }
 
+    /** The first field control of a block: the edit button of its name. */
+    const firstFieldControl = (index: number) =>
+        blockRefs.current[index]?.querySelector<HTMLElement>(`[aria-label="Edit Baby ${index + 1} name"]`) ?? null
+
+    const handleAdd = () => {
+        const index = savedBabies.length
+        flushSync(() => setPendingAfter(index))
+        firstFieldControl(index)?.focus()
+    }
+
     const handleRemove = (index: number) => {
         if (index >= savedBabies.length) {
-            setPendingAfter(null)
+            flushSync(() => setPendingAfter(null))
+            const target = addButtonRef.current ?? firstFieldControl(index - 1)
+            target?.focus()
             return
         }
         setRemoveIndex(index)
@@ -393,6 +412,9 @@ function DeliveryBabiesSection({
             {blocks.map((baby, index) => (
                 <DeliveryBabyBlock
                     key={index}
+                    ref={(element) => {
+                        blockRefs.current[index] = element
+                    }}
                     number={index + 1}
                     baby={baby}
                     readOnly={readOnly}
@@ -403,11 +425,12 @@ function DeliveryBabiesSection({
             ))}
             {canAdd && (
                 <Button
+                    ref={addButtonRef}
                     type="button"
                     variant="ghost"
                     size="sm"
                     className="-mx-2 w-fit"
-                    onClick={() => setPendingAfter(savedBabies.length)}
+                    onClick={handleAdd}
                 >
                     <PlusIcon className="size-3.5" aria-hidden="true" />
                     Add baby
@@ -424,8 +447,16 @@ function DeliveryBabiesSection({
                             savedBabies.filter((_, index) => index !== removeIndex)
                         ),
                     })
+                    removedIndexRef.current = removeIndex
                     // The shorter list could otherwise match the length the unsaved block was added at.
                     setPendingAfter(null)
+                }}
+                finalFocus={() => {
+                    const index = removedIndexRef.current
+                    if (index === null) return true
+                    removedIndexRef.current = null
+                    // The block that took the removed one's place, else the one before it.
+                    return firstFieldControl(index) ?? firstFieldControl(index - 1) ?? addButtonRef.current ?? true
                 }}
             />
         </>

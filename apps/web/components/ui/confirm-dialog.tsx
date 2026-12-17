@@ -42,6 +42,8 @@ type ConfirmDialogProps = {
   onOpenChange?: (open: boolean) => void
   /** Element that opens the dialog, for example `<Button variant="destructive-ghost">Delete</Button>`. */
   trigger?: React.ReactElement
+  /** Where focus goes when the dialog closes; the default returns it to the element that opened it. */
+  finalFocus?: React.ComponentProps<typeof AlertDialogContent>["finalFocus"]
 }
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
@@ -63,6 +65,7 @@ function ConfirmDialog({
   defaultOpen = false,
   onOpenChange,
   trigger,
+  finalFocus,
 }: ConfirmDialogProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
   const [running, setRunning] = React.useState(false)
@@ -112,7 +115,7 @@ function ConfirmDialog({
   return (
     <AlertDialog open={isOpen} onOpenChange={handleOpenChange}>
       {trigger ? <AlertDialogTrigger render={trigger} /> : null}
-      <AlertDialogContent initialFocus={cancelRef} aria-busy={running || undefined}>
+      <AlertDialogContent initialFocus={cancelRef} finalFocus={finalFocus} aria-busy={running || undefined}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}

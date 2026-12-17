@@ -161,6 +161,7 @@ describe("PregnancyTrackerCard", () => {
 
 const EMMA: DeliveryBaby = { name: "Emma Chen", gender: "Female", weight: "7 lb 11 oz", length: "20 in" }
 const NOAH: DeliveryBaby = { name: "Noah Chen", gender: "Male", weight: "6 lb 9 oz", length: "19.5 in" }
+const MIA: DeliveryBaby = { name: "Mia Chen", gender: "Female", weight: "5 lb 14 oz", length: "18.75 in" }
 
 function renderDelivered(babies: DeliveryBaby[], { readOnly = false } = {}) {
     const onUpdate = vi.fn().mockResolvedValue(undefined)
@@ -172,6 +173,33 @@ function renderDelivered(babies: DeliveryBaby[], { readOnly = false } = {}) {
         />
     )
     return onUpdate
+}
+
+/** A tracker whose saves replace the stored list, as the surrogate page does. */
+function renderSaving(babies: DeliveryBaby[]) {
+    const onUpdate = vi.fn<(data: { delivery_babies?: DeliveryBaby[] | null }) => Promise<void>>()
+    onUpdate.mockResolvedValue(undefined)
+    function SavingTracker() {
+        const [stored, setStored] = useState<DeliveryBaby[]>(babies)
+        return (
+            <PregnancyTrackerCard
+                surrogateData={buildSurrogate({ actual_delivery_date: "2026-12-09", delivery_babies: stored })}
+                onUpdate={async (data) => {
+                    await onUpdate(data)
+                    setStored(data.delivery_babies ?? [])
+                }}
+            />
+        )
+    }
+    render(<SavingTracker />)
+    return onUpdate
+}
+
+async function confirmRemove(number: number) {
+    fireEvent.click(screen.getByRole("button", { name: `Remove baby ${number}` }))
+    const dialog = await screen.findByRole("alertdialog", { name: `Remove baby ${number}?` })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove baby" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
 }
 
 function babyBlock(number: number) {
@@ -382,6 +410,60 @@ describe("PregnancyTrackerCard delivered babies", () => {
         await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
         expect(rowValue(babyBlock(2), "Name:")).toBe("Noah Chen")
         expect(screen.getByRole("button", { name: "Remove baby 2" })).toBeInTheDocument()
+    })
+
+    it("left-aligns an editable value that wraps, like the read-only text", () => {
+        renderDelivered([EMMA])
+
+        expect(screen.getByRole("button", { name: "Edit Baby 1 name" })).toHaveClass("text-left")
+    })
+
+    it("moves focus to the name of the added block", () => {
+        renderDelivered([EMMA])
+
+        fireEvent.click(screen.getByRole("button", { name: "Add baby" }))
+
+        expect(screen.getByRole("button", { name: "Edit Baby 2 name" })).toHaveFocus()
+    })
+
+    it("moves focus to Add baby after hiding the unsaved block", () => {
+        renderDelivered([EMMA])
+
+        fireEvent.click(screen.getByRole("button", { name: "Add baby" }))
+        fireEvent.click(screen.getByRole("button", { name: "Remove baby 2" }))
+
+        expect(screen.getByRole("button", { name: "Add baby" })).toHaveFocus()
+    })
+
+    it("moves focus to the block that takes the removed baby's place", async () => {
+        renderSaving([EMMA, NOAH, MIA])
+
+        await confirmRemove(2)
+
+        expect(rowValue(babyBlock(2), "Name:")).toBe("Mia Chen")
+        await waitFor(() => expect(screen.getByRole("button", { name: "Edit Baby 2 name" })).toHaveFocus())
+    })
+
+    it("moves focus to the previous block after removing the last baby", async () => {
+        renderSaving([EMMA, NOAH])
+
+        await confirmRemove(2)
+
+        expect(screen.queryByRole("group", { name: "Baby 2" })).not.toBeInTheDocument()
+        await waitFor(() => expect(screen.getByRole("button", { name: "Edit Baby 1 name" })).toHaveFocus())
+    })
+
+    it("returns focus to the remove button when the removal is cancelled", async () => {
+        renderSaving([EMMA, NOAH])
+        const trigger = screen.getByRole("button", { name: "Remove baby 2" })
+        trigger.focus()
+
+        fireEvent.click(trigger)
+        const dialog = await screen.findByRole("alertdialog", { name: "Remove baby 2?" })
+        fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+        await waitFor(() => expect(screen.getByRole("button", { name: "Remove baby 2" })).toHaveFocus())
     })
 
     it("offers no add once six blocks are shown", () => {
