@@ -30,6 +30,13 @@ export interface SurrogateListItem {
     updated_at: string;
 }
 
+export interface DeliveryBaby {
+    name: string | null;
+    gender: string | null;
+    weight: string | null;
+    length: string | null;
+}
+
 export interface LatestContactOutcomeRead {
     outcome: "reached" | "no_answer" | "voicemail" | "wrong_number" | "email_bounced";
     at: string;
@@ -110,8 +117,7 @@ export interface SurrogateRead {
     pregnancy_start_date?: string | null;
     pregnancy_due_date?: string | null;
     actual_delivery_date?: string | null;
-    delivery_baby_gender?: string | null;
-    delivery_baby_weight?: string | null;
+    delivery_babies: DeliveryBaby[];
     is_archived: boolean;
     archived_at: string | null;
     created_at: string;
@@ -135,8 +141,7 @@ export interface SurrogateStatusChange {
     override_availability?: boolean;
     override_reason?: string | null;
     on_hold_follow_up_months?: 1 | 3 | 6 | null;
-    delivery_baby_gender?: string | null;
-    delivery_baby_weight?: string | null;
+    delivery_babies?: DeliveryBaby[] | null;
 }
 
 export interface SurrogateStatusHistoryRead {

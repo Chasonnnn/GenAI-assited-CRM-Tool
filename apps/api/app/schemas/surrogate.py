@@ -3,10 +3,11 @@
 import re
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     EmailStr,
     Field,
@@ -63,6 +64,29 @@ def reject_flat_medical_fields(data: object) -> object:
 
 def mask_ssn_last4(last4: str | None) -> str | None:
     return f"***-**-{last4}" if last4 else None
+
+
+class DeliveryBaby(BaseModel):
+    name: str | None = Field(max_length=100)
+    gender: str | None = Field(max_length=50)
+    weight: str | None = Field(max_length=50)
+    length: str | None = Field(max_length=50)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def trim_blank(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+
+def _drop_empty_babies(babies: list[DeliveryBaby]) -> list[DeliveryBaby]:
+    return [baby for baby in babies if baby.name or baby.gender or baby.weight or baby.length]
+
+
+DeliveryBabies = Annotated[
+    list[DeliveryBaby], Field(max_length=6), AfterValidator(_drop_empty_babies)
+]
 
 
 class SurrogateCreate(BaseModel):
@@ -128,8 +152,7 @@ class SurrogateCreate(BaseModel):
     pregnancy_start_date: date | None = None
     pregnancy_due_date: date | None = None
     actual_delivery_date: date | None = None
-    delivery_baby_gender: str | None = Field(None, max_length=50)
-    delivery_baby_weight: str | None = Field(None, max_length=50)
+    delivery_babies: DeliveryBabies | None = None
 
     @field_validator("phone")
     @classmethod
@@ -251,8 +274,7 @@ class SurrogateUpdate(BaseModel):
     pregnancy_start_date: date | None = None
     pregnancy_due_date: date | None = None
     actual_delivery_date: date | None = None
-    delivery_baby_gender: str | None = Field(None, max_length=50)
-    delivery_baby_weight: str | None = Field(None, max_length=50)
+    delivery_babies: DeliveryBabies | None = None
 
     @field_validator("phone")
     @classmethod
@@ -478,8 +500,7 @@ class SurrogateRead(BaseModel):
     pregnancy_start_date: date | None = None
     pregnancy_due_date: date | None = None
     actual_delivery_date: date | None = None
-    delivery_baby_gender: str | None = None
-    delivery_baby_weight: str | None = None
+    delivery_babies: list[DeliveryBaby]
 
     # Soft delete
     is_archived: bool
@@ -567,8 +588,7 @@ class SurrogateStatusChange(BaseModel):
     override_availability: bool = False
     override_reason: str | None = Field(None, max_length=500)
     on_hold_follow_up_months: Literal[1, 3, 6] | None = None
-    delivery_baby_gender: str | None = Field(None, max_length=50)
-    delivery_baby_weight: str | None = Field(None, max_length=50)
+    delivery_babies: DeliveryBabies | None = None
 
 
 class SurrogateStatusChangeResponse(BaseModel):

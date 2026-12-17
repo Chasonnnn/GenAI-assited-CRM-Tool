@@ -6,6 +6,7 @@ import type { MedicalRecord } from '@/lib/types/medical-record';
 import api from '../api';
 import { getCsrfHeaders } from '@/lib/csrf';
 import type {
+    DeliveryBaby,
     SurrogateListResponse,
     SurrogateRead,
     SurrogateSource,
@@ -16,6 +17,7 @@ import type {
 import type { TaskListItem } from './tasks';
 
 export type {
+    DeliveryBaby,
     SurrogateStatusChangePayload,
     SurrogateStatusChangeResponse,
     SurrogateStatusHistory,
@@ -181,8 +183,8 @@ export interface SurrogateUpdatePayload {
     pregnancy_start_date?: string | null;
     pregnancy_due_date?: string | null;
     actual_delivery_date?: string | null;
-    delivery_baby_gender?: string | null;
-    delivery_baby_weight?: string | null;
+    // Present: replaces the whole list; [] or null clears it.
+    delivery_babies?: DeliveryBaby[] | null;
 }
 
 export interface SurrogateSensitiveInfoRevealResponse {

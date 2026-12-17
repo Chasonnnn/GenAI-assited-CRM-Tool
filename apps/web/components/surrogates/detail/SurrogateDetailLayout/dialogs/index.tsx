@@ -89,8 +89,7 @@ export function Dialogs() {
                 onSubmit={changeStatus}
                 isPending={isChangeStatusPending}
                 deliveryFieldsEnabled
-                initialDeliveryBabyGender={surrogate.delivery_baby_gender}
-                initialDeliveryBabyWeight={surrogate.delivery_baby_weight}
+                initialDeliveryBabies={surrogate.delivery_babies}
                 onHoldFollowUpAssigneeLabel={
                     surrogate.owner_type === "user"
                         ? surrogate.owner_name ?? "the current owner"

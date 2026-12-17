@@ -16,8 +16,21 @@ import type {
 
 export type SurrogateSource = GeneratedSurrogateSource;
 export type EmbryoStage = 'day_3' | 'day_5' | 'day_6' | 'unknown';
-export type SurrogateStatusChange = GeneratedSurrogateStatusChange;
-export type SurrogateStatusChangePayload = GeneratedSurrogateStatusChangePayload;
+/** One baby recorded after delivery. The server trims values, stores blanks as null and drops a baby with no values. */
+export type DeliveryBaby = {
+    name: string | null;
+    gender: string | null;
+    weight: string | null;
+    length: string | null;
+};
+
+/** delivery_babies: present replaces the stored list; omitted or null leaves it untouched. */
+export type SurrogateStatusChange = Omit<GeneratedSurrogateStatusChange, 'delivery_babies'> & {
+    delivery_babies?: DeliveryBaby[] | null;
+};
+export type SurrogateStatusChangePayload = Omit<GeneratedSurrogateStatusChangePayload, 'delivery_babies'> & {
+    delivery_babies?: DeliveryBaby[] | null;
+};
 export type SurrogateStatusHistoryRead = GeneratedSurrogateStatusHistoryRead;
 export type SurrogateStatusHistory = GeneratedSurrogateStatusHistory;
 
@@ -40,8 +53,7 @@ export type SurrogateRead = Omit<
     GeneratedSurrogateRead,
     | 'owner_type'
     | 'height_ft'
-    | 'delivery_baby_gender'
-    | 'delivery_baby_weight'
+    | 'delivery_babies'
     | 'lead_intake_warnings'
     | 'latest_contact_outcome'
 > & {
@@ -53,8 +65,7 @@ export type SurrogateRead = Omit<
     last_activity_at: string | null;
     embryo_stage: EmbryoStage | null;
     height_ft: number | string | null;
-    delivery_baby_gender: string | null;
-    delivery_baby_weight: string | null;
+    delivery_babies: DeliveryBaby[];
     lead_intake_warnings?: SurrogateLeadIntakeWarning[];
     latest_contact_outcome: LatestContactOutcome | null;
 };

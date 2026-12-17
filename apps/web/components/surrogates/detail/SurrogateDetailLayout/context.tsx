@@ -39,7 +39,7 @@ import {
 } from "../surrogate-detail-utils"
 import { useTrackSurrogateView } from "@/lib/hooks/use-track-surrogate-view"
 import { usePermissionCheck } from "@/lib/hooks/use-permission-check"
-import type { SurrogateRead } from "@/lib/types/surrogate"
+import type { DeliveryBaby, SurrogateRead } from "@/lib/types/surrogate"
 import type { PipelineStage } from "@/lib/api/pipelines"
 import type { Queue } from "@/lib/hooks/use-queues"
 
@@ -161,8 +161,7 @@ interface SurrogateDetailActionsContextValue {
         override_availability?: boolean
         override_reason?: string
         on_hold_follow_up_months?: 1 | 3 | 6 | null
-        delivery_baby_gender?: string | null
-        delivery_baby_weight?: string | null
+        delivery_babies?: DeliveryBaby[] | null
     }) => Promise<{ status: "applied" | "pending_approval"; request_id?: string }>
     archiveSurrogate: () => Promise<void>
     restoreSurrogate: () => Promise<void>
@@ -650,8 +649,7 @@ function useSurrogateDetailActionsValue({
         override_availability?: boolean
         override_reason?: string
         on_hold_follow_up_months?: 1 | 3 | 6 | null
-        delivery_baby_gender?: string | null
-        delivery_baby_weight?: string | null
+        delivery_babies?: DeliveryBaby[] | null
     }): Promise<{ status: "applied" | "pending_approval"; request_id?: string }> => {
         if (!surrogate || !canChangeStage) {
             return { status: "applied" }
@@ -666,8 +664,7 @@ function useSurrogateDetailActionsValue({
             override_availability?: boolean
             override_reason?: string
             on_hold_follow_up_months?: 1 | 3 | 6 | null
-            delivery_baby_gender?: string | null
-            delivery_baby_weight?: string | null
+            delivery_babies?: DeliveryBaby[] | null
         } = { stage_id: data.stage_id }
         if (data.reason) payload.reason = data.reason
         if (data.effective_at) payload.effective_at = data.effective_at
@@ -679,11 +676,8 @@ function useSurrogateDetailActionsValue({
         if (data.on_hold_follow_up_months !== undefined) {
             payload.on_hold_follow_up_months = data.on_hold_follow_up_months
         }
-        if (data.delivery_baby_gender !== undefined) {
-            payload.delivery_baby_gender = data.delivery_baby_gender
-        }
-        if (data.delivery_baby_weight !== undefined) {
-            payload.delivery_baby_weight = data.delivery_baby_weight
+        if (data.delivery_babies !== undefined) {
+            payload.delivery_babies = data.delivery_babies
         }
         const result = await changeStatusMutation.mutateAsync({ surrogateId, data: payload })
         closeDialog()

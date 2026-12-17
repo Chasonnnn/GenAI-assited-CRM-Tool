@@ -30,6 +30,7 @@ from app.db.models import (
     User,
 )
 from app.schemas.surrogate import (
+    DeliveryBaby,
     SurrogateCreate,
     SurrogateUpdate,
     mask_ssn_last4,
@@ -546,8 +547,9 @@ def create_surrogate(
             pregnancy_start_date=data.pregnancy_start_date,
             pregnancy_due_date=data.pregnancy_due_date,
             actual_delivery_date=data.actual_delivery_date,
-            delivery_baby_gender=data.delivery_baby_gender,
-            delivery_baby_weight=data.delivery_baby_weight,
+            delivery_babies=[baby.model_dump() for baby in data.delivery_babies]
+            if data.delivery_babies
+            else None,
             is_priority=data.is_priority if hasattr(data, "is_priority") else False,
         )
         if created_at_override is not None:
@@ -669,8 +671,7 @@ def update_surrogate(
         "pregnancy_start_date",
         "pregnancy_due_date",
         "actual_delivery_date",
-        "delivery_baby_gender",
-        "delivery_baby_weight",
+        "delivery_babies",
     }
 
     # Track changes for activity log (new values only)
@@ -681,7 +682,9 @@ def update_surrogate(
         # For clearable fields, allow None; for others, skip None
         if value is None and field not in clearable_fields:
             continue
-        if field == "full_name" and value:
+        if field == "delivery_babies":
+            value = value or None
+        elif field == "full_name" and value:
             value = normalize_name(value)
         elif field == "email":
             if not value:
@@ -718,6 +721,9 @@ def update_surrogate(
             # Special handling for priority (separate log type)
             if field == "is_priority":
                 priority_changed = True
+            elif field == "delivery_babies":
+                # Activity needs only the action, never the children's details.
+                changes[field] = True if value else None
             else:
                 # Convert to string for JSON serialization
                 if hasattr(value, "isoformat"):  # datetime/date
@@ -795,8 +801,7 @@ def update_surrogate(
                 "pregnancy_start_date",
                 "pregnancy_due_date",
                 "actual_delivery_date",
-                "delivery_baby_gender",
-                "delivery_baby_weight",
+                "delivery_babies",
             }
             if changed_fields & pregnancy_fields:
                 activity_service.log_pregnancy_dates_updated(
@@ -832,6 +837,7 @@ def change_status(
     *,
     emit_events: bool = False,
     execution_permissions: frozenset[str] | None = None,
+    delivery_babies: list[DeliveryBaby] | None = None,
 ) -> StatusChangeResult:
     """
     Change surrogate stage and record history with backdating support.
@@ -861,6 +867,7 @@ def change_status(
         effective_at=effective_at,
         emit_events=emit_events,
         execution_permissions=execution_permissions,
+        delivery_babies=delivery_babies,
     )
 
 

@@ -29,7 +29,7 @@ from app.db.base import Base
 from app.db.enums import (
     DEFAULT_SURROGATE_SOURCE,
 )
-from app.db.types import EncryptedDate, EncryptedString
+from app.db.types import EncryptedDate, EncryptedJSON, EncryptedString
 
 if TYPE_CHECKING:
     from app.db.models import (
@@ -266,6 +266,10 @@ class Surrogate(Base):
     pregnancy_start_date: Mapped[date | None] = mapped_column(EncryptedDate, nullable=True)
     pregnancy_due_date: Mapped[date | None] = mapped_column(EncryptedDate, nullable=True)
     actual_delivery_date: Mapped[date | None] = mapped_column(EncryptedDate, nullable=True)
+    delivery_babies: Mapped[list[dict[str, str | None]] | None] = mapped_column(
+        EncryptedJSON, nullable=True
+    )
+    # Older app versions select these columns during rollout. A later migration drops them.
     delivery_baby_gender: Mapped[str | None] = mapped_column(EncryptedString, nullable=True)
     delivery_baby_weight: Mapped[str | None] = mapped_column(EncryptedString, nullable=True)
 
