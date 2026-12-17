@@ -35,12 +35,12 @@ dependencies = [
     "google-genai==2.34.0",
     "requests==2.34.2",
     "urllib3==2.8.1",
-    "email-validator==2.3.0",
+    "email-validator==2.4.0",
     "dnspython==2.9.2",
     # Security
-    "nh3==0.3.2",
+    "nh3==0.3.8",
     # Encryption (for Meta page tokens)
-    "cryptography==50.0.0",
+    "cryptography==51.0.1",
     # Rate limiting
     "slowapi==0.1.10",
     # Error tracking (optional)
@@ -68,8 +68,8 @@ dependencies = [
     # Image processing (EXIF stripping)
     "pillow==13.0.0",
     # MFA/TOTP support
-    "pyotp==2.9.0",
-    "duo_universal==2.2.0",
+    "pyotp==2.12.5",
+    "duo_universal==2.3.1",
     "playwright==1.58.0",
     # Session tracking (user agent parsing)
     "user-agents==2.2.0",
@@ -84,7 +84,7 @@ dependencies = [
     "pypdf==6.21.4",
     "openai==2.54.0",
     "twilio==9.14.1",
-    "phonenumbers==9.0.34",
+    "phonenumbers==9.0.45",
 ]
 
 [project.optional-dependencies]

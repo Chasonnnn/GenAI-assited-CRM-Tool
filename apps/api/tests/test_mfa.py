@@ -40,7 +40,7 @@ class TestTOTPGeneration:
 
     def test_provisioning_uri_format(self):
         """Provisioning URI should have correct format for authenticator apps."""
-        secret = "JBSWY3DPEHPK3PXP"  # Test secret
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # Test secret
         email = "test@example.com"
 
         uri = mfa_service.get_totp_provisioning_uri(secret, email)
@@ -59,7 +59,7 @@ class TestTOTPVerification:
         """Valid TOTP code should pass verification."""
         import pyotp
 
-        secret = "JBSWY3DPEHPK3PXP"
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
         totp = pyotp.TOTP(secret)
         current_code = totp.now()
 
@@ -67,7 +67,7 @@ class TestTOTPVerification:
 
     def test_verify_invalid_code(self):
         """Invalid TOTP code should fail verification."""
-        secret = "JBSWY3DPEHPK3PXP"
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
         assert mfa_service.verify_totp_code(secret, "000000") is False
         assert mfa_service.verify_totp_code(secret, "123456") is False
@@ -75,14 +75,14 @@ class TestTOTPVerification:
     def test_verify_empty_inputs(self):
         """Empty secret or code should return False."""
         assert mfa_service.verify_totp_code("", "123456") is False
-        assert mfa_service.verify_totp_code("JBSWY3DPEHPK3PXP", "") is False
+        assert mfa_service.verify_totp_code("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", "") is False
         assert mfa_service.verify_totp_code(None, "123456") is False
 
     def test_verify_code_with_spaces(self):
         """Code with spaces should be sanitized and verified."""
         import pyotp
 
-        secret = "JBSWY3DPEHPK3PXP"
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
         totp = pyotp.TOTP(secret)
         code = totp.now()
         code_with_spaces = f"{code[:3]} {code[3:]}"
@@ -204,7 +204,7 @@ class TestMFAEndpoints:
         """Duo-enrolled users should not verify TOTP codes, even with separators."""
         import pyotp
 
-        secret = "JBSWY3DPEHPK3PXP"
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
         test_user.mfa_enabled = True
         test_user.totp_secret = secret
         test_user.duo_enrolled_at = datetime.now(UTC)
@@ -225,7 +225,7 @@ class TestMFAEndpoints:
         """Duo-enrolled users should not complete MFA via TOTP, even with separators."""
         import pyotp
 
-        secret = "JBSWY3DPEHPK3PXP"
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
         test_user.mfa_enabled = True
         test_user.totp_secret = secret
         test_user.duo_enrolled_at = datetime.now(UTC)
@@ -274,7 +274,7 @@ class TestMFAEndpoints:
         expected_status,
     ):
         test_user.mfa_enabled = True
-        test_user.totp_secret = "JBSWY3DPEHPK3PXP"
+        test_user.totp_secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
         test_user.duo_enrolled_at = None
         db.commit()
 
