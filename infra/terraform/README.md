@@ -209,17 +209,14 @@ Safe sequence:
 3) `gcloud redis instances describe ...` + `gcloud secrets versions add REDIS_URL ...`.
 4) Deploy Cloud Run services to pick up the secret.
 
-Redis version: `redis_version` is null by default. With null, Terraform sends no version and
-apply makes no change to the live instance. To pin the version, read the live value and set it
-in `terraform.tfvars`:
+Redis version: `redis_version` defaults to `REDIS_7_0`, the live version of `crm-redis`.
+Read the live value before you change it:
 ```bash
 gcloud redis instances describe crm-redis --region <region> --format='value(redisVersion)'
 ```
-```hcl
-redis_version = "REDIS_7_2" # the value the command returns
-```
-A value that differs from the live version upgrades the Redis instance on apply. Check the plan
-before you apply.
+A value that differs from the live version starts an in-place upgrade of the Redis instance on
+apply. A downgrade is not possible. Check the plan before you apply. Set the value to null only
+to leave the version to the provider.
 
 Database user/password are managed outside Terraform to keep secrets out of state.
 Create the user and set the password manually (or via a secure job).

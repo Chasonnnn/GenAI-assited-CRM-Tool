@@ -335,9 +335,9 @@ variable "redis_memory_size_gb" {
 }
 
 variable "redis_version" {
-  description = "Redis version of the crm-redis instance, for example REDIS_7_2. Set it to the live version. Null leaves the version to the provider and changes nothing on apply."
+  description = "Redis version of the crm-redis instance. The default is the live production version. A new value starts an in-place upgrade on apply; a downgrade is not possible. Null leaves the version to the provider."
   type        = string
-  default     = null
+  default     = "REDIS_7_0"
 
   validation {
     condition     = var.redis_version == null || can(regex("^REDIS_[0-9]+_[0-9]+$", var.redis_version))
