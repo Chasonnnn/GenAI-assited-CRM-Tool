@@ -1,6 +1,6 @@
 # Next.js 16.3 adoption
 
-Next.js and `@next/bundle-analyzer` are pinned to 16.5.2. React remains on 19.2.9. TypeScript uses the supported split toolchain described below.
+Next.js and `@next/bundle-analyzer` are pinned to 16.5.2. React is on 19.3.1. TypeScript uses the supported split toolchain described below.
 
 ## Package maturation gate
 

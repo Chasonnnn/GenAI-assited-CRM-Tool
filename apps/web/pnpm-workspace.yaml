@@ -6,8 +6,8 @@ packages:
   - "."
 
 overrides:
-  "@types/react": 19.2.17
-  "@types/react-dom": 19.2.3
+  "@types/react": 19.3.4
+  "@types/react-dom": 19.3.0
   "@tiptap/extension-bubble-menu": 3.35.2
   "@tiptap/extension-floating-menu": 3.35.2
   browserslist: 4.28.7

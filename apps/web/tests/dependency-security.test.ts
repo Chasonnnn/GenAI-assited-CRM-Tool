@@ -200,8 +200,8 @@ describe("Dependency security guards", () => {
         const reactDomVersion = packageJson.dependencies?.["react-dom"]
         const typescriptVersion = packageJson.devDependencies?.typescript?.replace(/^[^\d]*/, "")
 
-        expect(reactVersion).toBe("19.2.9")
-        expect(reactDomVersion).toBe("19.2.9")
+        expect(reactVersion).toBe("19.3.1")
+        expect(reactDomVersion).toBe("19.3.1")
         expect(typescriptVersion).toBeDefined()
         expect(compareVersions(typescriptVersion!, "6.1.0")).toBeLessThan(0)
     })
