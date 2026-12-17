@@ -46,7 +46,7 @@ def test_dependency_pins_match_security_fixes():
         "dnspython": "2.9.2",
         "fastapi": "0.168.1",
         "idna": "3.22",
-        "opentelemetry-api": "1.45.2",
+        "opentelemetry-api": "1.46.1",
         "pillow": "13.0.0",
         "pyasn1": "0.6.5",
         "pydantic-settings": "2.16.4",
