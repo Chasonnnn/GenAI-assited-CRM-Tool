@@ -12,6 +12,8 @@ from sqlalchemy import event
 
 from app.services import campaign_run_service
 
+WEBHOOK_MARKER = "webhook-free-text-marker-71b3"
+
 
 async def _post_signed_resend_event(
     client,
@@ -1748,10 +1750,72 @@ class TestResendWebhookHandler:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
+        ("event_type", "extra", "expected_error"),
+        [
+            (
+                "email.failed",
+                {"failed": {"reason": "reached_daily_quota"}},
+                "delivery failed (code=reached_daily_quota)",
+            ),
+            (
+                "email.failed",
+                {"failed": {"reason": f"Mailbox full for {WEBHOOK_MARKER}"}},
+                "delivery failed",
+            ),
+            (
+                "email.suppressed",
+                {
+                    "suppressed": {
+                        "type": "OnAccountSuppressionList",
+                        "message": f"Suppressed: {WEBHOOK_MARKER}",
+                    }
+                },
+                "suppressed by Resend (code=OnAccountSuppressionList)",
+            ),
+            ("email.delivery_delayed", {}, "delivery delayed"),
+        ],
+    )
+    async def test_webhook_stores_fixed_text_and_safe_code_only(
+        self, db, client, setup_email_log, event_type, extra, expected_error
+    ):
+        import json
+
+        email_log, settings, webhook_secret = setup_email_log
+        payload = {
+            "type": event_type,
+            "created_at": "2026-07-21T14:03:00.000Z",
+            "data": {
+                "email_id": email_log.external_id,
+                "error": {"message": f"550 rejected {WEBHOOK_MARKER}"},
+                **extra,
+            },
+        }
+        body = json.dumps(payload).encode("utf-8")
+        timestamp = str(int(time.time()))
+        msg_id, signature = _generate_svix_signature(body, webhook_secret, timestamp)
+
+        response = await client.post(
+            f"/webhooks/resend/{settings.webhook_id}",
+            content=body,
+            headers={
+                "Content-Type": "application/json",
+                "svix-id": msg_id,
+                "svix-timestamp": timestamp,
+                "svix-signature": signature,
+            },
+        )
+
+        assert response.status_code == 200
+        db.refresh(email_log)
+        assert email_log.error == expected_error
+        assert WEBHOOK_MARKER not in email_log.error
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
         ("event_type", "expected_status", "expected_error"),
         [
-            ("email.failed", "failed", "Provider rejected the message"),
-            ("email.suppressed", "skipped", "Provider rejected the message"),
+            ("email.failed", "failed", "delivery failed"),
+            ("email.suppressed", "skipped", "suppressed by Resend"),
             ("email.bounced", "failed", "bounced"),
         ],
     )

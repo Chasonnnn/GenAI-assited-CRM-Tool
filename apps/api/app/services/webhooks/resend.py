@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.safe_errors import safe_code
 from app.db.models import EmailLog, ResendWebhookEvent
 from app.services import resend_settings_service
 from app.services.resend_event_contract import (
@@ -157,15 +158,25 @@ def _advance_delivery_state(
     return True
 
 
-def _provider_error(data: dict, fallback: str) -> str:
-    error = data.get("error")
-    if isinstance(error, dict):
-        message = error.get("message")
-        if isinstance(message, str) and message.strip():
-            return message.strip()
-    elif isinstance(error, str) and error.strip():
-        return error.strip()
-    return fallback
+# Fixed text per event type. Free text from the event (data.error,
+# data.suppressed.message) is never stored; only a validated reason code is.
+_WEBHOOK_ERROR_TEXT = {
+    "email.delivery_delayed": "delivery delayed",
+    "email.failed": "delivery failed",
+    "email.suppressed": "suppressed by Resend",
+}
+_WEBHOOK_REASON_FIELD = {
+    "email.failed": ("failed", "reason"),
+    "email.suppressed": ("suppressed", "type"),
+}
+
+
+def _provider_error(event_type: str, data: dict) -> str:
+    text = _WEBHOOK_ERROR_TEXT[event_type]
+    field = _WEBHOOK_REASON_FIELD.get(event_type)
+    section = data.get(field[0]) if field else None
+    code = safe_code(section.get(field[1])) if isinstance(section, dict) and field else None
+    return f"{text} (code={code})" if code else text
 
 
 def _is_permanent_bounce(raw_bounce_type: str) -> bool:
@@ -327,7 +338,7 @@ def _process_resend_event(
     elif event_type == "email.delivery_delayed":
         if state_advanced:
             email_log.status = EmailStatus.SENT.value
-            email_log.error = _provider_error(data, "delivery delayed")
+            email_log.error = _provider_error("email.delivery_delayed", data)
 
     elif event_type == "email.delivered":
         email_log.delivered_at = _first_timestamp(email_log.delivered_at, event_created_at)
@@ -339,7 +350,7 @@ def _process_resend_event(
     elif event_type == "email.failed":
         if state_advanced:
             email_log.status = EmailStatus.FAILED.value
-            email_log.error = _provider_error(data, "delivery failed")
+            email_log.error = _provider_error("email.failed", data)
         _downgrade_workflow_execution_for_delivery_failure(
             db, email_log=email_log, event_type=event_type
         )
@@ -347,7 +358,7 @@ def _process_resend_event(
     elif event_type == "email.suppressed":
         if state_advanced:
             email_log.status = EmailStatus.SKIPPED.value
-            email_log.error = _provider_error(data, "suppressed by Resend")
+            email_log.error = _provider_error("email.suppressed", data)
         campaign_suppression_service.add_to_suppression(
             db,
             email_log.organization_id,

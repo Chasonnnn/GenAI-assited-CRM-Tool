@@ -42,6 +42,11 @@ def _safe_code(value: object) -> str | None:
     return None
 
 
+def safe_code(value: object) -> str | None:
+    """Return value when it is a short provider code (letters, digits, _ . -), else None."""
+    return _safe_code(value)
+
+
 def _status_and_code(exc: BaseException) -> tuple[int | None, str | None]:
     response = _attr(exc, "response")
     status = (
