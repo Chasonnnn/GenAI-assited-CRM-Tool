@@ -1,4 +1,4 @@
-"""Exercise the installed Google SDK through an in-memory HTTP transport."""
+"""Exercise the installed OpenAI and Google SDKs through local HTTP transports."""
 
 import asyncio
 import base64
@@ -8,18 +8,17 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-import httpx
 import httpx2
 import pytest
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from google import genai
 from google.genai import types
 from openai import AsyncOpenAI
 
 from app.db.models import AIStudioSettings
-from app.services import ai_provider, ai_studio_service
+from app.services import ai_provider, ai_studio_service, transcription_service
 
 
 @pytest.mark.asyncio
@@ -38,15 +37,15 @@ async def test_sdk_chat_stream_and_audio_parts_preserve_provider_contract(monkey
     def handler(request):
         requests.append(request)
         if "streamGenerateContent" in request.url.path:
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 headers={"content-type": "text/event-stream"},
                 content=f"data: {json.dumps(response)}\n\n".encode(),
             )
-        return httpx.Response(200, json=response)
+        return httpx2.Response(200, json=response)
 
     real_client = genai.Client
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http_client:
 
         def make_client(**kwargs):
             options = kwargs.pop("http_options", types.HttpOptions())
@@ -102,6 +101,10 @@ async def test_sdk_chat_stream_and_audio_parts_preserve_provider_contract(monkey
             else:
                 assert requests[0].headers["x-goog-api-key"] == "synthetic-key"
             assert ("aiplatform" in requests[0].url.host) == (mode != "gemini")
+            version = "v1beta" if mode == "gemini" else "v1"
+            assert all(request.url.path.startswith(f"/{version}/") for request in requests)
+            assert all(request.headers["x-server-timeout"] == "300" for request in requests)
+            assert provider._client._api_client._http_options.timeout == 300_000
         finally:
             await provider._client.aio.aclose()
             provider._client.close()
@@ -373,3 +376,163 @@ async def test_studio_sdk_default_transport_logs_no_key_prompt_or_body(
     ):
         assert private not in transport_text
         assert private not in caplog.text
+
+
+def _genai_payload(text: str) -> dict:
+    return {
+        "candidates": [{"content": {"role": "model", "parts": [{"text": text}]}}],
+        "usageMetadata": {"promptTokenCount": 7, "candidatesTokenCount": 3, "totalTokenCount": 10},
+    }
+
+
+# google-genai 2.x and 3.x subclass aiohttp.ClientSession on their default async transport.
+_AIOHTTP_SUBCLASS_WARNING = pytest.mark.filterwarnings(
+    "ignore:Inheritance class AiohttpClientSession from ClientSession is discouraged"
+    ":DeprecationWarning"
+)
+
+
+def _genai_upstream(seen: list, release: asyncio.Event, *, slow: bool = False) -> FastAPI:
+    upstream = FastAPI()
+
+    @upstream.post("/{path:path}")
+    async def generate(path: str, request: Request):
+        body = await request.body()
+        seen.append((path, request.headers, body))
+        if slow:
+            await asyncio.wait_for(release.wait(), timeout=10)
+        if b"private-error-canary" in body:
+            return JSONResponse(
+                {
+                    "error": {
+                        "code": 400,
+                        "message": "private-provider-error-body",
+                        "status": "INVALID_ARGUMENT",
+                    }
+                },
+                status_code=400,
+            )
+        payload = _genai_payload("private-answer-canary")
+        if path.endswith(":streamGenerateContent"):
+            return Response(
+                f"data: {json.dumps(payload)}\n\n".encode(), media_type="text/event-stream"
+            )
+        return payload
+
+    return upstream
+
+
+def _genai_provider(mode: str):
+    if mode == "gemini":
+        return ai_provider.GeminiProvider("private-gemini-key-canary")
+    return ai_provider.VertexAPIKeyProvider(
+        ai_provider.VertexAPIKeyConfig("private-gemini-key-canary")
+    )
+
+
+def _private_free(caplog, *private: str) -> None:
+    sdk_text = "\n".join(
+        record.getMessage()
+        for record in caplog.records
+        if record.name.split(".")[0] in {"httpx2", "httpcore2", "aiohttp", "google_genai"}
+    )
+    for value in private:
+        assert value not in sdk_text
+        assert value not in caplog.text
+
+
+@_AIOHTTP_SUBCLASS_WARNING
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["gemini", "vertex_express"])
+async def test_genai_default_transport_over_socket_keeps_contract_and_logs(
+    monkeypatch, caplog, mode
+):
+    """The client the app builds, with its default transport, against a local server."""
+    seen = []
+    release = asyncio.Event()
+    caplog.set_level(logging.DEBUG)
+    async with _local_server(_genai_upstream(seen, release)) as base:
+        monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", base)
+        monkeypatch.setenv("GOOGLE_VERTEX_BASE_URL", base)
+        provider = _genai_provider(mode)
+        try:
+            messages = [ai_provider.ChatMessage("user", "private-prompt-canary")]
+            chat = await provider.chat(messages)
+            assert chat.content == "private-answer-canary"
+            chunks = [chunk async for chunk in provider.stream_chat(messages)]
+            assert chunks[0].text == "private-answer-canary"
+            assert chunks[-1].is_final and chunks[-1].total_tokens == 10
+            transcript = await transcription_service._transcribe_with_provider(
+                provider, b"private-audio-canary", "audio/wav", "en", None, "gemini-3.8-flash"
+            )
+            assert transcript == "private-answer-canary"
+            with pytest.raises(genai.errors.ClientError) as failure:
+                await provider.chat([ai_provider.ChatMessage("user", "private-error-canary")])
+            assert failure.value.code == 400
+        finally:
+            await provider._client.aio.aclose()
+            provider._client.close()
+
+    version = "v1beta" if mode == "gemini" else "v1"
+    assert len(seen) == 4
+    for path, headers, _ in seen:
+        assert path.startswith(f"{version}/")
+        assert "gemini-3.8-flash" in path
+        assert headers["x-server-timeout"] == "300"
+        assert headers["x-goog-api-key"] == "private-gemini-key-canary"
+    assert b"private-prompt-canary" in seen[0][2]
+    _private_free(
+        caplog,
+        "private-gemini-key-canary",
+        "private-prompt-canary",
+        "private-answer-canary",
+        "private-error-canary",
+        "private-provider-error-body",
+    )
+
+
+@_AIOHTTP_SUBCLASS_WARNING
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["timeout", "cancel"])
+async def test_genai_default_transport_times_out_and_cancels(monkeypatch, caplog, outcome):
+    """The configured timeout bounds a hung request; cancellation releases the client."""
+    seen = []
+    release = asyncio.Event()
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(ai_provider, "GOOGLE_GENAI_TIMEOUT_MS", 200)
+    async with _local_server(_genai_upstream(seen, release, slow=True)) as base:
+        monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", base)
+        provider = _genai_provider("gemini")
+        messages = [ai_provider.ChatMessage("user", "private-slow-canary")]
+        try:
+            if outcome == "timeout":
+                with pytest.raises(TimeoutError):
+                    await asyncio.wait_for(provider.chat(messages), timeout=5)
+                with pytest.raises(transcription_service.TranscriptionError) as failure:
+                    await asyncio.wait_for(
+                        transcription_service._transcribe_with_provider(
+                            provider,
+                            b"private-audio-canary",
+                            "audio/wav",
+                            "en",
+                            "private-slow-canary",
+                            "gemini-3.8-flash",
+                        ),
+                        timeout=5,
+                    )
+                assert str(failure.value) == "Transcription timed out. The file may be too long."
+            else:
+                task = asyncio.create_task(provider.chat(messages))
+                while not seen:
+                    await asyncio.sleep(0.01)
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+        finally:
+            release.set()
+            await provider._client.aio.aclose()
+            provider._client.close()
+
+    assert len(seen) == (2 if outcome == "timeout" else 1)
+    assert all(headers["x-server-timeout"] == "1" for _, headers, _ in seen)
+    _private_free(caplog, "private-gemini-key-canary", "private-slow-canary")

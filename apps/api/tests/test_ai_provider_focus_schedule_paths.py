@@ -177,10 +177,13 @@ async def test_vertex_provider_and_factory(monkeypatch):
     fake_models = _FakeAioModels()
     fake_client = SimpleNamespace(aio=SimpleNamespace(models=fake_models))
 
-    monkeypatch.setattr(ai_provider, "genai", SimpleNamespace(Client=lambda **kwargs: fake_client))
-    monkeypatch.setattr(
-        ai_provider.types, "HttpOptions", lambda api_version="v1": {"api_version": api_version}
-    )
+    built = []
+
+    def build_client(**kwargs):
+        built.append(kwargs)
+        return fake_client
+
+    monkeypatch.setattr(ai_provider, "genai", SimpleNamespace(Client=build_client))
     monkeypatch.setattr(ai_provider.asyncio, "to_thread", lambda fn, *args: fn(*args))
 
     cfg = VertexWIFConfig(
@@ -218,6 +221,10 @@ async def test_vertex_provider_and_factory(monkeypatch):
     assert vertex.default_model == "gemini-3.8-flash"
     with pytest.raises(ValueError, match="Unknown provider"):
         ai_provider.get_provider("unknown", "api-key")
+    # Every Google Gen AI client: 300 s timeout, explicit API version (Gemini stays on v1beta).
+    assert [
+        (kwargs["http_options"].api_version, kwargs["http_options"].timeout) for kwargs in built
+    ] == [("v1", 300_000), ("v1beta", 300_000), ("v1", 300_000)]
 
 
 def test_parse_schedule_request_validators():
