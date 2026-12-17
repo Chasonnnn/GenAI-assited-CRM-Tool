@@ -22,7 +22,7 @@ def _get_cookie_value(response, cookie_name: str) -> str:
 
 @pytest.mark.asyncio
 async def test_mfa_complete_creates_session_for_upgraded_token(client, db, test_user, test_org):
-    secret = "JBSWY3DPEHPK3PXP"
+    secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
     test_user.mfa_enabled = True
     test_user.totp_secret = secret
     db.commit()

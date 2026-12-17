@@ -1,6 +1,7 @@
 import { createRef } from "react"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it, vi } from "vitest"
+import type { Editor } from "@tiptap/react"
 
 import {
     EmailDesignEditor,
@@ -173,5 +174,44 @@ describe("EmailDesignEditor", () => {
                 bodyDesign: null,
             })
         }
+    })
+
+    it("keeps the cursor position when focus moves to the block rail", async () => {
+        const { onChange, ref } = renderEditor({
+            body: "<p>First</p><p>Last</p>",
+            bodyDesign: {
+                type: "doc",
+                content: [
+                    { type: "paragraph", content: [{ type: "text", text: "First" }] },
+                    { type: "paragraph", content: [{ type: "text", text: "Last" }] },
+                ],
+            },
+        })
+        await screen.findByText("Last")
+        const prose = document.querySelector<HTMLElement & { editor: Editor }>(".ProseMirror")
+        if (!prose) throw new Error("editor not mounted")
+        act(() => {
+            prose.editor.commands.focus("end")
+        })
+        fireEvent.focusIn(prose)
+
+        const divider = screen.getByRole("button", { name: "Divider" })
+        fireEvent.focusOut(prose, { relatedTarget: divider })
+        await settle()
+        fireEvent.click(divider)
+        act(() => ref.current?.insertText("{{org_name}}"))
+
+        await waitFor(() => expect(onChange).toHaveBeenCalled())
+        const blocks: { type: string; text: string }[] = []
+        prose.editor.state.doc.firstChild?.forEach((block) => {
+            blocks.push({ type: block.type.name, text: block.textContent })
+        })
+        expect(blocks.slice(0, 3)).toEqual([
+            { type: "paragraph", text: "First" },
+            { type: "paragraph", text: "Last" },
+            { type: "horizontalRule", text: "" },
+        ])
+        expect(prose.editor.getText()).toMatch(/Last[\s\S]*\{\{org_name\}\}/)
+        expect(prose.editor.getText()).not.toMatch(/\{\{org_name\}\}[\s\S]*First/)
     })
 })

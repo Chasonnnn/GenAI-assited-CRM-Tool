@@ -39,10 +39,11 @@ WORKDIR /app
 ARG CACHE_BUST=0
 RUN echo "cache_bust=${CACHE_BUST}" > /dev/null
 
-# Install runtime dependencies only
+# Install runtime dependencies only (libatomic1: Playwright's bundled Node driver)
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libpq5 \
     curl \
+    libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy virtual environment from builder

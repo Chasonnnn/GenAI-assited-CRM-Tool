@@ -99,7 +99,7 @@ def _build_transcription_parts(
 ) -> list[types.Part]:
     instruction = _build_transcription_instruction(language, prompt)
     return [
-        types.Part.from_text(instruction),
+        types.Part.from_text(text=instruction),
         types.Part.from_bytes(data=file_bytes, mime_type=content_type),
     ]
 
@@ -123,7 +123,8 @@ async def _transcribe_with_provider(
     except Exception as exc:
         logger.exception("Transcription provider error")
         message = str(exc).lower()
-        if "timeout" in message:
+        # The Google Gen AI SDK raises a bare TimeoutError when its request timeout expires.
+        if isinstance(exc, TimeoutError) or "timeout" in message:
             raise TranscriptionError("Transcription timed out. The file may be too long.") from exc
         raise TranscriptionError("Transcription failed: provider error") from exc
 

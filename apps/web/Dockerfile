@@ -2,16 +2,20 @@
 
 # Cloud Build supplies an immutable reference to the previous builder image.
 # The pinned Node image is an empty cache seed for local and first builds.
-ARG NEXT_CACHE_IMAGE=node:24.18.0-bookworm-slim
+ARG NEXT_CACHE_IMAGE=node:26.15.0-bookworm-slim
 FROM ${NEXT_CACHE_IMAGE} AS next-cache
 
-FROM node:24.18.0-bookworm-slim AS builder
+FROM node:26.15.0-bookworm-slim AS builder
 
 WORKDIR /app
 ARG CACHE_BUST=0
 RUN echo "cache_bust=${CACHE_BUST}" > /dev/null
 
-RUN corepack enable && corepack prepare pnpm@12.9.1 --activate
+# Node 25 and later ship no Corepack. The script installs the pnpm release that package.json
+# pins and refuses an archive that does not match its pinned SHA-256 digest.
+COPY scripts/install-pnpm.mjs /tmp/install-pnpm.mjs
+RUN node /tmp/install-pnpm.mjs /opt/pnpm && rm /tmp/install-pnpm.mjs
+ENV PATH="/opt/pnpm:${PATH}"
 
 # Copy package files first for better cache utilization
 COPY apps/web/package.json apps/web/pnpm-lock.yaml ./apps/web/
@@ -23,7 +27,7 @@ WORKDIR /app/apps/web
 ENV NPM_CONFIG_OPTIONAL=true
 ENV npm_config_optional=true
 ENV PNPM_CONFIG_OPTIONAL=true
-# pnpm is pinned through packageManager; upgrades go through mise, CI and this file together.
+# pnpm is pinned through packageManager; upgrades go through mise, scripts/install-pnpm.mjs and CI together.
 ENV PNPM_CONFIG_UPDATE_NOTIFIER=false
 
 RUN rm -rf node_modules
@@ -49,7 +53,7 @@ RUN --mount=from=next-cache,target=/previous,ro \
     fi && pnpm build
 
 
-FROM node:24.18.0-bookworm-slim AS runner
+FROM node:26.15.0-bookworm-slim AS runner
 
 WORKDIR /app/apps/web
 

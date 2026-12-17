@@ -1,9 +1,24 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { readFile } from 'node:fs/promises'
 import path from 'path'
+import type { Plugin } from 'vite'
+
+// react-simple-maps 5 ships source maps without its sources. Vitest transforms the package, so
+// Vite warns that the maps point to missing files. Load that package's code without the map link.
+const reactSimpleMapsWithoutSourceMaps: Plugin = {
+    name: 'react-simple-maps-without-source-maps',
+    enforce: 'pre',
+    async load(id) {
+        const [file = id] = id.split('?', 1)
+        if (!/\/node_modules\/react-simple-maps\/dist\/.+\.js$/.test(file)) return null
+        const code = await readFile(file, 'utf8')
+        return code.replace(/\n\/\/# sourceMappingURL=\S+\s*$/, '\n')
+    },
+}
 
 export default defineConfig({
-    plugins: [react()],
+    plugins: [react(), reactSimpleMapsWithoutSourceMaps],
     test: {
         environment: 'jsdom',
         // The shared location mock is not VM-compatible. Workers reuse one environment and the

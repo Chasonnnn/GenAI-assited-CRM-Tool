@@ -9,7 +9,7 @@ set -euo pipefail
 cache_bust="${CACHE_BUST:-0}"
 [[ "$cache_bust" =~ ^[A-Za-z0-9_.-]{1,100}$ ]] || { echo "Invalid CACHE_BUST" >&2; exit 1; }
 cache_image="${IMAGE_WEB%:*}:build-cache-${cache_bust}"
-cache_seed="node:24.18.0-bookworm-slim"
+cache_seed="node:26.15.0-bookworm-slim"
 build_args=(
   --build-arg BUILDKIT_INLINE_CACHE=1
   --build-arg "CACHE_BUST=$cache_bust"

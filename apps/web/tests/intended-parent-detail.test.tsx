@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import IntendedParentDetailPage from '../app/(app)/intended-parents/[id]/page'
 import { ApiError } from '@/lib/api'
 
@@ -815,6 +815,9 @@ describe('IntendedParentDetailPage', () => {
         fireEvent.click(screen.getByRole("button", { name: "Edit Info" }))
         fireEvent.click(await screen.findByRole("menuitem", { name: /add section/i }))
         fireEvent.click(await screen.findByRole("menuitem", { name: /embryo status/i }))
+        // The press moves focus, and Base UI checks the move in a microtask. A browser runs that
+        // check before the next user event, so let it run before the menu opens again.
+        await act(async () => {})
 
         expect(screen.getByRole("heading", { name: "Embryo Status" })).toBeInTheDocument()
 

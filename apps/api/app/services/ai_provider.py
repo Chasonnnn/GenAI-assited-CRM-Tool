@@ -20,6 +20,16 @@ from google.genai import types
 
 logger = logging.getLogger(__name__)
 
+# Request options for every Google Gen AI client the app builds.
+GEMINI_API_VERSION = "v1beta"
+VERTEX_API_VERSION = "v1"
+GOOGLE_GENAI_TIMEOUT_MS = 300_000
+
+
+def _genai_http_options(api_version: str) -> types.HttpOptions:
+    """Return an explicit API version and the 300 s request timeout (in milliseconds)."""
+    return types.HttpOptions(api_version=api_version, timeout=GOOGLE_GENAI_TIMEOUT_MS)
+
 
 @dataclass
 class ChatMessage:
@@ -293,7 +303,7 @@ class GeminiProvider(GoogleGenAIProvider):
 
     def __init__(self, api_key: str, default_model: str = "gemini-3.8-flash") -> None:
         self.api_key = api_key
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(api_key=api_key, http_options=_genai_http_options(GEMINI_API_VERSION))
         super().__init__(client, default_model)
 
     async def validate_key(self) -> bool:
@@ -415,7 +425,7 @@ class VertexWIFProvider(GoogleGenAIProvider):
             project=config.project_id,
             location=config.location,
             credentials=self._credentials,
-            http_options=types.HttpOptions(api_version="v1"),
+            http_options=_genai_http_options(VERTEX_API_VERSION),
         )
         super().__init__(client, default_model)
 
@@ -485,7 +495,7 @@ class VertexAPIKeyProvider(GoogleGenAIProvider):
         client_kwargs: dict[str, object] = {
             "enterprise": True,
             "api_key": config.api_key,
-            "http_options": types.HttpOptions(api_version="v1"),
+            "http_options": _genai_http_options(VERTEX_API_VERSION),
         }
         if config.project_id:
             client_kwargs["project"] = config.project_id

@@ -57,7 +57,8 @@ describe("Dependency security guards", () => {
         ["happy-dom", "21.0.4"],
         ["zod", "4.6.7"],
         ["engine.io", "6.6.13"],
-        ["glob", "13.0.7"],
+        // markdown-it 15.1.0 requires linkify-it 6.1.2, which fixes denial of service in URL matching.
+        ["linkify-it", "6.1.2"],
     ])("resolves patched %s versions", (name, minimum) => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const versions = Array.from(
@@ -70,10 +71,6 @@ describe("Dependency security guards", () => {
         }
     })
 
-    it("pins browserslist to the patched version in pnpm overrides", () => {
-        expect(readPnpmOverrides().browserslist).toBe("4.28.7")
-    })
-
     it("resolves only non-vulnerable browserslist versions in pnpm-lock.yaml", () => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const resolvedVersions = Array.from(
@@ -81,7 +78,7 @@ describe("Dependency security guards", () => {
             (match) => capture(match, 1),
         )
 
-        expect(resolvedVersions.length).toBeGreaterThan(0)
+        // browserslist came in only through @babel/core, so the lockfile can hold none.
         for (const resolvedVersion of resolvedVersions) {
             expect(compareVersions(resolvedVersion, "4.28.7")).toBeGreaterThanOrEqual(0)
         }
@@ -99,20 +96,6 @@ describe("Dependency security guards", () => {
 
         expect(nanoidOverride).toBeDefined()
         expect(compareVersions(nanoidOverride!, "3.3.18")).toBeGreaterThanOrEqual(0)
-    })
-
-    it("pins brace-expansion to a non-vulnerable version in pnpm overrides", () => {
-        const braceExpansionOverride = readPnpmOverrides()["brace-expansion"]
-
-        expect(braceExpansionOverride).toBeDefined()
-        expect(compareVersions(braceExpansionOverride!, "5.0.12")).toBeGreaterThanOrEqual(0)
-    })
-
-    it("pins undici to a non-vulnerable version in pnpm overrides", () => {
-        const undiciOverride = readPnpmOverrides().undici
-
-        expect(undiciOverride).toBeDefined()
-        expect(compareVersions(undiciOverride!, "7.30.1")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins DOMPurify to a non-vulnerable version", () => {
@@ -134,7 +117,7 @@ describe("Dependency security guards", () => {
         const markdownItVersion = packageJson.dependencies?.["markdown-it"]?.replace(/^[^\d]*/, "")
 
         expect(markdownItVersion).toBeDefined()
-        expect(compareVersions(markdownItVersion!, "14.3.4")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(markdownItVersion!, "15.1.0")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins js-yaml to a non-vulnerable version in pnpm overrides", () => {
@@ -142,13 +125,6 @@ describe("Dependency security guards", () => {
 
         expect(jsYamlOverride).toBeDefined()
         expect(compareVersions(jsYamlOverride!, "4.2.0")).toBeGreaterThanOrEqual(0)
-    })
-
-    it("pins @babel/core to a non-vulnerable version in pnpm overrides", () => {
-        const babelCoreOverride = readPnpmOverrides()["@babel/core"]
-
-        expect(babelCoreOverride).toBeDefined()
-        expect(compareVersions(babelCoreOverride!, "7.29.6")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins PostCSS to a non-vulnerable version in pnpm overrides", () => {
@@ -213,8 +189,8 @@ describe("Dependency security guards", () => {
         const reactDomVersion = packageJson.dependencies?.["react-dom"]
         const typescriptVersion = packageJson.devDependencies?.typescript?.replace(/^[^\d]*/, "")
 
-        expect(reactVersion).toBe("19.2.9")
-        expect(reactDomVersion).toBe("19.2.9")
+        expect(reactVersion).toBe("19.3.1")
+        expect(reactDomVersion).toBe("19.3.1")
         expect(typescriptVersion).toBeDefined()
         expect(compareVersions(typescriptVersion!, "6.1.0")).toBeLessThan(0)
     })
@@ -247,17 +223,20 @@ describe("Dependency security guards", () => {
         }
     })
 
-    it("resolves only non-vulnerable brace-expansion versions in pnpm-lock.yaml", () => {
+    // react-email 6.11.20 dropped glob, so these packages are absent. If one returns, it must be patched.
+    it.each([
+        ["brace-expansion", "5.0.12"],
+        ["glob", "14.0.6"],
+        ["minimatch", "11.0.8"],
+    ])("resolves only patched %s versions when present", (name, minimum) => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const resolvedVersions = Array.from(
-            lockfile.matchAll(/^\s{2}brace-expansion@(\d+\.\d+\.\d+):/gm),
+            lockfile.matchAll(new RegExp(`^  '?${name}@(\\d+\\.\\d+\\.\\d+)'?:`, "gm")),
             (match) => capture(match, 1),
         )
 
-        expect(resolvedVersions.length).toBeGreaterThan(0)
-
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "5.0.12")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, minimum)).toBeGreaterThanOrEqual(0)
         }
     })
 
@@ -270,8 +249,9 @@ describe("Dependency security guards", () => {
 
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
+        // jsdom 31 requires undici ^8.14.1; 8.12.2 is the first patched 8.x release.
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "7.30.1")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "8.12.2")).toBeGreaterThanOrEqual(0)
         }
     })
 
@@ -369,7 +349,7 @@ describe("Dependency security guards", () => {
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "14.3.4")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "15.1.0")).toBeGreaterThanOrEqual(0)
         }
     })
 
@@ -392,8 +372,7 @@ describe("Dependency security guards", () => {
             (match) => capture(match, 1),
         )
 
-        expect(resolvedVersions.length).toBeGreaterThan(0)
-
+        // @babel/core is only an optional peer of next and styled-jsx, so the lockfile can hold none.
         for (const resolvedVersion of resolvedVersions) {
             expect(compareVersions(resolvedVersion, "7.29.6")).toBeGreaterThanOrEqual(0)
         }

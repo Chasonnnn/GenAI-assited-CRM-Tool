@@ -41,6 +41,11 @@ function stubTabLayout() {
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
         return height(this)
     })
+    // jsdom has no layout, so offsetLeft is always 0. Base UI 1.8+ checks the rect offset against
+    // offsetLeft and keeps the layout offset when they disagree, so both must describe the same layout.
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute("role") === "tab" ? tabIndex(this) * TAB_WIDTH : 0
+    })
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
         const left = this.getAttribute("role") === "tab" ? tabIndex(this) * TAB_WIDTH : 0
         return DOMRect.fromRect({ x: left, y: 0, width: width(this), height: height(this) })

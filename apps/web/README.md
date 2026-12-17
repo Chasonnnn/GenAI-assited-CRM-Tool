@@ -27,7 +27,7 @@ pnpm build
 ## End-to-End Tests (local pilot)
 
 These tests run locally only; CI does not run them. They live in `e2e/tests/` and use the
-[`e2e`](https://github.com/tester-army/e2e) runner with exact locators, so a run makes no model calls.
+[`e2e`](https://github.com/e2e-inc/e2e) runner with exact locators, so a run makes no model calls.
 
 ```bash
 # Requires the compose database and a synced API virtualenv

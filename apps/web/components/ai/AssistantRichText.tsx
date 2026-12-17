@@ -13,6 +13,10 @@ const markdown = new MarkdownIt({
     linkify: true,
 })
 
+// linkify-it 6 changed its defaults. Keep the link detection that assistant replies had with
+// linkify-it 5: bare domains, emails without mailto, user info in URLs, and no bare IP addresses.
+markdown.linkify.set({ fuzzyLink: true, fuzzyEmail: true, fuzzyIP: false, urlAuth: true })
+
 const defaultLinkOpenRenderer =
     markdown.renderer.rules.link_open ??
     ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))

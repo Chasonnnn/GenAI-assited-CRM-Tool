@@ -33,7 +33,7 @@ async def test_platform_reset_mfa_clears_fields_and_revokes_sessions(
     test_user.is_platform_admin = True
     now = datetime.now(UTC)
     test_user.mfa_enabled = True
-    test_user.totp_secret = "JBSWY3DPEHPK3PXP"
+    test_user.totp_secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
     test_user.totp_enabled_at = now
     test_user.duo_user_id = "duo-test-user"
     test_user.duo_enrolled_at = now

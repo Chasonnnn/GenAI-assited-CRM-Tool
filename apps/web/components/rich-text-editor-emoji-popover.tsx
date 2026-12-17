@@ -72,7 +72,7 @@ export function RichTextEditorEmojiPopover({
                         </div>
                     </div>
 
-                    <div data-testid="emoji-picker-root" className="[&_aside.EmojiPickerReact]:!w-full">
+                    <div data-testid="emoji-picker-root" className="[&_[data-epr-part=root]]:w-full">
                         <EmojiPicker
                             onEmojiClick={handleEmojiClick}
                             suggestedEmojisMode={suggestedEmojisMode}

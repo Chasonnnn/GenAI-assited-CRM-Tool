@@ -52,7 +52,9 @@ export function createEmailDesignExtensions(
     htmlBlock: Partial<HtmlBlockOptions> = {},
 ): Extensions {
     return [
-        StarterKit.configure(),
+        // Keep the cursor when focus moves to the block rail, the variable list or a dialog, so
+        // inserted blocks land at the cursor. @react-email/editor 1.8 moves it to the start on blur.
+        StarterKit.configure({ FocusScopes: { clearSelectionOnBlur: false } }),
         Placeholder.configure({
             placeholder: ({ node }) =>
                 node.type.name === "heading" ? `Heading ${node.attrs.level}` : "Press '/' for blocks",
