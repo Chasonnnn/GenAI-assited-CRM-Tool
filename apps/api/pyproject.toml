@@ -59,8 +59,8 @@ dependencies = [
     # Protobuf (avoid deprecated PyType_Spec usage warnings in Python 3.14+)
     "protobuf==6.33.5",
     # Timezone support (for containers without system tzdata)
-    "tzdata==2025.3",
-    "holidays>=0.40",
+    "tzdata==2026.6",
+    "holidays==0.111",
     # Rate limiting (distributed storage for multi-worker setups)
     "redis==7.4.1",
     # Export storage (S3)
