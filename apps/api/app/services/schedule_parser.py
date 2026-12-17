@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.safe_errors import exception_summary
+from app.core.safe_errors import exception_summary, safe_error_text
 from app.db.enums import TaskType
 from app.db.models import Organization
 from app.services.ai_prompt_registry import get_prompt
@@ -229,7 +229,7 @@ async def parse_schedule_text(
 
     except Exception as e:
         logger.error("Schedule parsing error: %s", exception_summary(e))
-        warnings.append(f"Parsing error: {str(e)}")
+        warnings.append(f"Parsing error: {safe_error_text(e, summary=False)}")
 
     return ParseScheduleResult(
         proposed_tasks=proposed_tasks,

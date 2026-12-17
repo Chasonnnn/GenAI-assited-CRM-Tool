@@ -31,9 +31,11 @@ from app.db.enums import JobStatus, JobType
 from app.db.models import (
     AISettings,
     Attachment,
+    EmailDeliveryAttempt,
     IntegrationErrorRollup,
     IntegrationHealth,
     InterviewAttachment,
+    Job,
     MetaAdAccount,
     MetaOAuthConnection,
     MetaPageMapping,
@@ -761,3 +763,284 @@ def test_workflow_action_client_failure_returns_the_sentence(monkeypatch, captur
     _assert_safe(result["error"], Category.UNAVAILABLE)
     assert len(alerts) == 1
     _assert_safe(alerts[0]["message"], Category.UNAVAILABLE)
+
+
+# --- Repair round 1: Resend send errors, scan dispatch, Google Tasks probe ---
+
+
+def _resend_error_transport(monkeypatch, status: int, body: dict) -> list[httpx.Request]:
+    from app.services import resend_transport
+
+    seen: list[httpx.Request] = []
+    real_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(status, json=body)
+
+    monkeypatch.setattr(
+        resend_transport.httpx,
+        "AsyncClient",
+        lambda *a, **k: real_client(*a, transport=httpx.MockTransport(handler), **k),
+    )
+    return seen
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "name", "category"),
+    [
+        (422, "validation_error", Category.INVALID_REQUEST),
+        (403, "invalid_api_key", Category.AUTHORIZATION),
+        (429, "daily_quota_exceeded", Category.RATE_LIMIT),
+    ],
+)
+async def test_resend_send_error_keeps_status_and_type_but_not_the_body(
+    monkeypatch, status, name, category
+):
+    from app.services import resend_transport
+
+    seen = _resend_error_transport(
+        monkeypatch,
+        status,
+        {"statusCode": status, "name": name, "message": f"Invalid to field: {BODY_MARKER}"},
+    )
+
+    result = await resend_transport.send_email(
+        api_key="re_test", payload={"to": ["person@example.com"]}, idempotency_key="k-1"
+    )
+
+    assert len(seen) == 1
+    assert result.success is False
+    assert result.status_code == status
+    assert result.error_type == name
+    _assert_safe(result.error, category)
+    assert result.error.startswith(f"Resend API error: {status}.")
+    assert f"code={name}" in result.error
+
+
+@pytest.mark.asyncio
+async def test_resend_send_error_is_stored_without_the_body(monkeypatch, db, test_org, test_user):
+    from app.services import email_delivery_dispatch
+    from tests.test_email_delivery_dispatch import _queue_campaign_claim
+
+    _resend_error_transport(
+        monkeypatch,
+        422,
+        {"statusCode": 422, "name": "validation_error", "message": f"Bad to: {BODY_MARKER}"},
+    )
+    queued, claim, _campaign, recipient = _queue_campaign_claim(db, test_org, test_user)
+
+    await email_delivery_dispatch.dispatch_claim(db, claim=claim)
+
+    db.expire_all()
+    attempts = (
+        db.query(EmailDeliveryAttempt)
+        .filter(EmailDeliveryAttempt.delivery_id == claim.delivery_id)
+        .all()
+    )
+    stored = [recipient.error, queued.email_log.error, *(a.error_message for a in attempts)]
+    for text in stored:
+        _assert_safe(text, Category.INVALID_REQUEST)
+    assert [a.error_type for a in attempts] == ["validation_error"]
+    assert [a.provider_http_status for a in attempts] == [422]
+
+
+@pytest.mark.asyncio
+async def test_platform_campaign_counts_a_suppressed_recipient_by_flag(
+    authed_client, db, test_user, test_org, monkeypatch
+):
+    from app.services import (
+        campaign_suppression_service,
+        platform_email_service,
+        system_email_template_service,
+    )
+
+    test_user.is_platform_admin = True
+    db.commit()
+    monkeypatch.setattr(platform_email_service, "platform_sender_configured", lambda: True)
+    campaign_suppression_service.add_to_suppression(db, test_org.id, test_user.email, "bounced")
+    tpl = system_email_template_service.ensure_system_template(
+        db, system_key=system_email_template_service.ORG_INVITE_SYSTEM_KEY
+    )
+    tpl.from_email = "Invites <invites@surrogacyforce.com>"
+    db.commit()
+
+    res = await authed_client.post(
+        "/platform/email/system-templates/org_invite/campaign",
+        json={
+            "campaign_occurrence_id": str(uuid4()),
+            "targets": [{"org_id": str(test_org.id), "user_ids": [str(test_user.id)]}],
+        },
+    )
+
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["suppressed"] == 1
+    assert data["failed"] == 0
+    assert data["queued"] == 0
+
+
+def test_platform_suppressed_result_carries_the_flag(db, test_org, test_user, monkeypatch):
+    from app.services import campaign_suppression_service, platform_email_service
+
+    monkeypatch.setattr(platform_email_service, "platform_sender_configured", lambda: True)
+    campaign_suppression_service.add_to_suppression(db, test_org.id, test_user.email, "bounced")
+
+    result = platform_email_service.queue_email_logged(
+        db=db,
+        org_id=test_org.id,
+        to_email=test_user.email,
+        subject="Subject",
+        from_email="Invites <invites@surrogacyforce.com>",
+        html="<p>Body</p>",
+    )
+
+    assert result["success"] is False
+    assert result["suppressed"] is True
+
+
+def _google_refresh_error(monkeypatch) -> None:
+    import google.auth
+    from google.auth import exceptions as google_auth_exceptions
+
+    from app.services import scan_dispatch_service
+
+    class _Credentials:
+        token = None
+
+        def refresh(self, _request):
+            raise google_auth_exceptions.RefreshError(
+                "invalid_grant: Bad Request",
+                {"error": "invalid_grant", "error_description": BODY_MARKER},
+            )
+
+    monkeypatch.setattr(scan_dispatch_service, "remote_scan_dispatch_configured", lambda: True)
+    monkeypatch.setattr(google.auth, "default", lambda scopes=None: (_Credentials(), None))
+
+
+@pytest.mark.parametrize("resource", ["attachment", "form_submission_file"])
+def test_scan_dispatch_auth_failure_stores_the_sentence(db, test_org, monkeypatch, resource):
+    from google.auth import exceptions as google_auth_exceptions
+
+    from app.services import attachment_service, form_submission_service, scan_dispatch_service
+
+    _google_refresh_error(monkeypatch)
+    with pytest.raises(google_auth_exceptions.RefreshError) as raised:
+        scan_dispatch_service._access_token()
+    assert BODY_MARKER in str(raised.value)  # the raw error really holds the token response
+
+    resource_id = uuid4()
+    if resource == "attachment":
+        dispatched = attachment_service.dispatch_attachment_scan_if_needed(
+            db, test_org.id, resource_id
+        )
+        job_type, key = JobType.ATTACHMENT_SCAN, "attachment_id"
+    else:
+        dispatched = form_submission_service.dispatch_submission_file_scan_if_needed(
+            db, test_org.id, resource_id
+        )
+        job_type, key = JobType.FORM_SUBMISSION_FILE_SCAN, "submission_file_id"
+
+    assert dispatched is False
+    job = (
+        db.query(Job)
+        .filter(Job.organization_id == test_org.id, Job.job_type == job_type.value)
+        .all()
+    )
+    job = next(j for j in job if (j.payload or {}).get(key) == str(resource_id))
+    _assert_safe(job.last_error, Category.AUTHORIZATION)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (
+            {
+                "error": {
+                    "code": 403,
+                    "message": f"Request had insufficient scopes {BODY_MARKER}",
+                    "errors": [{"reason": "insufficientPermissions", "message": BODY_MARKER}],
+                }
+            },
+            "insufficientPermissions",
+        ),
+        ({"error": {"code": 403, "message": BODY_MARKER}}, "http_403"),
+        (
+            {
+                "error": {
+                    "message": BODY_MARKER,
+                    "errors": [{"reason": f"bad reason {BODY_MARKER}"}],
+                }
+            },
+            "http_403",
+        ),
+    ],
+)
+async def test_google_tasks_status_returns_no_google_message(
+    authed_client, monkeypatch, body, expected
+):
+    from app.services import google_tasks_sync_service, oauth_service
+
+    real_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json=body)
+
+    async def _token(*_args, **_kwargs):
+        return "google-token"
+
+    monkeypatch.setattr(
+        oauth_service,
+        "get_user_integration",
+        lambda *_a, **_k: SimpleNamespace(
+            account_email="person@example.com", token_expires_at=None, updated_at=None
+        ),
+    )
+    monkeypatch.setattr(oauth_service, "get_access_token_async", _token)
+    monkeypatch.setattr(
+        google_tasks_sync_service.httpx,
+        "AsyncClient",
+        lambda *a, **k: real_client(*a, transport=httpx.MockTransport(handler), **k),
+    )
+
+    res = await authed_client.get("/integrations/google-calendar/status")
+
+    assert res.status_code == 200, res.text
+    assert BODY_MARKER not in res.text
+    data = res.json()
+    assert data["tasks_accessible"] is False
+    assert data["tasks_error"] == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/ai/parse-schedule", "/ai/parse-schedule/stream"])
+async def test_parse_schedule_warning_carries_the_sentence(
+    authed_client, db, test_org, test_user, default_stage, genai_error_transport, path
+):
+    _enable_ai(db, test_org.id, test_user.id)
+    surrogate = Surrogate(
+        id=uuid4(),
+        surrogate_number=f"S{uuid4().int % 90000 + 10000:05d}",
+        organization_id=test_org.id,
+        stage_id=default_stage.id,
+        status_label="new_unread",
+        source="manual",
+        owner_type="user",
+        owner_id=test_user.id,
+        full_name="Test Candidate",
+        email="candidate@test.com",
+        email_hash=uuid4().hex,
+    )
+    db.add(surrogate)
+    db.commit()
+
+    response = await authed_client.post(
+        path, json={"text": "Call tomorrow at 10", "surrogate_id": str(surrogate.id)}
+    )
+
+    assert response.status_code == 200, response.text
+    assert len(genai_error_transport) == 1
+    assert BODY_MARKER not in response.text
+    assert f"Parsing error: {SENTENCES[Category.INVALID_REQUEST]}" in response.text

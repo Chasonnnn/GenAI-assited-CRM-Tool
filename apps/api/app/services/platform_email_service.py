@@ -164,6 +164,7 @@ def queue_email_logged(
             "success": False,
             "queued": False,
             "error": "Email suppressed",
+            "suppressed": True,
             "email_log_id": queued.email_log.id,
             "message_id": None,
         }

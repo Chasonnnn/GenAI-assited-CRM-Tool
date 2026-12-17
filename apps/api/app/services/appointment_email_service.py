@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.safe_errors import safe_error_text
 from app.db.enums import (
     AppointmentEmailType,
     AppointmentStatus,
@@ -688,7 +689,7 @@ def send_appointment_email(
         failed_log.error = (
             "email_sender_unavailable"
             if isinstance(exc, email_service.EmailProviderConfigurationError)
-            else str(exc)
+            else safe_error_text(exc)
         )
         if commit:
             db.commit()
