@@ -19,8 +19,9 @@ from app.core.safe_errors import (
 logger = logging.getLogger(__name__)
 
 # These HTTP clients log each request URL, query string included, at INFO. Some
-# provider calls carry credentials in the query string (Meta access_token).
-URL_LOGGING_HTTP_LOGGERS = ("httpx", "httpx2")
+# provider calls carry credentials in the query string (Meta access_token);
+# Twilio's request lines carry the Account SID and the Message and Media SIDs.
+URL_LOGGING_HTTP_LOGGERS = ("httpx", "httpx2", "twilio.http_client")
 
 
 def quiet_url_logging_http_clients() -> None:

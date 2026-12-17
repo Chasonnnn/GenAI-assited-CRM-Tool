@@ -93,6 +93,40 @@ def test_report_exception_serializes_through_the_real_sdk(monkeypatch):
     assert event.context.http_request.url == "/health/ready"
 
 
+TWILIO_ACCOUNT_SID = "AC" + "7" * 32
+
+
+def _send_twilio_message_over_local_adapter() -> None:
+    """Send through the client the app builds; a local adapter answers for Twilio."""
+    import json
+
+    import requests
+    from requests.adapters import BaseAdapter
+
+    from app.services import twilio_transport
+
+    class LocalTwilio(BaseAdapter):
+        def send(self, request, **kwargs):
+            response = requests.Response()
+            response.status_code = 201
+            response._content = json.dumps(
+                {"sid": "SM" + "a" * 32, "account_sid": TWILIO_ACCOUNT_SID, "status": "queued"}
+            ).encode()
+            response.headers["content-type"] = "application/json"
+            response.url = request.url
+            response.request = request
+            return response
+
+        def close(self):
+            pass
+
+    client = twilio_transport.build_client(
+        twilio_transport.TwilioCredentials(TWILIO_ACCOUNT_SID, "SK" + "8" * 32, "api-secret")
+    )
+    client.http_client.session.mount("https://", LocalTwilio())
+    client.messages.create(to="+15555550142", from_="+15555550143", body="private body")
+
+
 @pytest.mark.parametrize("monitoring", ["cloud_logging", "worker_fallback"])
 def test_http_client_request_urls_stay_out_of_production_logs(monkeypatch, monitoring):
     """A query-string credential never reaches a log record at INFO or above."""
@@ -107,7 +141,8 @@ def test_http_client_request_urls_stay_out_of_production_logs(monkeypatch, monit
     handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
     root = logging.getLogger()
     saved_root = (root.level, list(root.handlers))
-    saved_levels = {name: logging.getLogger(name).level for name in ("httpx", "httpx2")}
+    url_loggers = ("httpx", "httpx2", "twilio.http_client")
+    saved_levels = {name: logging.getLogger(name).level for name in url_loggers}
 
     class CloudClient:
         def __init__(self, project=None):
@@ -123,7 +158,7 @@ def test_http_client_request_urls_stay_out_of_production_logs(monkeypatch, monit
     monkeypatch.setattr(cloud_logging, "Client", CloudClient)
     monkeypatch.setattr(cloud_handlers, "detect_resource", lambda: SimpleNamespace(type="global"))
     monkeypatch.setattr(error_reporting, "Client", Mock())
-    for name in ("httpx", "httpx2"):
+    for name in url_loggers:
         logging.getLogger(name).setLevel(logging.NOTSET)
     try:
         root.handlers = []
@@ -139,6 +174,7 @@ def test_http_client_request_urls_stay_out_of_production_logs(monkeypatch, monit
             transport = module.MockTransport(lambda request, module=module: module.Response(200))
             with module.Client(transport=transport) as client:
                 client.get("https://graph.example.test/me", params={"access_token": "app|secret"})
+        _send_twilio_message_over_local_adapter()
         logging.getLogger("app.test").info("info logging is on")
     finally:
         root.setLevel(saved_root[0])
@@ -150,3 +186,5 @@ def test_http_client_request_urls_stay_out_of_production_logs(monkeypatch, monit
     assert "INFO app.test info logging is on" in output
     assert "access_token" not in output
     assert "graph.example.test" not in output
+    for twilio_text in (TWILIO_ACCOUNT_SID, "api.twilio.com", "BEGIN Twilio API Request"):
+        assert twilio_text not in output
