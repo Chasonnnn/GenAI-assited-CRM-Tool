@@ -36,11 +36,11 @@ def test_dependency_pins_match_security_fixes():
 
     expected_minimum_pins = {
         "cryptography": "50.0.0",
-        "mako": "1.3.12",
+        "mako": "1.4.3",
         "pyjwt": "2.15.1",
-        "python-dotenv": "1.2.2",
+        "python-dotenv": "1.2.4",
         "requests": "2.33.0",
-        "urllib3": "2.8.0",
+        "urllib3": "2.8.1",
     }
     expected_exact_pins = {
         "dnspython": "2.9.2",
@@ -49,7 +49,7 @@ def test_dependency_pins_match_security_fixes():
         "opentelemetry-api": "1.45.2",
         "pillow": "13.0.0",
         "pyasn1": "0.6.5",
-        "pydantic-settings": "2.14.2",
+        "pydantic-settings": "2.16.4",
         "pypdf": "6.21.4",
         "python-multipart": "0.0.31",
         "starlette": "1.3.1",
