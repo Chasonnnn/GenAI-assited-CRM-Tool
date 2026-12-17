@@ -54,7 +54,7 @@ def test_dependency_pins_match_security_fixes():
         "python-multipart": "0.0.34",
         "starlette": "1.10.0",
     }
-    expected_test_exact_pins = {"httpx2": "2.18.1", "pytest": "9.0.3"}
+    expected_test_exact_pins = {"httpx2": "2.18.1", "pytest": "9.2.0"}
 
     for dependency_name, version in expected_minimum_pins.items():
         requirement = dependencies.get(dependency_name)

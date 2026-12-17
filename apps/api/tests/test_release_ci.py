@@ -220,7 +220,7 @@ def test_ci_parallelizes_safe_backend_tests_and_serializes_migrations(tmp_path) 
     workflow = CI_WORKFLOW.read_text()
     pyproject = (ROOT / "apps/api/pyproject.toml").read_text()
 
-    assert '"pytest-xdist==3.8.0"' in pyproject
+    assert '"pytest-xdist==3.9.0"' in pyproject
     assert "--ignore-glob 'tests/test_migration_*.py'" in workflow
     assert "-n 4 --dist loadscope" in workflow
     assert "tests/test_migration_*.py" in workflow
