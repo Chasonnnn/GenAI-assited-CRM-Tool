@@ -13,7 +13,7 @@ export default defineConfig({
         fsModuleCache: true,
         globals: true,
         alias: {
-            '@': path.resolve(__dirname, './'),
+            '@': path.resolve(import.meta.dirname, './'),
         },
         // Per-file state reset, then shared browser polyfills and cleanup.
         setupFiles: ['./tests/reset-file-state.ts', './tests/setup.ts'],

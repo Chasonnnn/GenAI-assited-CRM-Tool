@@ -552,14 +552,14 @@ def execute_import(
 
     # Update import record
     if dropped_field_counts:
-        for field, count in sorted(dropped_field_counts.items()):
+        for field_name, count in sorted(dropped_field_counts.items()):
             result.warnings.append(
                 {
                     "level": "warning",
                     "code": "invalid_field_dropped",
-                    "field": field,
+                    "field": field_name,
                     "count": count,
-                    "message": f"Dropped invalid values for {field} in {count} row(s).",
+                    "message": f"Dropped invalid values for {field_name} in {count} row(s).",
                 }
             )
     import_record = (
@@ -1323,14 +1323,14 @@ def execute_import_with_mappings(
                 }
             )
     if dropped_field_counts:
-        for field, count in sorted(dropped_field_counts.items()):
+        for field_name, count in sorted(dropped_field_counts.items()):
             result.warnings.append(
                 {
                     "level": "warning",
                     "code": "invalid_field_dropped",
-                    "field": field,
+                    "field": field_name,
                     "count": count,
-                    "message": f"Dropped invalid values for {field} in {count} row(s).",
+                    "message": f"Dropped invalid values for {field_name} in {count} row(s).",
                 }
             )
     if created_at_disabled:

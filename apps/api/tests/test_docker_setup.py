@@ -39,11 +39,11 @@ def test_api_dockerignore_exists_and_excludes_local_artifacts() -> None:
 
 
 def test_api_images_pin_python_and_uv_versions() -> None:
-    expected = "FROM python:3.14.6-slim-bookworm"
+    expected = "FROM python:3.14.9-slim-bookworm"
     for dockerfile in ["apps/api/Dockerfile", "apps/api/Dockerfile.worker"]:
         content = _read(dockerfile)
         assert content.count(expected) == 2, f"Python base image must be pinned in {dockerfile}"
-        assert "FROM ghcr.io/astral-sh/uv:0.12.0 AS uv" in content
+        assert "FROM ghcr.io/astral-sh/uv:0.13.5 AS uv" in content
 
 
 def test_web_dockerfile_pins_node_and_optimizes_cache() -> None:

@@ -4,47 +4,45 @@ name = "surrogacy-force-api"
 version = "0.0.0"
 requires-python = ">=3.14,<3.15"
 dependencies = [
-    "alembic==1.18.3",
+    "alembic==1.20.1",
     "annotated-doc==0.0.4",
     "annotated-types==0.7.0",
     "anyio==4.14.2",
-    "click==8.3.3",
+    "click==8.5.1",
     "fastapi==0.142.2",
     "h11==0.16.0",
-    "idna==3.18",
-    "mako==1.3.12",
+    "idna==3.22",
+    "mako==1.4.3",
     "markupsafe==3.0.3",
-    "psycopg[binary]==3.3.2",
-    "pydantic==2.12.5",
-    "pydantic-core==2.41.5",
-    "pydantic-settings==2.14.2",
-    "python-dotenv==1.2.2",
+    "psycopg[binary]==3.3.10",
+    "pydantic==2.14.4",
+    "pydantic-core==2.50.5",
+    "pydantic-settings==2.16.4",
+    "python-dotenv==1.2.4",
     "pyyaml==6.0.3",
-    "sqlalchemy==2.0.46",
+    "sqlalchemy==2.0.59",
     "starlette==1.3.1",
-    "typing-extensions==4.15.0",
-    "typing-inspection==0.4.2",
+    "typing-extensions==4.16.0",
+    "typing-inspection==0.4.5",
     "uvicorn[standard]==0.40.0",
     # Required for UploadFile/Form parsing (FastAPI will error at import-time without it)
     "python-multipart==0.0.31",
     # Auth dependencies
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "pyjwt==2.15.1",
     "google-auth==2.57.1",
     "pyasn1==0.6.5",
-    "google-genai==2.22.0",
-    "requests==2.33.0",
-    "urllib3==2.8.0",
+    "google-genai==2.34.0",
+    "requests==2.34.2",
+    "urllib3==2.8.1",
     "email-validator==2.3.0",
     "dnspython==2.9.2",
     # Security
     "nh3==0.3.2",
-    # Email
-    "resend==2.21.0",
     # Encryption (for Meta page tokens)
     "cryptography==50.0.0",
     # Rate limiting
-    "slowapi==0.1.9",
+    "slowapi==0.1.10",
     # Error tracking (optional)
     "sentry-sdk[fastapi]==2.51.0",
     "google-cloud-logging==3.13.0",
@@ -61,15 +59,14 @@ dependencies = [
     # Protobuf (avoid deprecated PyType_Spec usage warnings in Python 3.14+)
     "protobuf==6.33.5",
     # Timezone support (for containers without system tzdata)
-    "tzdata==2025.3",
-    "holidays>=0.40",
+    "tzdata==2026.6",
+    "holidays==0.111",
     # Rate limiting (distributed storage for multi-worker setups)
-    "redis==7.1.0",
+    "redis==7.4.1",
     # Export storage (S3)
-    "boto3==1.42.39",
+    "boto3==1.45.1",
     # Image processing (EXIF stripping)
     "pillow==13.0.0",
-    "reportlab==4.4.9",
     # MFA/TOTP support
     "pyotp==2.9.0",
     "duo_universal==2.2.0",
@@ -85,8 +82,8 @@ dependencies = [
     "grpcio-status==1.76.0",
     "proto-plus==1.27.0",
     "pypdf==6.21.4",
-    "openai>=2.36.0",
-    "twilio==9.10.9",
+    "openai==2.54.0",
+    "twilio==9.14.1",
     "phonenumbers==9.0.34",
 ]
 
@@ -102,7 +99,7 @@ test = [
     "diff-cover==9.7.1",
     "chardet==5.2.0",
     "pygments==2.20.0",
-    "ruff==0.16.0",
+    "ruff==0.17.7",
 ]
 
 [tool.fastapi]

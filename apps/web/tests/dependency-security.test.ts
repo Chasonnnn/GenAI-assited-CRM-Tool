@@ -51,11 +51,13 @@ function compareVersions(left: string, right: string): number {
 
 describe("Dependency security guards", () => {
     it.each([
-        ["sharp", "0.35.5"],
+        ["sharp", "0.35.6"],
         ["@tiptap/core", "3.30.5"],
         ["baseline-browser-mapping", "2.11.0"],
         ["happy-dom", "21.0.4"],
-        ["zod", "4.6.6"],
+        ["zod", "4.6.7"],
+        ["engine.io", "6.6.13"],
+        ["glob", "13.0.7"],
     ])("resolves patched %s versions", (name, minimum) => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const versions = Array.from(
@@ -121,7 +123,7 @@ describe("Dependency security guards", () => {
         const dompurifyVersion = packageJson.dependencies?.dompurify?.replace(/^[^\d]*/, "")
 
         expect(dompurifyVersion).toBeDefined()
-        expect(compareVersions(dompurifyVersion!, "3.4.17")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(dompurifyVersion!, "3.5.1")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins markdown-it to a non-vulnerable version", () => {
@@ -132,7 +134,7 @@ describe("Dependency security guards", () => {
         const markdownItVersion = packageJson.dependencies?.["markdown-it"]?.replace(/^[^\d]*/, "")
 
         expect(markdownItVersion).toBeDefined()
-        expect(compareVersions(markdownItVersion!, "14.3.3")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(markdownItVersion!, "14.3.4")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins js-yaml to a non-vulnerable version in pnpm overrides", () => {
@@ -160,21 +162,21 @@ describe("Dependency security guards", () => {
         const wsOverride = readPnpmOverrides().ws
 
         expect(wsOverride).toBeDefined()
-        expect(compareVersions(wsOverride!, "8.21.0")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(wsOverride!, "8.23.2")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins picomatch to a non-vulnerable version in pnpm overrides", () => {
         const picomatchOverride = readPnpmOverrides().picomatch
 
         expect(picomatchOverride).toBeDefined()
-        expect(compareVersions(picomatchOverride!, "4.0.4")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(picomatchOverride!, "4.0.7")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins vite to a non-vulnerable version in pnpm overrides", () => {
         const viteOverride = readPnpmOverrides().vite
 
         expect(viteOverride).toBeDefined()
-        expect(compareVersions(viteOverride!, "8.1.6")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(viteOverride!, "8.1.7")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins Vitest to a non-vulnerable version", () => {
@@ -199,8 +201,8 @@ describe("Dependency security guards", () => {
 
         expect(nextVersion).toBeDefined()
         expect(bundleAnalyzerVersion).toBeDefined()
-        expect(compareVersions(nextVersion!, "16.4.1")).toBeGreaterThanOrEqual(0)
-        expect(compareVersions(bundleAnalyzerVersion!, "16.4.1")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(nextVersion!, "16.5.2")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(bundleAnalyzerVersion!, "16.5.2")).toBeGreaterThanOrEqual(0)
     })
 
     it("holds React and TypeScript on the validated compatibility line", () => {
@@ -211,8 +213,8 @@ describe("Dependency security guards", () => {
         const reactDomVersion = packageJson.dependencies?.["react-dom"]
         const typescriptVersion = packageJson.devDependencies?.typescript?.replace(/^[^\d]*/, "")
 
-        expect(reactVersion).toBe("19.2.7")
-        expect(reactDomVersion).toBe("19.2.7")
+        expect(reactVersion).toBe("19.2.9")
+        expect(reactDomVersion).toBe("19.2.9")
         expect(typescriptVersion).toBeDefined()
         expect(compareVersions(typescriptVersion!, "6.1.0")).toBeLessThan(0)
     })
@@ -297,7 +299,7 @@ describe("Dependency security guards", () => {
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "8.21.0")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "8.23.2")).toBeGreaterThanOrEqual(0)
         }
     })
 
@@ -311,7 +313,7 @@ describe("Dependency security guards", () => {
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "4.0.4")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "4.0.7")).toBeGreaterThanOrEqual(0)
         }
     })
 
@@ -325,7 +327,7 @@ describe("Dependency security guards", () => {
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "8.1.6")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "8.1.7")).toBeGreaterThanOrEqual(0)
         }
     })
 
@@ -353,7 +355,7 @@ describe("Dependency security guards", () => {
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "3.4.17")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "3.5.1")).toBeGreaterThanOrEqual(0)
         }
     })
 
@@ -367,7 +369,7 @@ describe("Dependency security guards", () => {
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "14.3.3")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "14.3.4")).toBeGreaterThanOrEqual(0)
         }
     })
 
