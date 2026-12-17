@@ -7,7 +7,8 @@ import asyncio
 import logging
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -25,12 +26,35 @@ logger = logging.getLogger(__name__)
 # Request options for every Google Gen AI client the app builds.
 GEMINI_API_VERSION = "v1beta"
 VERTEX_API_VERSION = "v1"
-GOOGLE_GENAI_TIMEOUT_MS = 300_000
+# Cloud Run ends an API request at 300 s (the default; infra/terraform/cloudrun.tf sets no
+# request timeout). A request-path call must end first, with time left for the work around
+# it (inline transcription downloads the file and saves the transcript), so the caller can
+# return its own timeout message.
+GOOGLE_GENAI_REQUEST_TIMEOUT_MS = 240_000
+# Worker jobs have no platform request timeout; their claim lease is 900 s with heartbeats.
+GOOGLE_GENAI_WORKER_TIMEOUT_MS = 300_000
+_genai_timeout_ms = GOOGLE_GENAI_REQUEST_TIMEOUT_MS
+
+
+@contextmanager
+def worker_genai_timeout() -> Iterator[None]:
+    """Give Google Gen AI clients built inside this block the worker timeout."""
+    global _genai_timeout_ms
+    previous = _genai_timeout_ms
+    _genai_timeout_ms = GOOGLE_GENAI_WORKER_TIMEOUT_MS
+    try:
+        yield
+    finally:
+        _genai_timeout_ms = previous
 
 
 def _genai_http_options(api_version: str) -> types.HttpOptions:
-    """Return an explicit API version and the 300 s request timeout (in milliseconds)."""
-    return types.HttpOptions(api_version=api_version, timeout=GOOGLE_GENAI_TIMEOUT_MS)
+    """Return an explicit API version and the caller's request timeout (in milliseconds).
+
+    The API process uses the request-path timeout; the worker loop runs inside
+    worker_genai_timeout() and uses the worker timeout.
+    """
+    return types.HttpOptions(api_version=api_version, timeout=_genai_timeout_ms)
 
 
 @dataclass

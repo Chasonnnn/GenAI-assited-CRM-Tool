@@ -221,10 +221,17 @@ async def test_vertex_provider_and_factory(monkeypatch):
     assert vertex.default_model == "gemini-3.8-flash"
     with pytest.raises(ValueError, match="Unknown provider"):
         ai_provider.get_provider("unknown", "api-key")
-    # Every Google Gen AI client: 300 s timeout, explicit API version (Gemini stays on v1beta).
+    # Every Google Gen AI client: request-path timeout (240 s, before Cloud Run's 300 s),
+    # explicit API version (Gemini stays on v1beta).
     assert [
         (kwargs["http_options"].api_version, kwargs["http_options"].timeout) for kwargs in built
-    ] == [("v1", 300_000), ("v1beta", 300_000), ("v1", 300_000)]
+    ] == [("v1", 240_000), ("v1beta", 240_000), ("v1", 240_000)]
+    built.clear()
+    with ai_provider.worker_genai_timeout():
+        ai_provider.get_provider("gemini", "api-key")
+        ai_provider.get_provider("vertex_api_key", "api-key")
+    ai_provider.get_provider("gemini", "api-key")
+    assert [kwargs["http_options"].timeout for kwargs in built] == [300_000, 300_000, 240_000]
 
 
 def test_parse_schedule_request_validators():

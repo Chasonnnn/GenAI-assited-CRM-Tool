@@ -980,6 +980,14 @@ def _mark_send_email_failed(db, job, error_msg: str) -> None:
 
 async def worker_loop(stop_event: asyncio.Event | None = None) -> None:
     """Main worker loop - polls for and processes pending jobs."""
+    from app.services import ai_provider
+
+    # Jobs have no platform request timeout, so Gen AI calls keep the long limit.
+    with ai_provider.worker_genai_timeout():
+        await _worker_loop(stop_event)
+
+
+async def _worker_loop(stop_event: asyncio.Event | None = None) -> None:
     if WORKER_CUTOVER_HOLD:
         logger.warning(
             "Worker cutover hold is active; scheduling, cleanup, and job claims are disabled"
