@@ -99,7 +99,7 @@ test = [
     "diff-cover==9.7.1",
     "chardet==5.2.0",
     "pygments==2.20.0",
-    "ruff==0.16.0",
+    "ruff==0.17.7",
 ]
 
 [tool.fastapi]
