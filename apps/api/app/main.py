@@ -269,6 +269,11 @@ if settings.TRUST_PROXY_HEADERS:
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.trusted_proxy_hosts)
 
 
+def _route_template(request: Request) -> str:
+    """Return the matched route template; raw paths can hold public tokens."""
+    return getattr(request.scope.get("route"), "path", None) or "unmatched"
+
+
 # Report server errors to GCP Error Reporting when enabled.
 @app.middleware("http")
 async def gcp_error_reporting_middleware(request, call_next):
@@ -280,7 +285,7 @@ async def gcp_error_reporting_middleware(request, call_next):
                 user_id=str(session.user_id) if session else None,
                 org_id=str(session.org_id) if session else None,
                 request_id=request.headers.get("x-request-id"),
-                route=request.url.path,
+                route=_route_template(request),
                 method=request.method,
             )
             context["status_code"] = response.status_code
@@ -300,7 +305,7 @@ async def gcp_error_reporting_middleware(request, call_next):
                 user_id=str(session.user_id) if session else None,
                 org_id=str(session.org_id) if session else None,
                 request_id=request.headers.get("x-request-id"),
-                route=request.url.path,
+                route=_route_template(request),
                 method=request.method,
             )
             logging.exception("Unhandled HTTPException", extra=context)
@@ -320,7 +325,7 @@ async def gcp_error_reporting_middleware(request, call_next):
             user_id=str(session.user_id) if session else None,
             org_id=str(session.org_id) if session else None,
             request_id=request.headers.get("x-request-id"),
-            route=request.url.path,
+            route=_route_template(request),
             method=request.method,
         )
         logging.exception("Unhandled exception", extra=context)
