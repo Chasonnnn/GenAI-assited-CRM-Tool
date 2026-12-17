@@ -85,7 +85,13 @@ class DonorChecklistItem(BaseModel):
     options: list[DonorChecklistOption] = Field(default_factory=list)
 
 
-class DonorProfileRead(DonorProfileFields):
+class DonorProfileStored(DonorProfileFields):
+    """Stored profile values. Input validation can get stricter after a value is stored."""
+
+    partner_email: str | None = None
+
+
+class DonorProfileRead(DonorProfileStored):
     ssn_masked: str | None = None
     partner_ssn_masked: str | None = None
     eligibility_checklist: list[DonorChecklistItem] = Field(default_factory=list)
