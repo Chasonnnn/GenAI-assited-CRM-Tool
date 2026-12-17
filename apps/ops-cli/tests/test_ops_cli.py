@@ -28,14 +28,15 @@ def make_template(path: Path, key: str = "welcome", draft: dict | None = None) -
     return path
 
 
-def test_init_and_offline_validate(tmp_path: Path) -> None:
+def test_init_and_offline_validate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     runner = CliRunner()
-    with runner.isolated_filesystem(temp_dir=tmp_path):
-        result = runner.invoke(main, ["templates", "init", "email", "welcome"])
-        assert result.exit_code == 0
-        result = runner.invoke(main, ["templates", "validate", "welcome"])
-        assert result.exit_code == 0
-        assert json.loads(result.output)["templates"][0]["valid"] is True
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(main, ["templates", "init", "email", "welcome"])
+    assert result.exit_code == 0
+    assert (tmp_path / "welcome" / "template.json").is_file()
+    result = runner.invoke(main, ["templates", "validate", "welcome"])
+    assert result.exit_code == 0
+    assert json.loads(result.output)["templates"][0]["valid"] is True
 
 
 @pytest.mark.parametrize("existing", [False, True])
