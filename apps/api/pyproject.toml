@@ -57,7 +57,7 @@ dependencies = [
     "opentelemetry-instrumentation-requests==0.67b1",
     "opentelemetry-instrumentation-sqlalchemy==0.67b1",
     # Protobuf (avoid deprecated PyType_Spec usage warnings in Python 3.14+)
-    "protobuf==6.33.5",
+    "protobuf==7.37.0",
     # Timezone support (for containers without system tzdata)
     "tzdata==2026.6",
     "holidays==0.111",
