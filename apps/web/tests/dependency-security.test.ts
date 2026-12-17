@@ -55,7 +55,7 @@ describe("Dependency security guards", () => {
         ["@tiptap/core", "3.30.5"],
         ["baseline-browser-mapping", "2.11.0"],
         ["happy-dom", "21.0.4"],
-        ["zod", "4.6.6"],
+        ["zod", "4.6.7"],
         ["engine.io", "6.6.13"],
     ])("resolves patched %s versions", (name, minimum) => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
