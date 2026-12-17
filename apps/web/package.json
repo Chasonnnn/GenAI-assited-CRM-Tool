@@ -56,7 +56,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@e2e-dev/web": "0.13.0",
+    "@e2e-dev/web": "0.17.2",
     "@next/bundle-analyzer": "16.5.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@tanstack/react-query-devtools": "^5.108.7",
@@ -69,7 +69,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "5.1.2",
     "babel-plugin-react-compiler": "^1.0.0",
-    "e2e": "0.18.0",
+    "e2e": "0.26.1",
     "jsdom": "^31.3.0",
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.0.2009",

@@ -25,7 +25,6 @@ overrides:
   js-yaml: 4.2.0
   "@babel/core": 8.0.1
   "next>sharp": 0.35.6
-  "e2e>zod": 4.6.7
 
 allowBuilds:
   esbuild: true
