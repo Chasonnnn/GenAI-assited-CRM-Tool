@@ -37,6 +37,8 @@ module.exports = withBundleAnalyzer({
     useTypeScriptCli: false,
     // Next 16.5 `next dev` writes an upgrade-reminder block to AGENTS.md unless this is
     // false. Keep agent instructions in the repository root (see agentRules above).
+    // False also turns off Next's security-advisory reminders in `next dev` and
+    // `next build`; scripts/pnpm_audit_guard.sh (high and critical) is the remaining gate.
     agentUpgrade: false,
     // Automatic retry only covers Next navigations, prefetches, and Server Actions.
     // React Query and direct fetch calls retain their existing retry policies.
