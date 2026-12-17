@@ -94,8 +94,8 @@ export function InlineDateField({
     )
     const { isEditing, editValue, isSaving, error, pickerOpen } = state
     const triggerRef = React.useRef<HTMLButtonElement>(null)
-    const { returnTargetRef, editorFocusProps, returnFocusOnClose, keepFocusIn } =
-        useInlineEditorFocus<HTMLButtonElement>()
+    const { returnTargetRef, editorProps, requestReturn, returnFocusOnClose, keepFocusIn } =
+        useInlineEditorFocus<HTMLButtonElement>(isEditing)
 
     useFocusWhen(triggerRef, isEditing && !disabled)
 
@@ -104,12 +104,15 @@ export function InlineDateField({
         dispatch({ type: "startEdit", value: value || "" })
     }
 
+    // Only Enter, Escape and the Save and Cancel buttons call these; the editor has no blur save.
     const handleCancel = () => {
+        requestReturn()
         returnFocusOnClose()
         dispatch({ type: "cancel" })
     }
 
     const handleSave = async () => {
+        requestReturn()
         // Only save if value changed
         if (editValue === (value || "")) {
             returnFocusOnClose()
@@ -211,7 +214,7 @@ export function InlineDateField({
     }
 
     return (
-        <div className="flex max-w-full flex-col items-start gap-1" {...editorFocusProps}>
+        <div className="flex max-w-full flex-col items-start gap-1" {...editorProps}>
             <div className="min-w-0 max-w-full">
                 <Popover
                     open={pickerOpen}

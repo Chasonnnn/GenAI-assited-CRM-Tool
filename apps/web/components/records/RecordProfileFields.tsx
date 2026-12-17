@@ -58,6 +58,9 @@ function formatSelectValue(
     })
 }
 
+// These editors have no blur save: only Enter, Escape, the Save and Cancel buttons and a saving
+// selection close them, so each save and cancel handler requests the focus return.
+
 /** Escape on an editor control cancels the edit; Escape in an open list only closes the list. */
 function isEditorEscape(event: React.KeyboardEvent<HTMLElement>) {
     const target = event.target as Element
@@ -111,8 +114,8 @@ export function InlineSelectField({
     const [isSaving, setIsSaving] = React.useState(false)
     const [error, setError] = React.useState<string | null>(null)
     const triggerRef = React.useRef<HTMLButtonElement>(null)
-    const { returnTargetRef, editorFocusProps, returnFocusOnClose, keepFocusIn } =
-        useInlineEditorFocus<HTMLButtonElement>()
+    const { returnTargetRef, editorProps, requestReturn, returnFocusOnClose, keepFocusIn } =
+        useInlineEditorFocus<HTMLButtonElement>(isEditing)
 
     useFocusWhen(triggerRef, canEdit && isEditing)
 
@@ -126,6 +129,7 @@ export function InlineSelectField({
     }
 
     const handleCancel = () => {
+        requestReturn()
         returnFocusOnClose()
         setEditValue(value ?? "")
         setError(null)
@@ -133,6 +137,7 @@ export function InlineSelectField({
     }
 
     const handleSave = async (nextValue = editValue) => {
+        requestReturn()
         if (!canEdit || isSaving) return
         const normalizedValue = nextValue || null
         if ((value ?? "") === (nextValue ?? "")) {
@@ -181,7 +186,7 @@ export function InlineSelectField({
     return (
         <div
             className="space-y-1"
-            {...editorFocusProps}
+            {...editorProps}
             onKeyDown={(event) => {
                 if (!isSaving && isEditorEscape(event)) handleCancel()
             }}
@@ -298,8 +303,8 @@ export function InlineHeightField({
     const [isSaving, setIsSaving] = React.useState(false)
     const [error, setError] = React.useState<string | null>(null)
     const triggerRef = React.useRef<HTMLButtonElement>(null)
-    const { returnTargetRef, editorFocusProps, returnFocusOnClose, keepFocusIn } =
-        useInlineEditorFocus<HTMLButtonElement>()
+    const { returnTargetRef, editorProps, requestReturn, returnFocusOnClose, keepFocusIn } =
+        useInlineEditorFocus<HTMLButtonElement>(isEditing)
 
     useFocusWhen(triggerRef, canEdit && isEditing)
 
@@ -317,6 +322,7 @@ export function InlineHeightField({
     }
 
     const handleCancel = () => {
+        requestReturn()
         returnFocusOnClose()
         const selection = splitHeightFt(value)
         setFeet(selection.feet)
@@ -326,6 +332,7 @@ export function InlineHeightField({
     }
 
     const handleSave = async () => {
+        requestReturn()
         if (!canEdit || isSaving) return
         const nextValue = serializeHeightSelection(feet, inches)
         if ((feet !== "" || inches !== "") && nextValue === null) {
@@ -373,7 +380,7 @@ export function InlineHeightField({
     return (
         <div
             className="space-y-1"
-            {...editorFocusProps}
+            {...editorProps}
             onKeyDown={(event) => {
                 if (!isSaving && isEditorEscape(event)) handleCancel()
             }}
@@ -468,8 +475,8 @@ export function InlineRaceField({
     const [isSaving, setIsSaving] = React.useState(false)
     const [error, setError] = React.useState<string | null>(null)
     const triggerRef = React.useRef<HTMLButtonElement>(null)
-    const { returnTargetRef, editorFocusProps, returnFocusOnClose, keepFocusIn } =
-        useInlineEditorFocus<HTMLButtonElement>()
+    const { returnTargetRef, editorProps, requestReturn, returnFocusOnClose, keepFocusIn } =
+        useInlineEditorFocus<HTMLButtonElement>(isEditing)
 
     useFocusWhen(triggerRef, canEdit && isEditing)
 
@@ -483,6 +490,7 @@ export function InlineRaceField({
     }
 
     const handleCancel = () => {
+        requestReturn()
         returnFocusOnClose()
         setEditValue(normalizeRaceOptionKey(value))
         setError(null)
@@ -490,6 +498,7 @@ export function InlineRaceField({
     }
 
     const handleSave = async () => {
+        requestReturn()
         if (!canEdit || isSaving) return
         const currentValue = normalizeRaceOptionKey(value)
         if (editValue === currentValue) {
@@ -538,7 +547,7 @@ export function InlineRaceField({
     return (
         <div
             className="space-y-1"
-            {...editorFocusProps}
+            {...editorProps}
             onKeyDown={(event) => {
                 if (!isSaving && isEditorEscape(event)) handleCancel()
             }}
@@ -611,8 +620,8 @@ export function InlineWeightField({
     const [isSaving, setIsSaving] = React.useState(false)
     const [error, setError] = React.useState<string | null>(null)
     const inputRef = React.useRef<HTMLInputElement>(null)
-    const { returnTargetRef, editorFocusProps, returnFocusOnClose, keepFocusIn } =
-        useInlineEditorFocus<HTMLButtonElement>()
+    const { returnTargetRef, editorProps, requestReturn, returnFocusOnClose, keepFocusIn } =
+        useInlineEditorFocus<HTMLButtonElement>(isEditing)
 
     useFocusWhen(inputRef, canEdit && isEditing)
 
@@ -623,6 +632,7 @@ export function InlineWeightField({
     }
 
     const handleCancel = () => {
+        requestReturn()
         returnFocusOnClose()
         setEditValue("")
         setError(null)
@@ -630,6 +640,7 @@ export function InlineWeightField({
     }
 
     const handleSave = async () => {
+        requestReturn()
         if (!canEdit || isSaving) return
         const trimmed = editValue.trim()
         if (!trimmed) {
@@ -687,7 +698,7 @@ export function InlineWeightField({
     }
 
     return (
-        <div className="space-y-1" {...editorFocusProps}>
+        <div className="space-y-1" {...editorProps}>
             <div className="flex items-center gap-1">
                 <Input
                     ref={inputRef}
@@ -813,13 +824,14 @@ export function SsnField({
     const [isSaving, setIsSaving] = React.useState(false)
     const [error, setError] = React.useState<string | null>(null)
     const inputRef = React.useRef<HTMLInputElement>(null)
-    const { returnTargetRef, editorFocusProps, returnFocusOnClose, keepFocusIn } =
-        useInlineEditorFocus<HTMLButtonElement>()
+    const { returnTargetRef, editorProps, requestReturn, returnFocusOnClose, keepFocusIn } =
+        useInlineEditorFocus<HTMLButtonElement>(isEditing)
 
     useFocusWhen(inputRef, canEdit && isEditing)
     const displayValue = (canEdit && revealedValue) || maskedValue || <EmptyValue />
 
     const save = async () => {
+        requestReturn()
         if (!canEdit || isSaving) return
         setIsSaving(true)
         const finishSaving = () => setIsSaving(false)
@@ -838,6 +850,7 @@ export function SsnField({
     }
 
     const cancel = () => {
+        requestReturn()
         returnFocusOnClose()
         setEditValue("")
         setError(null)
@@ -846,7 +859,7 @@ export function SsnField({
 
     if (canEdit && isEditing) {
         return (
-            <div className="space-y-1" {...editorFocusProps}>
+            <div className="space-y-1" {...editorProps}>
                 <div className="flex min-w-0 items-center gap-2">
                     <Input
                         ref={inputRef}

@@ -93,8 +93,8 @@ export function InlineEditField({
     const { isEditing, editValue, isSaving, error } = state
     const inputRef = React.useRef<HTMLInputElement>(null)
     const savingRef = React.useRef(false)
-    const { returnTargetRef, editorFocusProps, returnFocusOnClose, keepFocusIn } =
-        useInlineEditorFocus<HTMLButtonElement>()
+    const { returnTargetRef, editorProps, requestReturn, returnFocusOnClose, keepFocusIn } =
+        useInlineEditorFocus<HTMLButtonElement>(isEditing)
 
     useFocusWhen(inputRef, isEditing, { select: true })
 
@@ -146,8 +146,10 @@ export function InlineEditField({
         if (savingRef.current) return
         if (e.key === "Enter") {
             e.preventDefault()
+            requestReturn()
             void handleSave()
         } else if (e.key === "Escape") {
+            requestReturn()
             handleCancel()
         }
     }
@@ -183,9 +185,9 @@ export function InlineEditField({
     return (
         <div
             className="flex items-center gap-1"
-            onFocus={editorFocusProps.onFocus}
+            {...editorProps}
             onBlur={(event) => {
-                editorFocusProps.onBlur(event)
+                // A blur save never returns focus: it stays where the user moved it.
                 if (!event.currentTarget.contains(event.relatedTarget)) void handleSave()
             }}
         >
@@ -211,7 +213,10 @@ export function InlineEditField({
                 variant="ghost"
                 size="icon"
                 className="size-6"
-                onClick={handleSave}
+                onClick={() => {
+                    requestReturn()
+                    void handleSave()
+                }}
                 disabled={isSaving}
                 aria-label={`Save ${fieldLabel}`}
             >
@@ -226,7 +231,10 @@ export function InlineEditField({
                 variant="ghost"
                 size="icon"
                 className="size-6"
-                onClick={handleCancel}
+                onClick={() => {
+                    requestReturn()
+                    handleCancel()
+                }}
                 disabled={isSaving}
                 aria-label={`Cancel ${fieldLabel}`}
             >

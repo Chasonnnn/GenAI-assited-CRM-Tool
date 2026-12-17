@@ -232,3 +232,197 @@ describe("inline field focus after closing", () => {
         await waitFor(() => expect(screen.getByRole("button", { name: "Edit SSN" })).toHaveFocus())
     })
 })
+
+/**
+ * Chromium reports document.activeElement as BODY while blur and focusout run; jsdom still reports
+ * the old element. This moves focus the Chromium way: focusout with BODY active, then the move
+ * completes only if no handler took focus during the blur.
+ */
+function chromiumMoveFocus(from: HTMLElement, to: HTMLElement | null) {
+    const active = vi.spyOn(document, "activeElement", "get").mockReturnValue(document.body)
+    try {
+        fireEvent.focusOut(from, { relatedTarget: to })
+    } finally {
+        active.mockRestore()
+    }
+    if (to && (document.activeElement === from || document.activeElement === document.body || !document.activeElement)) {
+        act(() => to.focus())
+    }
+}
+
+function flushOutsideChecks() {
+    return act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+}
+
+function renderTextWithNeighbours(onSave: (value: string) => Promise<void>) {
+    render(
+        <>
+            <InlineEditField value="Original" label="Name" onSave={onSave} />
+            <InlineEditField value="Second" label="City" onSave={vi.fn().mockResolvedValue(undefined)} />
+            <input aria-label="Notes" />
+            <div data-testid="blank">Blank area</div>
+        </>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Edit Name" }))
+    const input = screen.getByRole("textbox", { name: "Name" })
+    expect(input).toHaveFocus()
+    return input
+}
+
+describe("inline field focus when the user leaves (Chromium blur)", () => {
+    for (const changed of [false, true]) {
+        const kind = changed ? "a changed" : "an unchanged"
+
+        it(`keeps focus on the next control after Tab away from ${kind} value`, async () => {
+            const onSave = vi.fn().mockResolvedValue(undefined)
+            const input = renderTextWithNeighbours(onSave)
+            if (changed) fireEvent.change(input, { target: { value: "Updated" } })
+            const notes = screen.getByRole("textbox", { name: "Notes" })
+            chromiumMoveFocus(input, notes)
+            await waitFor(() => expect(screen.getByRole("button", { name: "Edit Name" })).toBeInTheDocument())
+            await flushOutsideChecks()
+            expect(notes).toHaveFocus()
+            expect(onSave).toHaveBeenCalledTimes(changed ? 1 : 0)
+        })
+
+        it(`opens another field's editor with one click after ${kind} value`, async () => {
+            const input = renderTextWithNeighbours(vi.fn().mockResolvedValue(undefined))
+            if (changed) fireEvent.change(input, { target: { value: "Updated" } })
+            const editCity = screen.getByRole("button", { name: "Edit City" })
+            fireEvent.pointerDown(editCity)
+            chromiumMoveFocus(input, editCity)
+            expect(editCity).toHaveFocus()
+            fireEvent.click(editCity)
+            await waitFor(() => expect(screen.getByRole("textbox", { name: "City" })).toHaveFocus())
+            await waitFor(() => expect(screen.getByRole("button", { name: "Edit Name" })).toBeInTheDocument())
+            await flushOutsideChecks()
+            expect(screen.getByRole("textbox", { name: "City" })).toHaveFocus()
+        })
+
+        it(`does not pull focus back after a click on a blank area with ${kind} value`, async () => {
+            const save = deferred()
+            const input = renderTextWithNeighbours(vi.fn(() => save.promise))
+            if (changed) fireEvent.change(input, { target: { value: "Updated" } })
+            fireEvent.pointerDown(screen.getByTestId("blank"))
+            chromiumMoveFocus(input, null)
+            act(() => input.blur())
+            await flushOutsideChecks()
+            await act(async () => save.resolve())
+            await waitFor(() => expect(screen.getByRole("button", { name: "Edit Name" })).toBeInTheDocument())
+            expect(screen.getByRole("button", { name: "Edit Name" })).not.toHaveFocus()
+        })
+
+        it(`keeps a later focus elsewhere when blur had no related target with ${kind} value`, async () => {
+            const save = deferred()
+            const input = renderTextWithNeighbours(vi.fn(() => save.promise))
+            if (changed) fireEvent.change(input, { target: { value: "Updated" } })
+            chromiumMoveFocus(input, null)
+            const notes = screen.getByRole("textbox", { name: "Notes" })
+            if (document.activeElement === input || document.activeElement === document.body) act(() => notes.focus())
+            await flushOutsideChecks()
+            await act(async () => save.resolve())
+            await waitFor(() => expect(screen.getByRole("button", { name: "Edit Name" })).toBeInTheDocument())
+            expect(notes).toHaveFocus()
+        })
+    }
+
+    it("keeps focus where the user went when a blur save fails", async () => {
+        const save = deferred()
+        const input = renderTextWithNeighbours(vi.fn(() => save.promise))
+        fireEvent.change(input, { target: { value: "Updated" } })
+        const notes = screen.getByRole("textbox", { name: "Notes" })
+        chromiumMoveFocus(input, notes)
+        await act(async () => save.reject(new Error("Save unavailable")))
+        expect(screen.getByText("Save unavailable")).toBeVisible()
+        expect(notes).toHaveFocus()
+    })
+
+    it("does not return focus when the user leaves while an Enter save runs", async () => {
+        const save = deferred()
+        const input = renderTextWithNeighbours(vi.fn(() => save.promise))
+        fireEvent.change(input, { target: { value: "Updated" } })
+        fireEvent.keyDown(input, { key: "Enter" })
+        const notes = screen.getByRole("textbox", { name: "Notes" })
+        fireEvent.pointerDown(notes)
+        chromiumMoveFocus(input, notes)
+        await flushOutsideChecks()
+        await act(async () => save.resolve())
+        await waitFor(() => expect(screen.getByRole("button", { name: "Edit Name" })).toBeInTheDocument())
+        expect(notes).toHaveFocus()
+    })
+
+    it("still returns focus after Enter and Escape with BODY active during the close", async () => {
+        const input = renderTextWithNeighbours(vi.fn().mockResolvedValue(undefined))
+        fireEvent.change(input, { target: { value: "Updated" } })
+        fireEvent.keyDown(input, { key: "Enter" })
+        await waitFor(() => expect(screen.getByRole("button", { name: "Edit Name" })).toHaveFocus())
+        fireEvent.click(screen.getByRole("button", { name: "Edit Name" }))
+        fireEvent.keyDown(screen.getByRole("textbox", { name: "Name" }), { key: "Escape" })
+        expect(screen.getByRole("button", { name: "Edit Name" })).toHaveFocus()
+    })
+
+    it("leaves the date editor open and focus outside after Tab away", async () => {
+        render(
+            <>
+                <InlineDateField value="2026-01-05" label="Due date" onSave={vi.fn()} />
+                <input aria-label="Notes" />
+            </>,
+        )
+        fireEvent.click(screen.getByRole("button", { name: "Edit Due date" }))
+        const trigger = screen.getByRole("button", { name: "Due date" })
+        expect(trigger).toHaveFocus()
+        const notes = screen.getByRole("textbox", { name: "Notes" })
+        chromiumMoveFocus(trigger, notes)
+        await flushOutsideChecks()
+        expect(notes).toHaveFocus()
+        // An explicit Escape later still returns focus.
+        act(() => trigger.focus())
+        fireEvent.keyDown(trigger, { key: "Escape" })
+        expect(screen.getByRole("button", { name: "Edit Due date" })).toHaveFocus()
+    })
+
+    it("does not pull focus back when the user leaves during a Save-button save", async () => {
+        const save = deferred()
+        render(
+            <>
+                <InlineWeightField value={150} onSave={vi.fn(() => save.promise)} />
+                <input aria-label="Notes" />
+            </>,
+        )
+        fireEvent.click(screen.getByRole("button", { name: "Edit Weight" }))
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Weight" }), { target: { value: "152" } })
+        const saveButton = screen.getByRole("button", { name: "Save Weight" })
+        act(() => saveButton.focus())
+        fireEvent.click(saveButton)
+        const notes = screen.getByRole("textbox", { name: "Notes" })
+        fireEvent.pointerDown(notes)
+        chromiumMoveFocus(saveButton, notes)
+        await flushOutsideChecks()
+        await act(async () => save.resolve())
+        await waitFor(() => expect(screen.getByRole("button", { name: "Edit Weight" })).toBeInTheDocument())
+        expect(notes).toHaveFocus()
+    })
+
+    it("returns focus after a saving selection made in the select's popup", async () => {
+        const onSave = vi.fn().mockResolvedValue(undefined)
+        render(
+            <InlineSelectField
+                value="a"
+                label="Education"
+                options={[{ value: "a", label: "Alpha" }, { value: "b", label: "Beta" }]}
+                onSave={onSave}
+            />,
+        )
+        fireEvent.click(screen.getByRole("button", { name: "Edit Education" }))
+        const trigger = screen.getByRole("combobox", { name: "Education" })
+        fireEvent.click(trigger)
+        const option = await screen.findByRole("option", { name: "Beta" })
+        // Focus moves into the portal; Chromium gives the trigger's blur no related target.
+        chromiumMoveFocus(trigger, null)
+        fireEvent.pointerDown(option)
+        act(() => option.focus())
+        fireEvent.click(option)
+        await waitFor(() => expect(onSave).toHaveBeenCalledWith("b"))
+        await waitFor(() => expect(screen.getByRole("button", { name: "Edit Education" })).toHaveFocus())
+    })
+})
