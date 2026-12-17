@@ -11,20 +11,22 @@ from app.db.enums import Role
 from app.db.models import (
     Donor,
     IntendedParent,
+    StatusChangeRequest,
     Surrogate,
 )
 from app.services import (
     match_lifecycle,
 )
 from tests.test_match_cancel_request import _create_intended_parent, _create_surrogate
-from tests.test_match_cases import _case, _donor
+from tests.test_match_cases import _accept, _case, _donor
 from tests.test_match_lifecycle_characterization import (
+    _client_for,
     _match_row,
 )
 from tests.test_match_participant_stages import (
     _stage,
 )
-from tests.test_match_permissions_v2_characterization import _activate_v2
+from tests.test_match_permissions_v2_characterization import _activate_v2, _ready_surrogate
 
 
 @pytest.mark.asyncio
@@ -45,7 +47,7 @@ async def test_accept_eligibility_warning_names_ineligible_party_and_stage(
         ("sperm", "party", "approved"),
         ("sperm", "party", "matched"),
         ("surrogate", "ip", "new"),
-        ("egg", "ip", "delivered"),
+        ("egg", "ip", "new"),
         ("sperm", "ip", "new"),
     ]:
         with subtests.test(kind=kind, blocked=blocked, stage=stage):
@@ -82,6 +84,55 @@ async def test_accept_eligibility_warning_names_ineligible_party_and_stage(
                     actor_user_id=test_auth.user.id,
                     actor_role=Role.DEVELOPER,
                 )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("policy", [1, 2])
+@pytest.mark.parametrize("kind", ["surrogate", "egg", "sperm"])
+async def test_accept_delivered_ip(authed_client, db, test_auth, policy, kind):
+    if policy == 2:
+        _activate_v2(db, test_auth.org.id)
+    ip = await _create_intended_parent(authed_client)
+    record = db.get(IntendedParent, uuid.UUID(ip["id"]))
+    _stage(db, record, "delivered")
+    if kind == "surrogate":
+        party = await _create_surrogate(authed_client)
+        match = await _case(authed_client, ip, surrogate=party)
+    else:
+        party = await _donor(authed_client, donor_type=kind)
+        match = await _case(authed_client, ip, donor=party)
+
+    assert match["accept_eligibility_warnings"] == []
+    assert "accept" in match["allowed_actions"]
+    assert "accept" not in match["blocked_reasons"]
+    accepted = await _accept(authed_client, match)
+    assert accepted["status"] == "accepted"
+    db.refresh(record)
+    assert record.stage.stage_key == "matched"
+    primary = db.get(Surrogate if kind == "surrogate" else Donor, uuid.UUID(party["id"]))
+    assert primary.stage.stage_key == "matched"
+    assert not db.query(StatusChangeRequest).filter_by(entity_id=record.id).count()
+
+
+@pytest.mark.asyncio
+async def test_v2_case_manager_accepts_delivered_ip_without_approval(authed_client, db, test_auth):
+    _activate_v2(db, test_auth.org.id)
+    surrogate = await _ready_surrogate(authed_client, db, test_auth.org.id)
+    ip = await _create_intended_parent(authed_client)
+    record = db.get(IntendedParent, uuid.UUID(ip["id"]))
+    _stage(db, record, "delivered")
+    match = await _case(authed_client, ip, surrogate=surrogate)
+
+    async with _client_for(db, test_auth.org.id, role=Role.CASE_MANAGER) as (_, client):
+        detail = await client.get(f"/matches/{match['id']}")
+        assert detail.status_code == 200, detail.text
+        assert "accept" in detail.json()["allowed_actions"]
+        accepted = await _accept(client, match)
+        assert accepted["status"] == "accepted"
+
+    db.refresh(record)
+    assert record.stage.stage_key == "matched"
+    assert not db.query(StatusChangeRequest).filter_by(entity_id=record.id).count()
 
 
 @pytest.mark.asyncio

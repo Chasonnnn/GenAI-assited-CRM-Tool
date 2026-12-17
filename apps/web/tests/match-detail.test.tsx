@@ -162,6 +162,7 @@ vi.mock('@/lib/hooks/use-pipelines', () => ({
                     { id: 'ipstage1', stage_key: 'new', label: 'New', order: 1, system_role: null },
                     { id: 'ipstage2', stage_key: 'ready_to_match', label: 'Ready to Match', order: 2, system_role: null },
                     { id: 'ipstage3', stage_key: 'matched', label: 'Matched', order: 3, system_role: 'matched' },
+                    { id: 'ipstage4', stage_key: 'delivered', label: 'Delivered', order: 4, system_role: 'delivered' },
                 ],
             }
             : {
@@ -510,6 +511,25 @@ describe('MatchDetailPage', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
         await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
         expect(mockAcceptMatchMutateAsync).not.toHaveBeenCalled()
+    })
+
+    it('lists the move back to Matched when the intended parent is at Delivered', async () => {
+        mockUseMatch.mockReturnValue({
+            data: { ...mockMatch, surrogate_stage_id: 'stage1', surrogate_stage_label: 'Ready to Match' },
+            isLoading: false,
+        })
+        mockUseIntendedParent.mockReturnValue({ data: { ...mockIP, stage_id: 'ipstage4', stage_key: 'delivered' }, isLoading: false })
+        render(<MatchDetailPage />)
+
+        fireEvent.click(screen.getByRole('button', { name: 'Accept Match' }))
+
+        const dialog = await screen.findByRole('alertdialog', { name: 'Accept match M10001?' })
+        const changes = within(dialog).getAllByRole('listitem').map((item) => item.textContent)
+        expect(changes).toEqual([
+            'Surrogate stage: Ready to Match → Matched',
+            'Intended parent stage: Delivered → Matched',
+            "Other matches under review for this surrogate stay open but can't be accepted.",
+        ])
     })
 
     it('uses the default variant for Accept and destructive-outline for Decline', () => {
