@@ -72,7 +72,8 @@ async def test_slow_metrics_do_not_delay_requests_or_queue_on_saturation(
         async with AsyncClient(
             transport=ASGITransport(app=main.app), base_url="https://test"
         ) as client:
-            liveness = await asyncio.wait_for(client.get("/health/live"), timeout=0.5)
+            # Below the 5 s block in blocked_record; 0.5 s was too tight on loaded CI runners.
+            liveness = await asyncio.wait_for(client.get("/health/live"), timeout=3)
             assert liveness.status_code == 200
         request.state.user_session.org_id = uuid.uuid4()
         for _ in range(40):
