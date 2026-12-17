@@ -1,15 +1,16 @@
 """Drop the single-baby delivery columns.
 
-Upgrade first copies the legacy gender and weight into delivery_babies for rows
-where delivery_babies is still NULL. During the 0.91.90 rollout the previous app
-could write the legacy columns after the 20261216_2030 backfill. Upgrade never
-overwrites a non-NULL delivery_babies, so it loses legacy values that differ from
-delivery_babies on such a row.
+Upgrade copies nothing. 20261216_2030_delivery_babies already copied every legacy
+gender and weight into delivery_babies. Since 0.91.90, removing all babies sets
+delivery_babies to NULL and leaves the legacy columns as they were. So a NULL
+delivery_babies beside a legacy value records a user deletion, and a copy would
+bring the deleted details back.
 
 Downgrade adds both columns back and fills them with the first baby's gender and
 weight. delivery_babies stays, so the downgrade loses no stored data, but an app
 older than 0.91.90 sees only the first baby's gender and weight. Names, lengths
-and babies after the first are not in the restored columns.
+and babies after the first are not in the restored columns. Legacy values that the
+upgrade dropped on rows with a NULL delivery_babies do not come back.
 
 Revision ID: 20261217_1000_drop_single_baby_columns
 Revises: 20261216_2030_delivery_babies
@@ -29,36 +30,6 @@ branch_labels = None
 depends_on = None
 
 BACKFILL_SKIPPED_TRIGGERS = ("update_cases_updated_at", "surrogates_search_vector_trigger")
-
-
-def _legacy_value(raw: str | None) -> str | None:
-    if not raw:
-        return None
-    return decrypt_value(raw).strip() or None
-
-
-def _backfill(connection: sa.Connection) -> None:
-    query = sa.text(
-        "SELECT id, delivery_baby_gender, delivery_baby_weight FROM surrogates "
-        "WHERE delivery_babies IS NULL "
-        "AND (delivery_baby_gender IS NOT NULL OR delivery_baby_weight IS NOT NULL)"
-    ).execution_options(yield_per=500)
-    update = sa.text(
-        "UPDATE surrogates SET delivery_babies = :babies WHERE id = :id AND delivery_babies IS NULL"
-    )
-    with connection.execute(query) as rows:
-        for batch in rows.partitions():
-            updates = []
-            for surrogate_id, raw_gender, raw_weight in batch:
-                gender = _legacy_value(raw_gender)
-                weight = _legacy_value(raw_weight)
-                if gender or weight:
-                    baby = {"name": None, "gender": gender, "weight": weight, "length": None}
-                    updates.append(
-                        {"id": surrogate_id, "babies": encrypt_value(json.dumps([baby]))}
-                    )
-            if updates:
-                connection.execute(update, updates)
 
 
 def _restore_legacy_values(connection: sa.Connection) -> None:
@@ -100,11 +71,7 @@ def _skip_backfill_triggers():
 
 def upgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '3s'")
-    # Take the drop_column lock first, so a busy table fails before the copy and no
-    # write to the legacy columns lands between the copy and the drop.
     op.execute("LOCK TABLE surrogates IN ACCESS EXCLUSIVE MODE")
-    with _skip_backfill_triggers():
-        _backfill(op.get_bind())
     op.drop_column("surrogates", "delivery_baby_weight")
     op.drop_column("surrogates", "delivery_baby_gender")
 
