@@ -25,6 +25,23 @@ if config.config_file_name is not None:
 # Set target_metadata to Base.metadata for autogenerate support
 target_metadata = Base.metadata
 
+# Columns that the database keeps and the models no longer map. The single-baby
+# delivery columns were replaced by surrogates.delivery_babies; they stay for rollback
+# until a drop migration, which removes them from this set.
+RETIRED_COLUMNS = frozenset(
+    {
+        ("surrogates", "delivery_baby_gender"),
+        ("surrogates", "delivery_baby_weight"),
+    }
+)
+
+
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    if type_ == "column" and reflected and compare_to is None:
+        return (obj.table.name, name) not in RETIRED_COLUMNS
+    return True
+
+
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
 # my_important_option = config.get_main_option("my_important_option")
@@ -120,7 +137,9 @@ def _run_migrations_with_connection(connection) -> None:
     else:
         _ensure_alembic_version_table(connection)
 
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection, target_metadata=target_metadata, include_object=include_object
+    )
 
     with context.begin_transaction():
         context.run_migrations()
