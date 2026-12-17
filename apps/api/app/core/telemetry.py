@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from httpx import AsyncClient
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
-from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
+from opentelemetry.instrumentation.httpx import HTTPX2ClientInstrumentor, HTTPXClientInstrumentor
 from opentelemetry.instrumentation.requests import RequestsInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from opentelemetry.instrumentation.utils import suppress_instrumentation
@@ -371,6 +371,8 @@ class TelemetryManager(trace.TracerProvider):
                 for instrumentor, kwargs in (
                     (SQLAlchemyInstrumentor(), {"engine": self.engine}),
                     (HTTPXClientInstrumentor(), {}),
+                    # The OpenAI and Google Gen AI SDKs send through httpx2.
+                    (HTTPX2ClientInstrumentor(), {}),
                     (RequestsInstrumentor(), {}),
                 ):
                     if instrumentor.is_instrumented_by_opentelemetry:

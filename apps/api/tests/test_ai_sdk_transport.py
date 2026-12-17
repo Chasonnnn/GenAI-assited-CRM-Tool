@@ -3,11 +3,17 @@
 import asyncio
 import base64
 import json
+import logging
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
+import httpx2
 import pytest
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from google import genai
 from google.genai import types
 from openai import AsyncOpenAI
@@ -122,9 +128,9 @@ async def test_studio_sdk_releases_transport_after_generation(monkeypatch, outco
             blocked.set()
             await asyncio.Event().wait()
         if outcome == f"{phase}_error":
-            return httpx.Response(400, json={"error": {"message": "synthetic-private-provider"}})
+            return httpx2.Response(400, json={"error": {"message": "synthetic-private-provider"}})
         if phase == "responses":
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "id": "resp_synthetic",
@@ -149,7 +155,7 @@ async def test_studio_sdk_releases_transport_after_generation(monkeypatch, outco
                     ],
                 },
             )
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "created": 0,
@@ -157,7 +163,7 @@ async def test_studio_sdk_releases_transport_after_generation(monkeypatch, outco
             },
         )
 
-    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    http_client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
     sdk_clients = []
 
     def make_client(**kwargs):
@@ -215,3 +221,155 @@ async def test_studio_sdk_releases_transport_after_generation(monkeypatch, outco
         assert sdk_clients[0].is_closed()
     finally:
         await http_client.aclose()
+
+
+_STUDIO_DRAFT = {
+    "audience": "Synthetic audience",
+    "caption": "private-caption-canary",
+    "hashtags": ["synthetic"],
+    "image_prompt": "Synthetic image prompt",
+}
+
+
+def _studio_request(brief: str = "Synthetic post brief"):
+    return ai_studio_service.AIStudioGenerateRequest(
+        brief=brief,
+        platform="linkedin",
+        format="feed",
+        tone="professional",
+        reference_images=[],
+    )
+
+
+def _responses_payload(draft: dict) -> dict:
+    return {
+        "id": "resp_synthetic",
+        "object": "response",
+        "created_at": 0,
+        "status": "completed",
+        "model": "gpt-5.5",
+        "output": [
+            {
+                "id": "msg_synthetic",
+                "type": "message",
+                "role": "assistant",
+                "status": "completed",
+                "content": [{"type": "output_text", "text": json.dumps(draft), "annotations": []}],
+            }
+        ],
+    }
+
+
+@asynccontextmanager
+async def _local_server(app):
+    config = uvicorn.Config(app, host="127.0.0.1", port=0, lifespan="off", log_level="warning")
+    server = uvicorn.Server(config)
+    task = asyncio.create_task(server.serve())
+    try:
+        while not server.started:
+            if task.done():
+                await task
+                raise RuntimeError("uvicorn exited before startup")
+            await asyncio.sleep(0.01)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        await asyncio.wait_for(task, timeout=10)
+
+
+def _transport_log_text(caplog) -> str:
+    records = [
+        record for record in caplog.records if record.name.split(".")[0] in {"httpx2", "httpcore2"}
+    ]
+    assert {record.name.split(".")[0] for record in records} == {"httpx2", "httpcore2"}
+    return "\n".join(record.getMessage() for record in records)
+
+
+@pytest.mark.asyncio
+async def test_studio_sdk_timeout_keeps_defaults_and_fails_sanitized(monkeypatch):
+    """A transport timeout uses the SDK's default retries, then fails with a generic error."""
+    attempts = []
+    sdk_clients = []
+
+    async def handler(request):
+        attempts.append(request.url.path)
+        raise httpx2.ReadTimeout("private-timeout-detail", request=request)
+
+    http_client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+    real_client = ai_studio_service.AsyncOpenAI
+
+    def make_client(**kwargs):
+        client = real_client(**kwargs, http_client=http_client)
+        sdk_clients.append(client)
+        return client
+
+    monkeypatch.setattr(ai_studio_service, "AsyncOpenAI", make_client)
+    try:
+        with pytest.raises(ai_studio_service.AIStudioGenerationError) as exc:
+            await ai_studio_service._generate_with_openai(
+                api_key="synthetic-key",
+                studio_settings=AIStudioSettings(agents_md="Synthetic", skills_md="Synthetic"),
+                request=_studio_request(),
+            )
+        assert str(exc.value) == "OpenAI generation failed"
+        assert "private-timeout-detail" not in str(exc.value)
+        assert sdk_clients[0].timeout == 90.0
+        assert sdk_clients[0].max_retries == 2
+        assert attempts == ["/v1/responses"] * 3
+        assert sdk_clients[0].is_closed()
+    finally:
+        await http_client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["success", "provider_error"])
+async def test_studio_sdk_default_transport_logs_no_key_prompt_or_body(
+    monkeypatch, caplog, outcome
+):
+    """The SDK's own httpx2 transport, over a real socket, logs no key, prompt or body."""
+    seen = []
+    upstream = FastAPI()
+
+    @upstream.post("/v1/responses")
+    async def responses(request: Request):
+        seen.append((request.headers.get("authorization"), await request.body()))
+        if outcome == "provider_error":
+            return JSONResponse(
+                {"error": {"message": "private-provider-error-body"}}, status_code=400
+            )
+        return _responses_payload(_STUDIO_DRAFT)
+
+    @upstream.post("/v1/images/generations")
+    async def images():
+        return {"created": 0, "data": [{"b64_json": base64.b64encode(b"img").decode()}]}
+
+    caplog.set_level(logging.INFO)
+    caplog.set_level(logging.DEBUG, logger="httpx2")
+    caplog.set_level(logging.DEBUG, logger="httpcore2")
+    async with _local_server(upstream) as base:
+        monkeypatch.setenv("OPENAI_BASE_URL", f"{base}/v1")
+        generation = ai_studio_service._generate_with_openai(
+            api_key="sk-private-key-canary",
+            studio_settings=AIStudioSettings(agents_md="Synthetic", skills_md="Synthetic"),
+            request=_studio_request("private-brief-canary"),
+        )
+        if outcome == "provider_error":
+            with pytest.raises(ai_studio_service.AIStudioGenerationError) as exc:
+                await generation
+            assert str(exc.value) == "OpenAI generation failed"
+        else:
+            asset = await generation
+            assert asset.caption == "private-caption-canary"
+
+    assert seen[0][0] == "Bearer sk-private-key-canary"
+    assert b"private-brief-canary" in seen[0][1]
+    transport_text = _transport_log_text(caplog)
+    for private in (
+        "sk-private-key-canary",
+        "private-brief-canary",
+        "private-caption-canary",
+        "private-provider-error-body",
+    ):
+        assert private not in transport_text
+        assert private not in caplog.text

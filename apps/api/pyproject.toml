@@ -82,7 +82,7 @@ dependencies = [
     "grpcio-status==1.86.1",
     "proto-plus==1.29.0",
     "pypdf==7.4.0",
-    "openai==2.54.0",
+    "openai==3.71.0",
     "twilio==9.14.1",
     "phonenumbers==9.0.45",
 ]

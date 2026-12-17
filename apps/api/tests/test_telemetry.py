@@ -7,8 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
 import httpx
+import httpx2
 import pytest
 import requests
+import uvicorn
 from fastapi import BackgroundTasks, FastAPI
 from opentelemetry import metrics, trace
 from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
@@ -543,3 +545,71 @@ async def test_health_metrics_executor_writes_sql_without_exporting_health_spans
     finally:
         executor.shutdown(wait=True, cancel_futures=True)
         engine.dispose()
+
+
+@asynccontextmanager
+async def local_server(app):
+    config = uvicorn.Config(app, host="127.0.0.1", port=0, lifespan="off", log_level="warning")
+    server = uvicorn.Server(config)
+    task = asyncio.create_task(server.serve())
+    try:
+        while not server.started:
+            if task.done():
+                await task
+                raise RuntimeError("uvicorn exited before startup")
+            await asyncio.sleep(0.01)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        await asyncio.wait_for(task, timeout=10)
+
+
+@pytest.mark.asyncio
+async def test_httpx2_requests_export_sanitized_spans_and_private_free_logs(collector, caplog):
+    """The AI SDKs send through httpx2; its spans and transport logs stay private."""
+    payloads, _ = collector
+    engine = create_engine("sqlite://")
+    manager = telemetry.TelemetryManager(configured_settings(), engine)
+    app = FastAPI(lifespan=manager.lifespan, telemetry=manager.native_config)
+    upstream = FastAPI()
+
+    @upstream.post("/private-provider-path")
+    async def provider():
+        return {"answer": "private-provider-body"}
+
+    caplog.set_level(logging.DEBUG, logger="httpx2")
+    caplog.set_level(logging.DEBUG, logger="httpcore2")
+    async with running_app(app), local_server(upstream) as base:
+        async with httpx2.AsyncClient() as client:
+            response = await client.post(
+                f"{base}/private-provider-path",
+                headers={"authorization": "Bearer private-provider-key"},
+                json={"prompt": "private-prompt"},
+            )
+        assert response.json() == {"answer": "private-provider-body"}
+    engine.dispose()
+
+    outbound = [span for span in exported_spans(payloads) if span.kind == 3]
+    assert [span.name for span in outbound] == ["POST"]
+    scopes = {
+        scope.scope.name
+        for payload in payloads
+        for resource in payload.resource_spans
+        for scope in resource.scope_spans
+        if scope.spans
+    }
+    assert "opentelemetry.instrumentation.httpx" in scopes
+    assert {item.key for item in outbound[0].attributes} <= {
+        "http.request.method",
+        "http.response.status_code",
+    }
+    wire = b"".join(payload.SerializeToString() for payload in payloads)
+    assert b"private-" not in wire
+    transport_records = [
+        record for record in caplog.records if record.name.split(".")[0] in {"httpx2", "httpcore2"}
+    ]
+    assert {record.name.split(".")[0] for record in transport_records} == {"httpx2", "httpcore2"}
+    transport_text = "\n".join(record.getMessage() for record in transport_records)
+    for private in ("private-provider-key", "private-prompt", "private-provider-body"):
+        assert private not in transport_text
