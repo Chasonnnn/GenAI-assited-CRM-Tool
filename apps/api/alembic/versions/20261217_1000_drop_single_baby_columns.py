@@ -1,7 +1,8 @@
 """Drop the single-baby delivery columns.
 
-Upgrade copies nothing. 20261216_2030_delivery_babies already copied every legacy
-gender and weight into delivery_babies. Since 0.91.90, removing all babies sets
+Upgrade copies nothing. 20261216_2030_delivery_babies already copied every
+non-blank legacy gender and weight into delivery_babies, and production had no row
+that 0.91.89 wrote after that copy. Since 0.91.90, removing all babies sets
 delivery_babies to NULL and leaves the legacy columns as they were. So a NULL
 delivery_babies beside a legacy value records a user deletion, and a copy would
 bring the deleted details back.
