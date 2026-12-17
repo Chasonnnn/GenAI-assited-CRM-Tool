@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { format, startOfDay, isBefore } from "date-fns"
 import {
     AlertCircleIcon,
@@ -9,6 +9,7 @@ import {
     ClockIcon,
     Loader2Icon,
     CheckIcon,
+    PlusIcon,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -42,6 +43,8 @@ import { LoadErrorState } from "@/components/error-state"
 import type { PipelineEntityType, PipelineStage } from "@/lib/api/pipelines"
 import { StageOptionLabel, groupStageOptions } from "@/components/stage-select"
 import { pipelineStageOptions } from "@/lib/stage-options"
+import type { DeliveryBaby } from "@/lib/types/surrogate"
+import { MAX_DELIVERY_BABIES, normalizeDeliveryBabies, sameDeliveryBabies } from "@/lib/delivery-babies"
 
 type FollowUpMonths = "none" | "1" | "3" | "6"
 
@@ -99,13 +102,12 @@ interface ChangeStageModalProps {
         override_availability?: boolean
         override_reason?: string
         on_hold_follow_up_months?: 1 | 3 | 6 | null
-        delivery_baby_gender?: string | null
-        delivery_baby_weight?: string | null
+        delivery_babies?: DeliveryBaby[] | null
     }) => Promise<{ status: "applied" | "pending_approval"; request_id?: string }>
     isPending?: boolean
     deliveryFieldsEnabled?: boolean
-    initialDeliveryBabyGender?: string | null
-    initialDeliveryBabyWeight?: string | null
+    /** Stored babies; the delivery fields start from them and are sent only when they change. */
+    initialDeliveryBabies?: DeliveryBaby[] | null
     onHoldFollowUpAssigneeLabel?: string | null
     canSelfApproveRegression?: boolean
     appointmentManager?: React.ReactNode
@@ -344,40 +346,111 @@ function OnHoldFollowUpSection({
     )
 }
 
-function DeliveryDetailsSection({
-    deliveryBabyGender,
-    deliveryBabyWeight,
-    onDeliveryBabyGenderChange,
-    onDeliveryBabyWeightChange,
+type DeliveryBabyDraft = { name: string; gender: string; weight: string; length: string }
+
+const EMPTY_DELIVERY_BABY_DRAFT: DeliveryBabyDraft = { name: "", gender: "", weight: "", length: "" }
+
+const DELIVERY_BABY_INPUTS: { field: keyof DeliveryBabyDraft; label: string }[] = [
+    { field: "name", label: "Name" },
+    { field: "gender", label: "Gender" },
+    { field: "weight", label: "Weight" },
+    { field: "length", label: "Length" },
+]
+
+function toDeliveryBabyDrafts(babies: readonly DeliveryBaby[] | null | undefined): DeliveryBabyDraft[] {
+    const drafts = (babies ?? []).map((baby) => ({
+        name: baby.name ?? "",
+        gender: baby.gender ?? "",
+        weight: baby.weight ?? "",
+        length: baby.length ?? "",
+    }))
+    return drafts.length > 0 ? drafts : [EMPTY_DELIVERY_BABY_DRAFT]
+}
+
+function DeliveryBabyInputs({
+    index,
+    baby,
+    onChange,
+    onRemove,
 }: {
-    deliveryBabyGender: string
-    deliveryBabyWeight: string
-    onDeliveryBabyGenderChange: (value: string) => void
-    onDeliveryBabyWeightChange: (value: string) => void
+    index: number
+    baby: DeliveryBabyDraft
+    onChange: (field: keyof DeliveryBabyDraft, value: string) => void
+    onRemove?: () => void
+}) {
+    const idPrefix = useId()
+    const number = index + 1
+
+    return (
+        <div role="group" aria-labelledby={`${idPrefix}-heading`} className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+                <span id={`${idPrefix}-heading`} className="text-xs font-medium text-muted-foreground">
+                    Baby {number}
+                </span>
+                {onRemove ? (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={onRemove}
+                        aria-label={`Remove baby ${number}`}
+                    >
+                        Remove
+                    </Button>
+                ) : null}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+                {DELIVERY_BABY_INPUTS.map(({ field, label }) => (
+                    <div key={field} className="space-y-2">
+                        <Label htmlFor={`${idPrefix}-${field}`}>{label}</Label>
+                        <Input
+                            id={`${idPrefix}-${field}`}
+                            value={baby[field]}
+                            onChange={(e) => onChange(field, e.target.value)}
+                            placeholder="Optional"
+                        />
+                    </div>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+function DeliveryDetailsSection({
+    babies,
+    onBabiesChange,
+}: {
+    babies: DeliveryBabyDraft[]
+    onBabiesChange: (babies: DeliveryBabyDraft[]) => void
 }) {
     return (
         <div className="space-y-3 rounded-lg border border-muted/60 bg-muted/20 p-3">
             <div className="text-sm font-medium text-foreground">Delivery details</div>
-            <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                    <Label htmlFor="delivery-baby-gender">Baby gender</Label>
-                    <Input
-                        id="delivery-baby-gender"
-                        value={deliveryBabyGender}
-                        onChange={(e) => onDeliveryBabyGenderChange(e.target.value)}
-                        placeholder="Optional"
-                    />
-                </div>
-                <div className="space-y-2">
-                    <Label htmlFor="delivery-baby-weight">Baby weight</Label>
-                    <Input
-                        id="delivery-baby-weight"
-                        value={deliveryBabyWeight}
-                        onChange={(e) => onDeliveryBabyWeightChange(e.target.value)}
-                        placeholder="Optional"
-                    />
-                </div>
-            </div>
+            {babies.map((baby, index) => (
+                <DeliveryBabyInputs
+                    key={index}
+                    index={index}
+                    baby={baby}
+                    onChange={(field, value) =>
+                        onBabiesChange(babies.map((draft, i) => (i === index ? { ...draft, [field]: value } : draft)))
+                    }
+                    {...(index > 0
+                        ? { onRemove: () => onBabiesChange(babies.filter((_, i) => i !== index)) }
+                        : {})}
+                />
+            ))}
+            {babies.length < MAX_DELIVERY_BABIES ? (
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="-mx-2"
+                    onClick={() => onBabiesChange([...babies, EMPTY_DELIVERY_BABY_DRAFT])}
+                >
+                    <PlusIcon className="size-3.5" aria-hidden="true" />
+                    Add baby
+                </Button>
+            ) : null}
             <p className="text-xs text-muted-foreground">
                 These fields sync to the pregnancy tracker after delivery.
             </p>
@@ -523,8 +596,7 @@ function ChangeStageModalContent({
     onSubmit,
     isPending = false,
     deliveryFieldsEnabled = false,
-    initialDeliveryBabyGender = null,
-    initialDeliveryBabyWeight = null,
+    initialDeliveryBabies = null,
     onHoldFollowUpAssigneeLabel = null,
     canSelfApproveRegression = false,
     appointmentManager,
@@ -536,8 +608,7 @@ function ChangeStageModalContent({
     const [selectedTime, setSelectedTime] = useState("")
     const [reason, setReason] = useState("")
     const [datePickerOpen, setDatePickerOpen] = useState(false)
-    const [deliveryBabyGender, setDeliveryBabyGender] = useState(initialDeliveryBabyGender ?? "")
-    const [deliveryBabyWeight, setDeliveryBabyWeight] = useState(initialDeliveryBabyWeight ?? "")
+    const [deliveryBabies, setDeliveryBabies] = useState(() => toDeliveryBabyDrafts(initialDeliveryBabies))
     const [onHoldFollowUpMonths, setOnHoldFollowUpMonths] = useState<FollowUpMonths>("none")
     const [overrideAvailability, setOverrideAvailability] = useState(false)
     const [overrideReason, setOverrideReason] = useState("")
@@ -633,8 +704,7 @@ function ChangeStageModalContent({
             override_availability?: boolean
             override_reason?: string
             on_hold_follow_up_months?: 1 | 3 | 6 | null
-            delivery_baby_gender?: string | null
-            delivery_baby_weight?: string | null
+            delivery_babies?: DeliveryBaby[] | null
         } = {
             stage_id: selectedStageId,
         }
@@ -650,10 +720,11 @@ function ChangeStageModalContent({
             payload.on_hold_follow_up_months = Number(onHoldFollowUpMonths) as 1 | 3 | 6
         }
         if (showDeliveryFields) {
-            const trimmedGender = deliveryBabyGender.trim()
-            const trimmedWeight = deliveryBabyWeight.trim()
-            if (trimmedGender) payload.delivery_baby_gender = trimmedGender
-            if (trimmedWeight) payload.delivery_baby_weight = trimmedWeight
+            // Sent only when it differs from the stored list; an omitted list leaves it untouched.
+            const nextBabies = normalizeDeliveryBabies(deliveryBabies)
+            if (!sameDeliveryBabies(nextBabies, normalizeDeliveryBabies(initialDeliveryBabies))) {
+                payload.delivery_babies = nextBabies
+            }
         }
 
         try {
@@ -763,10 +834,8 @@ function ChangeStageModalContent({
                     </section> : null}
                     {showDeliveryFields ? (
                         <DeliveryDetailsSection
-                            deliveryBabyGender={deliveryBabyGender}
-                            deliveryBabyWeight={deliveryBabyWeight}
-                            onDeliveryBabyGenderChange={setDeliveryBabyGender}
-                            onDeliveryBabyWeightChange={setDeliveryBabyWeight}
+                            babies={deliveryBabies}
+                            onBabiesChange={setDeliveryBabies}
                         />
                     ) : null}
                     <ChangeStageWarnings

@@ -7,6 +7,7 @@ import { getSurrogateSourceLabel } from "@/lib/surrogate-source-labels"
 import type { SurrogateCaseDetailsExportView } from "@/lib/api/surrogates"
 import type { TaskListItem } from "@/lib/api/tasks"
 import type { MedicalRecord } from "@/lib/types/medical-record"
+import type { DeliveryBaby } from "@/lib/types/surrogate"
 import {
     MEDICAL_RECORD_SECTIONS,
     formatRecordDate,
@@ -20,6 +21,45 @@ interface CaseDetailsPrintViewProps {
 function display(value: string | number | null | undefined, fallback: string = EMPTY_VALUE_TEXT): string {
     if (value === null || value === undefined || value === "") return fallback
     return String(value)
+}
+
+const DELIVERY_BABY_ROWS = [
+    { field: "name", label: "Name" },
+    { field: "gender", label: "Gender" },
+    { field: "weight", label: "Weight" },
+    { field: "length", label: "Length" },
+] as const
+
+/** One baby or none: unnumbered rows. Two or more: rows numbered "Baby N". */
+function DeliveryBabyRows({ babies }: { babies: DeliveryBaby[] }) {
+    if (babies.length <= 1) {
+        const baby = babies[0]
+        return (
+            <>
+                {DELIVERY_BABY_ROWS.map(({ field, label }) => (
+                    <Row
+                        key={field}
+                        label={field === "name" ? "Baby Name" : label}
+                        value={display(baby?.[field])}
+                    />
+                ))}
+            </>
+        )
+    }
+
+    return (
+        <>
+            {babies.map((baby, index) =>
+                DELIVERY_BABY_ROWS.map(({ field, label }) => (
+                    <Row
+                        key={`${index}-${field}`}
+                        label={`Baby ${index + 1} ${label}`}
+                        value={display(baby[field])}
+                    />
+                ))
+            )}
+        </>
+    )
 }
 
 function formatDateOrDash(value: string | null | undefined): string {
@@ -178,8 +218,7 @@ export function CaseDetailsPrintView({ data }: CaseDetailsPrintViewProps) {
                                     label="Actual Delivery Date"
                                     value={formatDateOrDash(surrogate.actual_delivery_date)}
                                 />
-                                <Row label="Gender" value={display(surrogate.delivery_baby_gender)} />
-                                <Row label="Weight" value={display(surrogate.delivery_baby_weight)} />
+                                <DeliveryBabyRows babies={surrogate.delivery_babies ?? []} />
                             </Section>
                         )}
 

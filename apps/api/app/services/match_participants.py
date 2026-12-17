@@ -258,7 +258,7 @@ class IntendedParentParty(Party):
                 pipeline_service.stage_matches_system_role(
                     stage, role, INTENDED_PARENT_PIPELINE_ENTITY
                 )
-                for role in ("handoff", "matched")
+                for role in ("handoff", "matched", "delivered")
             )
         )
         return _eligibility_warning(stage, "Intended parent", eligible)
@@ -266,7 +266,10 @@ class IntendedParentParty(Party):
     def on_accept(
         self, db: Session, match: Match, *, actor_user_id: UUID, actor_role, now: datetime
     ) -> list[Effect]:
-        """Move an eligible intended parent to Matched unless already there."""
+        """Move an eligible intended parent to Matched unless already there.
+
+        By owner decision, acceptance applies Delivered -> Matched directly without an approval request.
+        """
         from app.services import intended_parent_status_service, pipeline_service
 
         ip = match_queries.get_intended_parent(db, match.intended_parent_id, match.organization_id)

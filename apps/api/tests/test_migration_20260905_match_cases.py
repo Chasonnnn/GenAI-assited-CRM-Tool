@@ -15,9 +15,10 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from alembic import command
+from app.core.encryption import encrypt_value, hash_email
 from app.db.models import User
 from app.services import pipeline_service
-from tests.test_match_events import _create_case, _create_intended_parent
+from tests.test_match_events import _create_intended_parent
 from tests.test_migration_20260829_donor_module import _insert_donor_fixture
 
 REVISION = "20260905_1400_match_cases"
@@ -56,12 +57,12 @@ def test_match_case_upgrade_preserves_legacy_rows_and_refuses_lossy_downgrade(db
                 session.flush()
                 pipeline = pipeline_service.get_or_create_default_pipeline(session, org_id)
                 stage = pipeline_service.get_stage_by_system_role(session, pipeline.id, "matched")
-                surrogate = _create_case(session, org_id, user_id, stage)
+                surrogate_id = _insert_surrogate(connection, org_id, user_id, stage)
                 ip = _create_intended_parent(session, org_id)
                 params = {
                     "id": match_id,
                     "org": org_id,
-                    "surrogate": surrogate.id,
+                    "surrogate": surrogate_id,
                     "ip": ip.id,
                     "user": user_id,
                 }
@@ -137,6 +138,28 @@ def _insert(connection, table_name, **values):
     connection.execute(table.insert().values(**values))
 
 
+def _insert_surrogate(connection, org_id, user_id, stage):
+    """Insert only columns present at the historical revision."""
+    surrogate_id = uuid4()
+    email = f"case-{surrogate_id.hex}@example.com"
+    _insert(
+        connection,
+        "surrogates",
+        id=surrogate_id,
+        organization_id=org_id,
+        surrogate_number=f"S{surrogate_id.hex[:8]}",
+        stage_id=stage.id,
+        status_label=stage.label,
+        owner_type="user",
+        owner_id=user_id,
+        created_by_user_id=user_id,
+        full_name="Test Case",
+        email=encrypt_value(email),
+        email_hash=hash_email(email),
+    )
+    return surrogate_id
+
+
 def _legacy_case(connection):
     with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
         org_id, user_id, match_id = uuid4(), uuid4(), uuid4()
@@ -148,9 +171,9 @@ def _legacy_case(connection):
         session.flush()
         pipeline = pipeline_service.get_or_create_default_pipeline(session, org_id)
         stage = pipeline_service.get_stage_by_system_role(session, pipeline.id, "matched")
-        surrogate = _create_case(session, org_id, user_id, stage)
+        surrogate_id = _insert_surrogate(connection, org_id, user_id, stage)
         ip = _create_intended_parent(session, org_id)
-        ids = dict(org=org_id, user=user_id, match=match_id, surrogate=surrogate.id, ip=ip.id)
+        ids = dict(org=org_id, user=user_id, match=match_id, surrogate=surrogate_id, ip=ip.id)
         session.commit()
     connection.execute(
         text(

@@ -57,8 +57,7 @@ def change_status(
             override_availability=data.override_availability,
             override_reason=data.override_reason,
             on_hold_follow_up_months=data.on_hold_follow_up_months,
-            delivery_baby_gender=data.delivery_baby_gender,
-            delivery_baby_weight=data.delivery_baby_weight,
+            delivery_babies=data.delivery_babies,
             emit_events=True,
         )
     except ValueError as e:

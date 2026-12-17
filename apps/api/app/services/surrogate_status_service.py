@@ -36,6 +36,7 @@ from app.db.models import (
     Task,
     User,
 )
+from app.schemas.surrogate import DeliveryBaby
 from app.utils.datetime_parsing import absorb_creation_clock_skew, normalize_effective_at
 
 logger = logging.getLogger(__name__)
@@ -311,15 +312,12 @@ def _apply_delivery_details(
     *,
     effective_at: datetime,
     org_timezone_str: str,
-    delivery_baby_gender: str | None,
-    delivery_baby_weight: str | None,
+    delivery_babies: list[DeliveryBaby] | None,
 ) -> None:
     if surrogate.actual_delivery_date is None:
         surrogate.actual_delivery_date = effective_at.astimezone(ZoneInfo(org_timezone_str)).date()
-    if delivery_baby_gender is not None:
-        surrogate.delivery_baby_gender = delivery_baby_gender.strip() or None
-    if delivery_baby_weight is not None:
-        surrogate.delivery_baby_weight = delivery_baby_weight.strip() or None
+    if delivery_babies is not None:
+        surrogate.delivery_babies = [baby.model_dump() for baby in delivery_babies] or None
 
 
 def _cleanup_on_hold_follow_up_task(
@@ -386,8 +384,7 @@ def change_status(
     schedule_interview_appointment: bool = True,
     override_availability: bool = False,
     override_reason: str | None = None,
-    delivery_baby_gender: str | None = None,
-    delivery_baby_weight: str | None = None,
+    delivery_babies: list[DeliveryBaby] | None = None,
 ) -> StatusChangeResult:
     """
     Change surrogate stage and record history with backdating support.
@@ -609,8 +606,7 @@ def change_status(
                 else None,
                 override_availability=override_availability,
                 override_reason=override_reason,
-                delivery_baby_gender=delivery_baby_gender,
-                delivery_baby_weight=delivery_baby_weight,
+                delivery_babies=delivery_babies,
                 trigger_workflows=trigger_workflows,
                 commit=commit,
             )
@@ -652,8 +648,7 @@ def change_status(
                 else None,
                 override_availability=override_availability,
                 override_reason=override_reason,
-                delivery_baby_gender=delivery_baby_gender,
-                delivery_baby_weight=delivery_baby_weight,
+                delivery_babies=delivery_babies,
                 trigger_workflows=trigger_workflows,
                 commit=commit,
             )
@@ -756,8 +751,7 @@ def change_status(
         else None,
         override_availability=override_availability,
         override_reason=override_reason,
-        delivery_baby_gender=delivery_baby_gender,
-        delivery_baby_weight=delivery_baby_weight,
+        delivery_babies=delivery_babies,
         trigger_workflows=trigger_workflows,
         commit=commit,
     )
@@ -791,8 +785,7 @@ def apply_status_change(
     interview_scheduled_at: datetime | None = None,
     override_availability: bool = False,
     override_reason: str | None = None,
-    delivery_baby_gender: str | None = None,
-    delivery_baby_weight: str | None = None,
+    delivery_babies: list[DeliveryBaby] | None = None,
     trigger_workflows: bool = True,
     commit: bool = True,
 ) -> StatusChangeResult:
@@ -880,8 +873,7 @@ def apply_status_change(
             surrogate,
             effective_at=effective_at,
             org_timezone_str=resolved_org_timezone,
-            delivery_baby_gender=delivery_baby_gender,
-            delivery_baby_weight=delivery_baby_weight,
+            delivery_babies=delivery_babies,
         )
 
     # Update contact status if reached or leaving intake stage

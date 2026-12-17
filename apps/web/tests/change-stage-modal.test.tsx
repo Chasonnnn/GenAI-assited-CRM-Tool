@@ -266,8 +266,112 @@ describe("ChangeStageModal", () => {
 
         fireEvent.click(screen.getByRole("button", { name: /delivered/i }))
 
-        expect(screen.getByLabelText(/baby gender/i)).toBeInTheDocument()
-        expect(screen.getByLabelText(/baby weight/i)).toBeInTheDocument()
+        const baby = screen.getByRole("group", { name: "Baby 1" })
+        for (const label of ["Name", "Gender", "Weight", "Length"]) {
+            expect(within(baby).getByLabelText(label)).toHaveAttribute("placeholder", "Optional")
+        }
+        expect(within(baby).queryByRole("button", { name: /remove/i })).not.toBeInTheDocument()
+        expect(screen.getByText("These fields sync to the pregnancy tracker after delivery.")).toBeInTheDocument()
+    })
+
+    describe("delivery details", () => {
+        const emma = { name: "Emma Chen", gender: "Female", weight: "7 lb 11 oz", length: "20 in" }
+
+        function renderDelivery(initialDeliveryBabies: Array<typeof emma> | null = null) {
+            const onSubmit = vi.fn().mockResolvedValue({ status: "applied" })
+            render(
+                <ChangeStageModal
+                    open
+                    onOpenChange={vi.fn()}
+                    stages={stages}
+                    currentStageId="stage_new_unread"
+                    currentStageLabel="New Unread"
+                    onSubmit={onSubmit}
+                    deliveryFieldsEnabled
+                    initialDeliveryBabies={initialDeliveryBabies}
+                />
+            )
+            fireEvent.click(screen.getByRole("button", { name: /delivered/i }))
+            return onSubmit
+        }
+
+        function fill(babyNumber: number, label: string, value: string) {
+            const baby = screen.getByRole("group", { name: `Baby ${babyNumber}` })
+            fireEvent.change(within(baby).getByLabelText(label), { target: { value } })
+        }
+
+        async function submit(onSubmit: ReturnType<typeof vi.fn>) {
+            fireEvent.click(screen.getByRole("button", { name: "Save Change" }))
+            await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+            return onSubmit.mock.calls[0]?.[0]
+        }
+
+        it("prefills the stored babies and omits an unchanged list", async () => {
+            const onSubmit = renderDelivery([emma])
+
+            const baby = screen.getByRole("group", { name: "Baby 1" })
+            expect(within(baby).getByLabelText("Name")).toHaveValue("Emma Chen")
+            expect(within(baby).getByLabelText("Length")).toHaveValue("20 in")
+
+            const payload = await submit(onSubmit)
+            expect(payload).toEqual({ stage_id: "stage_delivered" })
+        })
+
+        it("omits the list when nothing is stored and nothing is entered", async () => {
+            const onSubmit = renderDelivery(null)
+
+            fill(1, "Name", "   ")
+            const payload = await submit(onSubmit)
+            expect(payload).not.toHaveProperty("delivery_babies")
+        })
+
+        it("sends an edited list", async () => {
+            const onSubmit = renderDelivery([emma])
+
+            fill(1, "Weight", " 7 lb 12 oz ")
+            const payload = await submit(onSubmit)
+            expect(payload.delivery_babies).toEqual([{ ...emma, weight: "7 lb 12 oz" }])
+        })
+
+        it("sends two babies, trimmed, and drops an empty one", async () => {
+            const onSubmit = renderDelivery(null)
+
+            fill(1, "Name", "  Emma Chen ")
+            fireEvent.click(screen.getByRole("button", { name: "Add baby" }))
+            fill(2, "Gender", "Male")
+            fill(2, "Length", "19.5 in")
+            fireEvent.click(screen.getByRole("button", { name: "Add baby" }))
+            expect(screen.getByRole("group", { name: "Baby 3" })).toBeInTheDocument()
+
+            const payload = await submit(onSubmit)
+            expect(payload.delivery_babies).toEqual([
+                { name: "Emma Chen", gender: null, weight: null, length: null },
+                { name: null, gender: "Male", weight: null, length: "19.5 in" },
+            ])
+        })
+
+        it("removes a later baby before submit", async () => {
+            const onSubmit = renderDelivery([emma, { ...emma, name: "Noah Chen", gender: "Male" }])
+
+            const second = screen.getByRole("group", { name: "Baby 2" })
+            expect(within(second).getByLabelText("Name")).toHaveValue("Noah Chen")
+            fireEvent.click(within(second).getByRole("button", { name: /remove/i }))
+            expect(screen.queryByRole("group", { name: "Baby 2" })).not.toBeInTheDocument()
+
+            const payload = await submit(onSubmit)
+            expect(payload.delivery_babies).toEqual([emma])
+        })
+
+        it("adds groups up to six", () => {
+            renderDelivery(null)
+
+            for (let i = 0; i < 5; i += 1) {
+                fireEvent.click(screen.getByRole("button", { name: "Add baby" }))
+            }
+            expect(screen.getByRole("group", { name: "Baby 6" })).toBeInTheDocument()
+            expect(within(screen.getByRole("group", { name: "Baby 6" })).getByRole("button", { name: /remove/i })).toHaveTextContent("Remove")
+            expect(screen.queryByRole("button", { name: "Add baby" })).not.toBeInTheDocument()
+        })
     })
 
     it("shows approval copy for regressions without self-approval capability", () => {

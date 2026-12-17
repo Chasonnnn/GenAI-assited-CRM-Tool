@@ -162,4 +162,73 @@ describe("CaseDetailsPrintView", () => {
         expect(screen.getByText("0–3 months")).toBeInTheDocument()
         expect(screen.queryByText("Prior Surrogate Experience")).not.toBeInTheDocument()
     })
+
+    describe("delivered babies", () => {
+        const emma = { name: "Emma Chen", gender: "Female", weight: "7 lb 11 oz", length: "20 in" }
+        const noah = { name: "Noah Chen", gender: "Male", weight: "6 lb 9 oz", length: null }
+
+        function pregnancyRows(deliveryBabies: Array<Record<string, string | null>>) {
+            render(
+                <CaseDetailsPrintView
+                    data={
+                        {
+                            surrogate: {
+                                id: "sur-1",
+                                surrogate_number: "S10001",
+                                full_name: "Taylor Example",
+                                email: "taylor@example.com",
+                                created_at: "2026-03-15T12:00:00Z",
+                                source: "manual",
+                                pregnancy_start_date: "2026-03-27",
+                                pregnancy_due_date: "2026-12-14",
+                                actual_delivery_date: "2026-12-09",
+                                delivery_babies: deliveryBabies,
+                            },
+                            activities: [],
+                            tasks: [],
+                            show_pregnancy: true,
+                            medical_records: [],
+                        } as never
+                    }
+                />,
+            )
+            const section = screen.getByRole("heading", { level: 3, name: "Pregnancy Tracker" }).closest("section")
+            if (!section) throw new Error("Pregnancy Tracker section not found")
+            return Array.from(section.querySelectorAll(":scope > div > div")).map((row) => [
+                row.children[0]?.textContent,
+                row.children[1]?.textContent,
+            ])
+        }
+
+        it("prints unnumbered rows for one baby", () => {
+            expect(pregnancyRows([emma]).slice(3)).toEqual([
+                ["Baby Name", "Emma Chen"],
+                ["Gender", "Female"],
+                ["Weight", "7 lb 11 oz"],
+                ["Length", "20 in"],
+            ])
+        })
+
+        it("prints unnumbered empty rows when no baby is stored", () => {
+            expect(pregnancyRows([]).slice(3)).toEqual([
+                ["Baby Name", "—"],
+                ["Gender", "—"],
+                ["Weight", "—"],
+                ["Length", "—"],
+            ])
+        })
+
+        it("prints numbered rows for two babies", () => {
+            expect(pregnancyRows([emma, noah]).slice(3)).toEqual([
+                ["Baby 1 Name", "Emma Chen"],
+                ["Baby 1 Gender", "Female"],
+                ["Baby 1 Weight", "7 lb 11 oz"],
+                ["Baby 1 Length", "20 in"],
+                ["Baby 2 Name", "Noah Chen"],
+                ["Baby 2 Gender", "Male"],
+                ["Baby 2 Weight", "6 lb 9 oz"],
+                ["Baby 2 Length", "—"],
+            ])
+        })
+    })
 })

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
 
 from sqlalchemy.types import Text, TypeDecorator
@@ -32,6 +33,23 @@ class EncryptedString(TypeDecorator):
 
 class EncryptedText(EncryptedString):
     """Alias for encrypted text fields."""
+
+
+class EncryptedJSON(TypeDecorator):
+    """Store JSON as encrypted text. Empty lists and None share SQL NULL."""
+
+    impl = Text
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None or value == []:
+            return None
+        return encrypt_value(json.dumps(value))
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return json.loads(decrypt_value(value))
 
 
 class EncryptedDate(TypeDecorator):

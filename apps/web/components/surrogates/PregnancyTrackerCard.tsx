@@ -1,16 +1,25 @@
 "use client"
 
-import { useState } from "react"
-import { HeartPulseIcon, Loader2Icon, PencilIcon, XIcon } from "lucide-react"
+import { useId, useRef, useState, type Ref } from "react"
+import { flushSync } from "react-dom"
+import { HeartPulseIcon, Loader2Icon, PencilIcon, PlusIcon, XIcon } from "lucide-react"
 import { parseISO, differenceInDays, addDays, format, isValid } from "date-fns"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { InlineDateField } from "@/components/inline-date-field"
 import { InlineEditField } from "@/components/inline-edit-field"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { SurrogateRead } from "@/lib/types/surrogate"
+import type { DeliveryBaby, SurrogateRead } from "@/lib/types/surrogate"
 import { EmbryoStage, SurrogateUpdatePayload } from "@/lib/api/surrogates"
+import {
+    EMPTY_DELIVERY_BABY,
+    MAX_DELIVERY_BABIES,
+    type DeliveryBabyField,
+    deliveryBabyHasValue,
+    normalizeDeliveryBabies,
+} from "@/lib/delivery-babies"
 
 const EMBRYO_STAGE_OPTIONS: { value: EmbryoStage; label: string; embryoAgeDays: number | null }[] = [
     { value: "day_3", label: "Day 3 embryo", embryoAgeDays: 3 },
@@ -278,6 +287,182 @@ function usePregnancyTracker(
     }
 }
 
+const DELIVERY_BABY_ROWS: { field: DeliveryBabyField; label: string }[] = [
+    { field: "name", label: "Name" },
+    { field: "gender", label: "Gender" },
+    { field: "weight", label: "Weight" },
+    { field: "length", label: "Length" },
+]
+
+function DeliveryBabyBlock({
+    ref,
+    number,
+    baby,
+    readOnly,
+    canRemove,
+    onSaveField,
+    onRemove,
+}: {
+    ref?: Ref<HTMLDivElement>
+    number: number
+    baby: DeliveryBaby
+    readOnly: boolean
+    canRemove: boolean
+    onSaveField: (field: DeliveryBabyField, value: string) => Promise<void>
+    onRemove: () => void
+}) {
+    const headingId = useId()
+
+    return (
+        <div ref={ref} role="group" aria-labelledby={headingId} className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+                <div id={headingId} className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Baby {number}
+                </div>
+                {canRemove && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-6"
+                        onClick={onRemove}
+                        aria-label={`Remove baby ${number}`}
+                    >
+                        <XIcon className="size-3 text-muted-foreground" aria-hidden="true" />
+                    </Button>
+                )}
+            </div>
+            {DELIVERY_BABY_ROWS.map(({ field, label }) => (
+                <div key={field} className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground w-28 shrink-0">{label}:</span>
+                    <InlineEditField
+                        readOnly={readOnly}
+                        value={baby[field] ?? undefined}
+                        onSave={(value) => onSaveField(field, value)}
+                        label={`Baby ${number} ${label.toLowerCase()}`}
+                    />
+                </div>
+            ))}
+        </div>
+    )
+}
+
+/**
+ * One block for each delivered baby. With no stored babies one empty block is shown. "Add baby"
+ * adds an empty block that is saved only once a field in it has a value; every save sends the
+ * whole list.
+ */
+function DeliveryBabiesSection({
+    readOnly,
+    savedBabies,
+    onUpdate,
+}: {
+    readOnly: boolean
+    savedBabies: DeliveryBaby[]
+    onUpdate: (data: Partial<SurrogateUpdatePayload>) => Promise<void>
+}) {
+    // The unsaved block belongs to the list length it was added to; it goes away when the list changes.
+    const [pendingAfter, setPendingAfter] = useState<number | null>(null)
+    const [removeIndex, setRemoveIndex] = useState<number | null>(null)
+    const [isRemoveOpen, setIsRemoveOpen] = useState(false)
+    const blockRefs = useRef<(HTMLDivElement | null)[]>([])
+    const addButtonRef = useRef<HTMLButtonElement>(null)
+    // Set by a confirmed removal: the dialog then sends focus to a remaining block, since its trigger is gone.
+    const removedIndexRef = useRef<number | null>(null)
+
+    const hasPendingBlock = !readOnly && pendingAfter === savedBabies.length
+    const blocks =
+        savedBabies.length === 0
+            ? [EMPTY_DELIVERY_BABY]
+            : hasPendingBlock
+                ? [...savedBabies, EMPTY_DELIVERY_BABY]
+                : savedBabies
+    const canAdd =
+        !readOnly && blocks.length < MAX_DELIVERY_BABIES && blocks.every(deliveryBabyHasValue)
+    const canRemove = !readOnly && blocks.length > 1
+
+    const saveField = async (index: number, field: DeliveryBabyField, value: string) => {
+        const next = blocks.map((baby, i) => (i === index ? { ...baby, [field]: value } : baby))
+        await onUpdate({ delivery_babies: normalizeDeliveryBabies(next) })
+    }
+
+    /** The first field control of a block: the edit button of its name. */
+    const firstFieldControl = (index: number) =>
+        blockRefs.current[index]?.querySelector<HTMLElement>(`[aria-label="Edit Baby ${index + 1} name"]`) ?? null
+
+    const handleAdd = () => {
+        const index = savedBabies.length
+        flushSync(() => setPendingAfter(index))
+        firstFieldControl(index)?.focus()
+    }
+
+    const handleRemove = (index: number) => {
+        if (index >= savedBabies.length) {
+            flushSync(() => setPendingAfter(null))
+            const target = addButtonRef.current ?? firstFieldControl(index - 1)
+            target?.focus()
+            return
+        }
+        setRemoveIndex(index)
+        setIsRemoveOpen(true)
+    }
+
+    return (
+        <>
+            {blocks.map((baby, index) => (
+                <DeliveryBabyBlock
+                    key={index}
+                    ref={(element) => {
+                        blockRefs.current[index] = element
+                    }}
+                    number={index + 1}
+                    baby={baby}
+                    readOnly={readOnly}
+                    canRemove={canRemove}
+                    onSaveField={(field, value) => saveField(index, field, value)}
+                    onRemove={() => handleRemove(index)}
+                />
+            ))}
+            {canAdd && (
+                <Button
+                    ref={addButtonRef}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="-mx-2 w-fit"
+                    onClick={handleAdd}
+                >
+                    <PlusIcon className="size-3.5" aria-hidden="true" />
+                    Add baby
+                </Button>
+            )}
+            <ConfirmDialog
+                open={isRemoveOpen}
+                onOpenChange={setIsRemoveOpen}
+                title={`Remove baby ${(removeIndex ?? 0) + 1}?`}
+                confirmLabel="Remove baby"
+                onConfirm={async () => {
+                    await onUpdate({
+                        delivery_babies: normalizeDeliveryBabies(
+                            savedBabies.filter((_, index) => index !== removeIndex)
+                        ),
+                    })
+                    removedIndexRef.current = removeIndex
+                    // The shorter list could otherwise match the length the unsaved block was added at.
+                    setPendingAfter(null)
+                }}
+                finalFocus={() => {
+                    const index = removedIndexRef.current
+                    if (index === null) return true
+                    removedIndexRef.current = null
+                    // The block that took the removed one's place, else the one before it.
+                    return firstFieldControl(index) ?? firstFieldControl(index - 1) ?? addButtonRef.current ?? true
+                }}
+            />
+        </>
+    )
+}
+
 interface PregnancyTrackerCardProps {
     readOnly?: boolean
     surrogateData: SurrogateRead
@@ -508,30 +693,11 @@ export function PregnancyTrackerCard({
                     )}
 
                     {surrogateData.actual_delivery_date && (
-                        <>
-                            <div className="flex items-center gap-2">
-                                <span className="text-sm text-muted-foreground w-28 shrink-0">Gender:</span>
-                                <InlineEditField
-                                    readOnly={readOnly}
-                                    value={surrogateData.delivery_baby_gender ?? undefined}
-                                    onSave={async (v) => {
-                                        await onUpdate({ delivery_baby_gender: v || null })
-                                    }}
-                                    label="Delivery gender"
-                                />
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="text-sm text-muted-foreground w-28 shrink-0">Weight:</span>
-                                <InlineEditField
-                                    readOnly={readOnly}
-                                    value={surrogateData.delivery_baby_weight ?? undefined}
-                                    onSave={async (v) => {
-                                        await onUpdate({ delivery_baby_weight: v || null })
-                                    }}
-                                    label="Delivery weight"
-                                />
-                            </div>
-                        </>
+                        <DeliveryBabiesSection
+                            readOnly={readOnly}
+                            savedBabies={surrogateData.delivery_babies ?? []}
+                            onUpdate={onUpdate}
+                        />
                     )}
                 </div>
 

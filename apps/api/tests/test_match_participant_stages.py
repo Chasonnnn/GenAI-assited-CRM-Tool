@@ -113,6 +113,22 @@ async def _cancel(client, db, match):
 
 
 @pytest.mark.asyncio
+async def test_approved_cancellation_returns_rematched_ip_to_ready(authed_client, db):
+    ip = await _create_intended_parent(authed_client)
+    record = db.get(IntendedParent, uuid.UUID(ip["id"]))
+    _stage(db, record, "delivered")
+    match = await _case(authed_client, ip, surrogate=await _create_surrogate(authed_client))
+    await _accept(authed_client, match)
+    db.refresh(record)
+    assert record.stage.stage_key == "matched"
+
+    await _cancel(authed_client, db, match)
+
+    assert _match_row(db, match["id"]).status == "cancelled"
+    assert record.stage.stage_key == "ready_to_match"
+
+
+@pytest.mark.asyncio
 async def test_conflict_notification_failure_is_audited_and_later_recipient_still_notified(
     authed_client, db, test_auth, monkeypatch
 ):
@@ -198,8 +214,9 @@ async def test_eligibility_fields_require_view_permission_and_org_scope(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("policy", [1, 2])
+@pytest.mark.parametrize("ip_stage", ["ready_to_match", "delivered"])
 async def test_accept_requires_ip_stage_permission_and_rolls_back_primary_move(
-    authed_client, db, test_auth, policy, subtests
+    authed_client, db, test_auth, policy, ip_stage, subtests
 ):
     if policy == 2:
         _activate_v2(db, test_auth.org.id)
@@ -214,11 +231,11 @@ async def test_accept_requires_ip_stage_permission_and_rolls_back_primary_move(
                 if is_donor
                 else await _create_surrogate(authed_client)
             )
-            match = await _case(
-                authed_client,
-                await _create_intended_parent(authed_client),
-                **{"donor" if is_donor else "surrogate": party},
-            )
+            ip = await _create_intended_parent(authed_client)
+            record = db.get(IntendedParent, uuid.UUID(ip["id"]))
+            if ip_stage == "delivered":
+                _stage(db, record, ip_stage)
+            match = await _case(authed_client, ip, **{"donor" if is_donor else "surrogate": party})
             model = Donor if is_donor else Surrogate
             before = db.get(model, uuid.UUID(party["id"])).stage_id
             async with _client_for(
@@ -231,6 +248,7 @@ async def test_accept_requires_ip_stage_permission_and_rolls_back_primary_move(
             assert response.status_code == 400
             assert response.json()["detail"] == "Missing permission: change_intended_parent_status"
             assert _match_row(db, match["id"]).status == "under_review"
+            assert record.stage.stage_key == ip_stage
             assert db.get(model, uuid.UUID(party["id"])).stage_id == before
             assert (
                 db.query(AuditLog)

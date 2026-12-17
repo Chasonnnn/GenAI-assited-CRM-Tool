@@ -18,9 +18,10 @@ function findMatchedStage(stages: readonly StageLike[] | undefined): StageLike |
 /**
  * Side effects of PUT /matches/{id}/accept, in the order match_lifecycle applies them:
  * the surrogate moves to the pipeline's "matched" stage, the intended parent moves to its
- * "matched" stage when it is earlier in the pipeline, and the surrogate's other matches under
- * review stay open but cannot be accepted. The donor's own move to its "matched" stage is not
- * listed: MatchRead carries no donor stage id to compare.
+ * "matched" stage whenever it is at any other stage (an earlier stage, or Delivered after an
+ * earlier match), and the surrogate's other matches under review stay open but cannot be
+ * accepted. The donor's own move to its "matched" stage is not listed: MatchRead carries no
+ * donor stage id to compare.
  */
 export function getAcceptMatchChanges({
     match,
@@ -48,12 +49,7 @@ export function getAcceptMatchChanges({
     const currentIpStage =
         intendedParentStages?.find((stage) => stage.id === intendedParent?.stage_id) ??
         intendedParentStages?.find((stage) => stage.stage_key === intendedParent?.stage_key)
-    if (
-        matchedIpStage &&
-        currentIpStage &&
-        currentIpStage.system_role !== MATCHED_SYSTEM_ROLE &&
-        currentIpStage.order < matchedIpStage.order
-    ) {
+    if (matchedIpStage && currentIpStage && currentIpStage.id !== matchedIpStage.id) {
         changes.push(`Intended parent stage: ${currentIpStage.label} → ${matchedIpStage.label}`)
     }
 
