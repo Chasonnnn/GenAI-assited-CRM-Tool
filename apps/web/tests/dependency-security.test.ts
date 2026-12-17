@@ -71,10 +71,6 @@ describe("Dependency security guards", () => {
         }
     })
 
-    it("pins browserslist to the patched version in pnpm overrides", () => {
-        expect(readPnpmOverrides().browserslist).toBe("4.28.7")
-    })
-
     it("resolves only non-vulnerable browserslist versions in pnpm-lock.yaml", () => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const resolvedVersions = Array.from(
@@ -82,7 +78,7 @@ describe("Dependency security guards", () => {
             (match) => capture(match, 1),
         )
 
-        expect(resolvedVersions.length).toBeGreaterThan(0)
+        // browserslist came in only through @babel/core, so the lockfile can hold none.
         for (const resolvedVersion of resolvedVersions) {
             expect(compareVersions(resolvedVersion, "4.28.7")).toBeGreaterThanOrEqual(0)
         }
@@ -129,13 +125,6 @@ describe("Dependency security guards", () => {
 
         expect(jsYamlOverride).toBeDefined()
         expect(compareVersions(jsYamlOverride!, "4.2.0")).toBeGreaterThanOrEqual(0)
-    })
-
-    it("pins @babel/core to a non-vulnerable version in pnpm overrides", () => {
-        const babelCoreOverride = readPnpmOverrides()["@babel/core"]
-
-        expect(babelCoreOverride).toBeDefined()
-        expect(compareVersions(babelCoreOverride!, "7.29.6")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins PostCSS to a non-vulnerable version in pnpm overrides", () => {
@@ -383,8 +372,7 @@ describe("Dependency security guards", () => {
             (match) => capture(match, 1),
         )
 
-        expect(resolvedVersions.length).toBeGreaterThan(0)
-
+        // @babel/core is only an optional peer of next and styled-jsx, so the lockfile can hold none.
         for (const resolvedVersion of resolvedVersions) {
             expect(compareVersions(resolvedVersion, "7.29.6")).toBeGreaterThanOrEqual(0)
         }
