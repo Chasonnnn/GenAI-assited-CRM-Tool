@@ -24,6 +24,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.safe_errors import exception_summary
 from app.services.ai_prompt_registry import get_prompt
 from app.services.ai_prompt_schemas import AIImportMappingSuggestion
 from app.services.ai_provider import AIProvider, ChatMessage
@@ -295,7 +296,7 @@ async def ai_suggest_mappings(
         )
 
     except Exception as e:
-        logger.error(f"AI request failed for org {org_id}: {e}")
+        logger.error("AI request failed for org %s: %s", org_id, exception_summary(e))
         # Return original suggestions with error note
         for col in unmatched_columns:
             col.reason = f"{col.reason} (AI unavailable: {str(e)[:50]})"
@@ -354,5 +355,5 @@ async def ai_analyze_single_column(
         return suggestions[0] if suggestions else None
 
     except Exception as e:
-        logger.error(f"AI single column analysis failed: {e}")
+        logger.error("AI single column analysis failed: %s", exception_summary(e))
         return None

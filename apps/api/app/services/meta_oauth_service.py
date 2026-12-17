@@ -346,8 +346,7 @@ async def subscribe_page_to_leadgen(page_token: str, page_id: str) -> bool:
 
         # Log error but don't raise for non-critical failures
         logger.warning(
-            f"Webhook subscription for page {page_id} returned {response.status_code}: "
-            f"{response.text[:200]}"
+            "Webhook subscription for page %s returned %s", page_id, response.status_code
         )
         return False
 

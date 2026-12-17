@@ -22,6 +22,7 @@ from app.core.deps import (
 from app.core.encryption import encrypt_token
 from app.core.policies import POLICIES
 from app.core.rate_limit import limiter
+from app.core.safe_errors import exception_summary
 from app.core.security import (
     create_oauth_state_payload,
     generate_oauth_nonce,
@@ -309,7 +310,9 @@ async def meta_callback(
         return success
 
     except Exception as e:
-        logger.exception(f"Meta OAuth callback failed for user={session.user_id}: {e}")
+        logger.error(
+            "Meta OAuth callback failed for user=%s: %s", session.user_id, exception_summary(e)
+        )
         return error_redirect("oauth_failed")
 
 

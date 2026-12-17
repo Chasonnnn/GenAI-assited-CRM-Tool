@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from botocore.exceptions import ClientError
 
 from app.core.config import settings
+from app.core.safe_errors import exception_summary
 from app.services import storage_client
 
 logger = logging.getLogger(__name__)
@@ -96,7 +97,7 @@ def _download_archive(bucket: str, key: str, sig_dir: str) -> bool:
         code = exc.response.get("Error", {}).get("Code")
         if code in {"NoSuchKey", "404"}:
             return False
-        logger.warning("ClamAV signature download failed: %s", exc)
+        logger.warning("ClamAV signature download failed: %s", exception_summary(exc))
         return False
 
 
@@ -233,7 +234,7 @@ def ensure_signatures(max_age_hours: int | None = None) -> None:
         except ClientError as exc:
             code = exc.response.get("Error", {}).get("Code")
             if code not in {"NoSuchKey", "404"}:
-                logger.warning("ClamAV signature metadata check failed: %s", exc)
+                logger.warning("ClamAV signature metadata check failed: %s", exception_summary(exc))
 
     age_hours: float | None = None
     if local_dt is not None and max_age > 0:
@@ -260,7 +261,7 @@ def ensure_signatures(max_age_hours: int | None = None) -> None:
             _upload_archive(bucket, key, sig_dir)
             logger.info("Uploaded ClamAV signatures to %s/%s", bucket, key)
         except Exception as exc:  # noqa: BLE001 - best-effort cache upload
-            logger.warning("Failed to upload ClamAV signatures: %s", exc)
+            logger.warning("Failed to upload ClamAV signatures: %s", exception_summary(exc))
 
 
 def update_signatures() -> None:

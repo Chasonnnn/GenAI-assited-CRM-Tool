@@ -828,7 +828,8 @@ async def sync_forms(
         forms_data, error = await meta_api.fetch_page_leadgen_forms(page.page_id, access_token)
 
         if error:
-            logger.error(f"Form fetch failed for page {page.page_id}: {error}")
+            # The error text can hold the Graph response body; log only its "Meta API <status>" prefix.
+            logger.error("Form fetch failed for page %s: %s", page.page_id, error.split(":", 1)[0])
             page.last_error = error
             page.last_error_at = datetime.now(UTC)
             # Mark token error if using OAuth

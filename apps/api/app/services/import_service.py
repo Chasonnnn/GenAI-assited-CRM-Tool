@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.encryption import hash_email
+from app.core.safe_errors import exception_summary
 from app.db.enums import SurrogateSource
 from app.db.models import ImportTemplate, Surrogate, SurrogateImport
 from app.schemas.surrogate import SurrogateCreate
@@ -810,7 +811,7 @@ async def preview_import_enhanced(
         except TimeoutError:
             logger.warning("AI auto-mapping timed out (non-blocking)")
         except Exception as e:
-            logger.warning(f"AI auto-mapping failed (non-blocking): {e}")
+            logger.warning("AI auto-mapping failed (non-blocking): %s", exception_summary(e))
             # Continue without AI - non-blocking failure
 
     # RECOMPUTE all derived values after template/AI overrides

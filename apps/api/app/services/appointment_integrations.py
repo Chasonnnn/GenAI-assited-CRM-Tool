@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.async_utils import run_async
 from app.core.config import settings
+from app.core.safe_errors import exception_summary
 from app.db.enums import AppointmentStatus, MeetingMode
 from app.db.models import Appointment, AppointmentType
 
@@ -39,7 +40,7 @@ def _run_async[T](coro: Coroutine[object, object, T]) -> T | None:
             coro.close()
         except Exception:
             pass
-        logger.warning("Async operation failed: %s", exc)
+        logger.warning("Async operation failed: %s", exception_summary(exc))
         return None
 
 
@@ -48,7 +49,7 @@ async def _await_async[T](coro: Coroutine[object, object, T]) -> T | None:
     try:
         return await coro
     except Exception as exc:
-        logger.warning("Async operation failed: %s", exc)
+        logger.warning("Async operation failed: %s", exception_summary(exc))
         return None
 
 
@@ -630,7 +631,9 @@ def regenerate_zoom_meeting_on_reschedule(
                     appointment.zoom_meeting_id = str(meeting.id)
                     appointment.zoom_join_url = meeting.join_url
     except Exception as exc:
-        logger.warning("Failed to regenerate Zoom meeting on reschedule: %s", exc)
+        logger.warning(
+            "Failed to regenerate Zoom meeting on reschedule: %s", exception_summary(exc)
+        )
 
 
 def update_google_meet_event(
@@ -660,4 +663,8 @@ def delete_zoom_meeting(db: Session, appointment: Appointment) -> None:
         if access_token:
             _run_async(zoom_service.delete_zoom_meeting(access_token, appointment.zoom_meeting_id))
     except Exception as exc:
-        logger.warning("Failed to delete Zoom meeting %s: %s", appointment.zoom_meeting_id, exc)
+        logger.warning(
+            "Failed to delete Zoom meeting %s: %s",
+            appointment.zoom_meeting_id,
+            exception_summary(exc),
+        )

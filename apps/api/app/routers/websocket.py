@@ -24,6 +24,9 @@ from app.core.websocket import manager, send_ws_to_org, send_ws_to_user
 from app.db.session import SessionLocal
 from app.services import session_service
 
+# Normal closure and going away; other codes (1005, 1006, ...) mean the client dropped.
+_CLEAN_CLOSE_CODES = frozenset({1000, 1001})
+
 router = APIRouter(prefix="/ws", tags=["WebSocket"])
 # Periodic DB check to close revoked sessions if Redis pub/sub is unavailable.
 SESSION_RECHECK_SECONDS = 60
@@ -310,7 +313,15 @@ async def websocket_notifications(
                     await websocket.send_text("pong")
             except TimeoutError:
                 pass
-            except WebSocketDisconnect:
+            except WebSocketDisconnect as exc:
+                # Feeds the websocket_client_disconnects log metric (infra/terraform/monitoring.tf).
+                # uvicorn's websockets-sansio protocol logs nothing when a client drops.
+                if exc.code not in _CLEAN_CLOSE_CODES:
+                    log_structured_event(
+                        "websocket_client_disconnect",
+                        route="/ws/notifications",
+                        websocket_close_code=exc.code,
+                    )
                 break
 
             if time.monotonic() - last_recheck >= SESSION_RECHECK_SECONDS:

@@ -323,7 +323,7 @@ async def _listen_channel(channel: str, handler) -> None:
         finally:
             if pubsub is not None:
                 try:
-                    await pubsub.close()
+                    await pubsub.aclose()
                 except Exception as exc:
                     logger.debug(
                         "redis_pubsub_close_failed",

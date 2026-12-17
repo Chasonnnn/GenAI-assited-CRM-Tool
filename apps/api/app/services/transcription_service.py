@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.safe_errors import exception_summary
 from app.db.enums import AlertSeverity, AlertType
 from app.db.models import (
     Attachment,
@@ -121,7 +122,7 @@ async def _transcribe_with_provider(
             max_tokens=4096,
         )
     except Exception as exc:
-        logger.exception("Transcription provider error")
+        logger.error("Transcription provider error: %s", exception_summary(exc))
         message = str(exc).lower()
         # The Google Gen AI SDK raises a bare TimeoutError when its request timeout expires.
         if isinstance(exc, TimeoutError) or "timeout" in message:
@@ -403,7 +404,7 @@ async def request_transcription(
         raise
 
     except Exception as e:
-        logger.exception("Unexpected error during transcription")
+        logger.error("Unexpected error during transcription: %s", exception_summary(e))
         interview_attachment.transcription_status = "failed"
         interview_attachment.transcription_error = f"Unexpected error: {str(e)}"[:500]
         db.flush()

@@ -1,6 +1,7 @@
 """The notifications websocket through a real uvicorn server and a websockets client."""
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 import pytest
@@ -72,3 +73,63 @@ async def test_notifications_websocket_accepts_session_and_answers_ping(test_aut
 
     assert seen == [(test_auth.user.id, test_auth.org.id, "http://localhost:3000")]
     assert test_auth.user.id not in manager._connections
+
+
+class _Collector(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.records = []
+
+    def emit(self, record):
+        self.records.append(record)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("close", ["abort", "clean"])
+async def test_client_drop_logs_one_info_event_and_no_error(test_auth, monkeypatch, close):
+    """uvicorn ws=auto (websockets-sansio) logs nothing for a dropped client; the router does."""
+    monkeypatch.setattr(
+        websocket_router, "_authorize_websocket_session", lambda *args: test_auth.org.id
+    )
+    collector = _Collector()
+    root = logging.getLogger()
+    root.addHandler(collector)
+    level = root.level
+    root.setLevel(logging.DEBUG)
+    try:
+        async with _serve(_app()) as url:
+            client = await connect(
+                url,
+                origin="http://localhost:3000",
+                additional_headers={"Cookie": f"{test_auth.cookie_name}={test_auth.token}"},
+            )
+            await client.send("ping")
+            assert await asyncio.wait_for(client.recv(), timeout=5) == "pong"
+            if close == "abort":
+                client.transport.abort()
+            else:
+                await client.close()
+            for _ in range(500):
+                if test_auth.user.id not in manager._connections:
+                    break
+                await asyncio.sleep(0.01)
+            await manager.send_to_user(test_auth.user.id, {"type": "after-close"})
+    finally:
+        root.removeHandler(collector)
+        root.setLevel(level)
+
+    assert test_auth.user.id not in manager._connections
+    events = [
+        record
+        for record in collector.records
+        if record.getMessage() == "websocket_client_disconnect"
+    ]
+    if close == "abort":
+        # uvicorn reports 1005 (no status received) for a drop after the handshake.
+        assert [(record.levelno, record.websocket_close_code) for record in events] == [
+            (logging.INFO, 1005)
+        ]
+    else:
+        assert events == []
+    assert [r.getMessage() for r in collector.records if r.levelno >= logging.WARNING] == []
+    assert [r for r in collector.records if r.exc_info] == []

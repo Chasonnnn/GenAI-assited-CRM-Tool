@@ -16,6 +16,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.async_utils import run_async
+from app.core.safe_errors import exception_summary
 from app.db.enums import AlertSeverity, AlertType, TaskType
 from app.db.models import (
     AIActionApproval,
@@ -850,7 +851,7 @@ async def chat_async(
     except asyncio.CancelledError:
         return
     except Exception as e:
-        logger.exception(f"AI provider error: {e}")
+        logger.error("AI provider error: %s", exception_summary(e))
         from app.services import alert_service
 
         # End the failed chat's read transaction before the isolated alert checks out a connection.
@@ -999,7 +1000,7 @@ async def stream_chat_async(
                 if chunk.model:
                     model_name = chunk.model
     except Exception as e:
-        logger.exception(f"AI provider error: {e}")
+        logger.error("AI provider error: %s", exception_summary(e))
         from app.services import alert_service
 
         # End the failed stream's read transaction before the isolated alert checks out a connection.

@@ -103,8 +103,8 @@ async def test_sdk_chat_stream_and_audio_parts_preserve_provider_contract(monkey
             assert ("aiplatform" in requests[0].url.host) == (mode != "gemini")
             version = "v1beta" if mode == "gemini" else "v1"
             assert all(request.url.path.startswith(f"/{version}/") for request in requests)
-            assert all(request.headers["x-server-timeout"] == "300" for request in requests)
-            assert provider._client._api_client._http_options.timeout == 300_000
+            assert all(request.headers["x-server-timeout"] == "240" for request in requests)
+            assert provider._client._api_client._http_options.timeout == 240_000
         finally:
             await provider._client.aio.aclose()
             provider._client.close()
@@ -478,7 +478,7 @@ async def test_genai_default_transport_over_socket_keeps_contract_and_logs(
     for path, headers, _ in seen:
         assert path.startswith(f"{version}/")
         assert "gemini-3.8-flash" in path
-        assert headers["x-server-timeout"] == "300"
+        assert headers["x-server-timeout"] == "240"
         assert headers["x-goog-api-key"] == "private-gemini-key-canary"
     assert b"private-prompt-canary" in seen[0][2]
     _private_free(
@@ -499,7 +499,7 @@ async def test_genai_default_transport_times_out_and_cancels(monkeypatch, caplog
     seen = []
     release = asyncio.Event()
     caplog.set_level(logging.DEBUG)
-    monkeypatch.setattr(ai_provider, "GOOGLE_GENAI_TIMEOUT_MS", 200)
+    monkeypatch.setattr(ai_provider, "_genai_timeout_ms", 200)
     async with _local_server(_genai_upstream(seen, release, slow=True)) as base:
         monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", base)
         provider = _genai_provider("gemini")
@@ -536,3 +536,20 @@ async def test_genai_default_transport_times_out_and_cancels(monkeypatch, caplog
     assert len(seen) == (2 if outcome == "timeout" else 1)
     assert all(headers["x-server-timeout"] == "1" for _, headers, _ in seen)
     _private_free(caplog, "private-gemini-key-canary", "private-slow-canary")
+
+
+@pytest.mark.asyncio
+async def test_worker_loop_builds_genai_clients_with_the_worker_timeout(monkeypatch):
+    """Jobs (AI chat, interview transcription) keep 300 s; the API request path uses 240 s."""
+    from app import worker
+
+    seen = []
+
+    async def fake_loop(stop_event=None):
+        seen.append(ai_provider._genai_http_options(ai_provider.GEMINI_API_VERSION).timeout)
+
+    monkeypatch.setattr(worker, "_worker_loop", fake_loop)
+    assert ai_provider._genai_http_options(ai_provider.GEMINI_API_VERSION).timeout == 240_000
+    await worker.worker_loop(asyncio.Event())
+    assert seen == [300_000]
+    assert ai_provider._genai_http_options(ai_provider.GEMINI_API_VERSION).timeout == 240_000

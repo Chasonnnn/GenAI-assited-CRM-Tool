@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.safe_errors import exception_summary
 from app.db.enums import EntityType, OwnerType, TaskType
 from app.db.models import Task
 from app.db.models import ZoomMeeting as ZoomMeetingModel
@@ -299,7 +300,7 @@ async def delete_zoom_meeting(
             return False
 
     except Exception as e:
-        logger.exception(f"Error deleting Zoom meeting {meeting_id}: {e}")
+        logger.error("Error deleting Zoom meeting %s: %s", meeting_id, exception_summary(e))
         return False
 
 
