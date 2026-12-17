@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import config from "../vitest.config"
+import config from "../vitest.config.mjs"
 
 describe("Vitest per-file state", () => {
     it("shares workers between files only with the per-file reset running first", () => {
