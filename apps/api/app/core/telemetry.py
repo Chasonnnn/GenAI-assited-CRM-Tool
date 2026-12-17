@@ -251,6 +251,31 @@ class _ExportProcessor(SpanProcessor):
         self.accepting = False
 
 
+class _LifespanTracer(trace.Tracer):
+    """Resolve the active lifespan's SDK tracer per span; FastAPI caches tracers per provider."""
+
+    def __init__(self, manager, args, kwargs):
+        self._manager = manager
+        self._args = args
+        self._kwargs = kwargs
+        self._provider = None
+        self._tracer = None
+
+    def _current(self):
+        provider = self._manager.provider or trace.NoOpTracerProvider()
+        tracer = self._tracer
+        if provider is not self._provider or tracer is None:
+            tracer = provider.get_tracer(*self._args, **self._kwargs)
+            self._provider, self._tracer = provider, tracer
+        return tracer
+
+    def start_span(self, *args, **kwargs):
+        return self._current().start_span(*args, **kwargs)
+
+    def start_as_current_span(self, *args, **kwargs):
+        return self._current().start_as_current_span(*args, **kwargs)
+
+
 class TelemetryManager(trace.TracerProvider):
     """Stable public provider facade; each lifespan owns a fresh SDK and transport."""
 
@@ -274,8 +299,7 @@ class TelemetryManager(trace.TracerProvider):
         }
 
     def get_tracer(self, *args, **kwargs):
-        provider = self.provider or trace.NoOpTracerProvider()
-        return provider.get_tracer(*args, **kwargs)
+        return _LifespanTracer(self, args, kwargs)
 
     def suppress_health(self, path):
         """Raw executor workers must enter suppression themselves; they do not copy context."""

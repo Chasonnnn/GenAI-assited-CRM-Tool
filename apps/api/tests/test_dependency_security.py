@@ -44,17 +44,17 @@ def test_dependency_pins_match_security_fixes():
     }
     expected_exact_pins = {
         "dnspython": "2.9.2",
-        "fastapi": "0.142.2",
+        "fastapi": "0.168.1",
         "idna": "3.22",
         "opentelemetry-api": "1.45.2",
         "pillow": "13.0.0",
         "pyasn1": "0.6.5",
         "pydantic-settings": "2.16.4",
         "pypdf": "6.21.4",
-        "python-multipart": "0.0.31",
-        "starlette": "1.3.1",
+        "python-multipart": "0.0.34",
+        "starlette": "1.10.0",
     }
-    expected_test_exact_pins = {"httpx2": "2.12.0", "pytest": "9.0.3"}
+    expected_test_exact_pins = {"httpx2": "2.18.1", "pytest": "9.0.3"}
 
     for dependency_name, version in expected_minimum_pins.items():
         requirement = dependencies.get(dependency_name)

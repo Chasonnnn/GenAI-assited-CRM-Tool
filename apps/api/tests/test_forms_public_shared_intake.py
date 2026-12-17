@@ -564,6 +564,48 @@ async def test_shared_public_intake_route_accepts_required_file_uploads(authed_c
 
 
 @pytest.mark.asyncio
+async def test_shared_submit_ignores_unselected_browser_file_part_and_omitted_checkboxes(
+    authed_client, db
+):
+    _form_id, _link_id, slug = await _create_published_form_and_shared_link(authed_client)
+
+    # A browser sends an empty file part for an unselected input and omits unchecked boxes.
+    answers = json.dumps(
+        {
+            "full_name": "Browser Form Candidate",
+            "date_of_birth": "1990-05-06",
+            "phone": "+1 (555) 620-0177",
+            "email": "browser-form@example.com",
+        }
+    )
+    boundary = "browser-form-boundary"
+    body = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="answers"\r\n\r\n'
+        f"{answers}\r\n"
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="files"; filename=""\r\n'
+        "Content-Type: application/octet-stream\r\n\r\n"
+        "\r\n"
+        f"--{boundary}--\r\n"
+    ).encode()
+    submit_res = await authed_client.post(
+        f"/forms/public/intake/{slug}/submit",
+        content=body,
+        headers={"content-type": f"multipart/form-data; boundary={boundary}"},
+    )
+
+    assert submit_res.status_code == 200, submit_res.text
+    submission_id = uuid.UUID(submit_res.json()["id"])
+    assert (
+        db.query(FormSubmissionFile)
+        .filter(FormSubmissionFile.submission_id == submission_id)
+        .count()
+        == 0
+    )
+
+
+@pytest.mark.asyncio
 async def test_shared_draft_lifecycle(authed_client):
     _form_id, _link_id, slug = await _create_published_form_and_shared_link(authed_client)
     draft_session_id = "draft-shared-1"
