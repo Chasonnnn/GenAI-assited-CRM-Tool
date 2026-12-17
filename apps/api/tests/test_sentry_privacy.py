@@ -11,6 +11,9 @@ transport, then searches the serialized envelopes. Proven here:
   client IP in Redis key text, no email in log extras, no uvicorn access lines.
 - Spans: the inbound span's `url.full` and `url.path` carry the route
   template; no query string, path token or Referer in any span.
+- Provider key text, whole or masked (OpenAI 401 "sk-proj-****abcd"), never
+  reaches an event value or message.
+- An IPv6 address between colon delimiters in a Redis key is masked.
 - The hooks never raise: a scrubbing failure drops the field.
 """
 
@@ -311,3 +314,72 @@ def test_hooks_drop_fields_instead_of_raising(monkeypatch):
         {"name": f"GET /x?t={QUERY_TOKEN}", "attributes": {"url.full": "https://x/?t=1"}}, {}
     )
     assert span == {"name": "[Filtered]", "attributes": {}}
+
+
+OPENAI_KEY = "sk-proj-privateprobekeyQZ7W"
+MASKED_KEY_TAIL = "QZ7W"
+COLON_IPV6 = ("2001:db8::7", "2001:db8:85a3:0:0:8a2e:370:7334")
+
+
+@pytest.mark.asyncio
+async def test_provider_key_fragments_stay_out_of_events(sentry_capture):
+    import httpx2
+    from fastapi import HTTPException
+    from openai import AsyncOpenAI
+
+    def openai_401(request):
+        message = (
+            f"Incorrect API key provided: sk-proj-****{MASKED_KEY_TAIL}. You can find your "
+            "API key at https://platform.openai.com/account/api-keys."
+        )
+        return httpx2.Response(401, json={"error": {"message": message, "code": "invalid_api_key"}})
+
+    app = FastAPI()
+
+    @app.post("/ai/studio/generate")
+    async def generate():
+        try:
+            async with AsyncOpenAI(
+                api_key=OPENAI_KEY,
+                http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(openai_401)),
+                max_retries=0,
+            ) as client:
+                await client.responses.create(model="gpt-test", input="prompt")
+        except Exception as exc:
+            logging.getLogger("app.test").error(f"OpenAI generation failed: {exc}")
+            raise HTTPException(status_code=502, detail="OpenAI generation failed") from exc
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app, raise_app_exceptions=False), base_url="http://test"
+    ) as client:
+        response = await client.post("/ai/studio/generate")
+    assert response.status_code == 502
+
+    payload = _payload(sentry_capture)
+    events = _events(sentry_capture)
+    values = [
+        value["value"] for event in events for value in event.get("exception", {}).get("values", [])
+    ]
+    messages = [event.get("logentry", {}).get("formatted", "") for event in events]
+    assert any("Incorrect API key provided: [key]." in text for text in values + messages)
+    for secret in (OPENAI_KEY, MASKED_KEY_TAIL, "sk-proj"):
+        assert secret.encode() not in payload
+
+
+def test_ipv6_between_colon_delimiters_is_masked_in_redis_breadcrumbs_and_spans(sentry_capture):
+    with sentry_sdk.start_span(name="redis probe"):
+        for address in COLON_IPV6:
+            connection = redis.Redis(
+                host="127.0.0.1", port=1, socket_connect_timeout=0.2, retry=None
+            )
+            with pytest.raises(redis.RedisError):
+                connection.get(f"ratelimit:{address}:login")
+        sentry_sdk.capture_message("redis probe done")
+
+    payload = _payload(sentry_capture)
+    [event] = _events(sentry_capture)
+    redis_crumbs = [c for c in event["breadcrumbs"]["values"] if c.get("category") == "redis"]
+    assert len(redis_crumbs) == 2
+    assert all("ratelimit:[ip]:login" in json.dumps(crumb) for crumb in redis_crumbs)
+    for address in COLON_IPV6:
+        assert address.encode() not in payload

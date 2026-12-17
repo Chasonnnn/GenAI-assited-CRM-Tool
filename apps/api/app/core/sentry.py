@@ -92,11 +92,19 @@ _EMAIL_RE = re.compile(
     r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
 )
 _IPV4_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+# A single colon next to a non-hex character is a delimiter, as in "ratelimit:<ip>:login".
 _IPV6_RE = re.compile(
-    r"(?<![0-9A-Fa-f:])(?:"
+    r"(?<![0-9A-Fa-f])(?<![0-9A-Fa-f]:)(?<!::)(?:"
     r"(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}"
     r"|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?"
-    r")(?![0-9A-Fa-f:])"
+    r")(?![0-9A-Fa-f])(?!:[0-9A-Fa-f:])"
+)
+# Provider key text, whole or masked (OpenAI 401: "sk-proj-****abcd"), and bearer values.
+_PROVIDER_KEY_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:sk|rk|pk)-[A-Za-z0-9_*-]{2,}"
+    r"|(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{8,}"
+    r"|\*{3,}[A-Za-z0-9_-]{1,8}"
+    r"|(?i:bearer)\s+[A-Za-z0-9._~+/=-]{8,}"
 )
 
 
@@ -127,6 +135,7 @@ def _scrub_ipv6(match: re.Match[str]) -> str:
 def _scrub_text(text: str) -> str:
     # The SDK truncates at this length anyway; the bound keeps scrubbing linear in time.
     text = text[:SENTRY_MAX_VALUE_LENGTH]
+    text = _PROVIDER_KEY_RE.sub("[key]", text)
     text = _URL_OR_PATH_RE.sub(_scrub_url, text)
     text = _EMAIL_RE.sub("[email]", text)
     text = _IPV4_RE.sub("[ip]", text)
