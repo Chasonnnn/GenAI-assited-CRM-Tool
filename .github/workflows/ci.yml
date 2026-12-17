@@ -121,12 +121,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.14.6'
+          python-version: '3.14.9'
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
-          version: '0.12.0'
+          version: '0.13.5'
           cache-suffix: ${{ github.job }}
       
       - name: Install dependencies
@@ -207,12 +207,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.14.6'
+          python-version: '3.14.9'
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
-          version: '0.12.0'
+          version: '0.13.5'
           cache-suffix: ${{ github.job }}
 
       - name: Install dependencies
@@ -274,12 +274,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.14.6'
+          python-version: '3.14.9'
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
-          version: '0.12.0'
+          version: '0.13.5'
           cache-suffix: ${{ github.job }}
 
       - name: Install dependencies
@@ -324,12 +324,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.14.6'
+          python-version: '3.14.9'
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
-          version: '0.12.0'
+          version: '0.13.5'
           cache-suffix: ${{ github.job }}
 
       - name: Install dependencies
@@ -519,13 +519,13 @@ jobs:
         if: env.RUN_BACKEND == 'true'
         uses: actions/setup-python@v6
         with:
-          python-version: '3.14.6'
+          python-version: '3.14.9'
 
       - name: Set up uv
         if: env.RUN_BACKEND == 'true'
         uses: astral-sh/setup-uv@v7
         with:
-          version: '0.12.0'
+          version: '0.13.5'
           cache-suffix: ${{ github.job }}
 
       - name: Run Ruff
@@ -628,13 +628,13 @@ jobs:
         if: env.RUN_BACKEND == 'true'
         uses: actions/setup-python@v6
         with:
-          python-version: '3.14.6'
+          python-version: '3.14.9'
 
       - name: Set up uv
         if: env.RUN_BACKEND == 'true'
         uses: astral-sh/setup-uv@v7
         with:
-          version: '0.12.0'
+          version: '0.13.5'
           cache-suffix: ${{ github.job }}
 
       - name: Install Python dependencies

@@ -187,8 +187,8 @@ A modern, multi-tenant platform for surrogacy agencies. Manage surrogates, inten
 
 - **Node.js** 24.18.0
 - **pnpm** 12.9.1 (pinned via `packageManager`; activate with `corepack`)
-- **Python** 3.14.6
-- **uv** 0.12.0 (Python package manager)
+- **Python** 3.14.9
+- **uv** 0.13.5 (Python package manager)
 - **Docker** + Docker Compose
 
 ### Amp orbs
