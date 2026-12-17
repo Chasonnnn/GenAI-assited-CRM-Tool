@@ -8,10 +8,10 @@ dependencies = [
     "annotated-doc==0.0.4",
     "annotated-types==0.7.0",
     "anyio==4.14.2",
-    "click==8.3.3",
+    "click==8.5.1",
     "fastapi==0.142.2",
     "h11==0.16.0",
-    "idna==3.18",
+    "idna==3.22",
     "mako==1.4.3",
     "markupsafe==3.0.3",
     "psycopg[binary]==3.3.10",
@@ -28,12 +28,12 @@ dependencies = [
     # Required for UploadFile/Form parsing (FastAPI will error at import-time without it)
     "python-multipart==0.0.31",
     # Auth dependencies
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "pyjwt==2.15.1",
     "google-auth==2.57.1",
     "pyasn1==0.6.5",
     "google-genai==2.22.0",
-    "requests==2.33.0",
+    "requests==2.34.2",
     "urllib3==2.8.1",
     "email-validator==2.3.0",
     "dnspython==2.9.2",
@@ -42,7 +42,7 @@ dependencies = [
     # Encryption (for Meta page tokens)
     "cryptography==50.0.0",
     # Rate limiting
-    "slowapi==0.1.9",
+    "slowapi==0.1.10",
     # Error tracking (optional)
     "sentry-sdk[fastapi]==2.51.0",
     "google-cloud-logging==3.13.0",
@@ -64,7 +64,7 @@ dependencies = [
     # Rate limiting (distributed storage for multi-worker setups)
     "redis==7.4.1",
     # Export storage (S3)
-    "boto3==1.42.39",
+    "boto3==1.45.1",
     # Image processing (EXIF stripping)
     "pillow==13.0.0",
     # MFA/TOTP support
@@ -83,7 +83,7 @@ dependencies = [
     "proto-plus==1.27.0",
     "pypdf==6.21.4",
     "openai>=2.36.0",
-    "twilio==9.10.9",
+    "twilio==9.14.1",
     "phonenumbers==9.0.34",
 ]
 

@@ -45,7 +45,7 @@ def test_dependency_pins_match_security_fixes():
     expected_exact_pins = {
         "dnspython": "2.9.2",
         "fastapi": "0.142.2",
-        "idna": "3.18",
+        "idna": "3.22",
         "opentelemetry-api": "1.45.2",
         "pillow": "13.0.0",
         "pyasn1": "0.6.5",
