@@ -1044,3 +1044,71 @@ async def test_parse_schedule_warning_carries_the_sentence(
     assert len(genai_error_transport) == 1
     assert BODY_MARKER not in response.text
     assert f"Parsing error: {SENTENCES[Category.INVALID_REQUEST]}" in response.text
+
+
+def _wrapped_twice() -> RuntimeError:
+    """A real httpx 503 wrapped twice with raise ... from (both links set each time)."""
+    provider = _client_error(503)
+    try:
+        try:
+            try:
+                raise provider
+            except httpx.HTTPStatusError as exc:
+                raise ValueError(f"inner: {exc}") from exc
+        except ValueError as inner:
+            raise RuntimeError(f"outer: {inner}") from inner
+    except RuntimeError as outer:
+        assert outer.__cause__ is outer.__context__
+        assert URL_MARKER in str(outer)
+        return outer
+    raise AssertionError("the wrap did not raise")
+
+
+def test_two_level_wrap_of_a_provider_error_stores_the_sentence():
+    text = safe_error_text(_wrapped_twice())
+
+    _assert_safe(text, Category.UNAVAILABLE)
+    assert "(HTTPStatusError status=503)" in text
+
+
+def test_two_level_wrap_of_a_provider_error_is_stripped_from_log_records(monkeypatch):
+    import logging
+
+    from app.core import safe_errors
+
+    exc = _wrapped_twice()
+    saved_factory = logging.getLogRecordFactory()
+    monkeypatch.setattr(safe_errors, "_GUARD_INSTALLED", False)
+    try:
+        safe_errors.install_client_exception_log_guard()
+        record = logging.getLogger("provider-error-test").makeRecord(
+            "provider-error-test",
+            logging.ERROR,
+            __file__,
+            1,
+            "Sync failed",
+            (),
+            (type(exc), exc, exc.__traceback__),
+        )
+    finally:
+        logging.setLogRecordFactory(saved_factory)
+
+    assert record.exc_info is None
+    text = logging.Formatter().format(record)
+    assert URL_MARKER not in text
+    assert BODY_MARKER not in text
+    assert "HTTPStatusError status=503" in text
+
+
+def test_exception_chain_walk_is_bounded():
+    from app.core import safe_errors
+
+    head = ValueError("0")
+    current = head
+    for index in range(1, 200):
+        nxt = ValueError(str(index))
+        current.__cause__ = nxt
+        current = nxt
+    current.__context__ = head  # a cycle back to the start
+
+    assert len(list(safe_errors._exception_chain(head))) == safe_errors._MAX_CHAIN_ITEMS

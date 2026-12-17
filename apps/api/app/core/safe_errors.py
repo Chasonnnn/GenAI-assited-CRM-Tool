@@ -83,17 +83,26 @@ def _app_frame(exc: BaseException) -> str | None:
     return location
 
 
+_MAX_CHAIN_ITEMS = 32
+
+
 def _exception_chain(exc: BaseException) -> Iterator[BaseException]:
+    """Yield exc and each distinct exception in its __cause__/__context__ graph.
+
+    "raise X from e" inside "except e" sets both links to e, so a repeated item
+    is skipped and the walk goes on. The walk stops after _MAX_CHAIN_ITEMS.
+    """
     seen: set[int] = set()
-    current: BaseException | None = exc
-    pending: list[BaseException] = []
-    while current is not None and id(current) not in seen:
+    pending: list[BaseException] = [exc]
+    while pending and len(seen) < _MAX_CHAIN_ITEMS:
+        current = pending.pop(0)
+        if id(current) in seen:
+            continue
         seen.add(id(current))
         yield current
         for linked in (current.__cause__, current.__context__):
-            if linked is not None:
+            if linked is not None and id(linked) not in seen:
                 pending.append(linked)
-        current = pending.pop(0) if pending else None
 
 
 def exception_summary(exc: BaseException) -> str:
