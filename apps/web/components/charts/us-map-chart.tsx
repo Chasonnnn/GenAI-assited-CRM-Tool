@@ -128,7 +128,7 @@ export function USMapChart({
                         <Geographies geography={geoUrl}>
                             {({ geographies }) =>
                                 geographies.map(geo => {
-                                    const fips = geo.id
+                                    const fips = String(geo.id ?? "")
                                     const stateAbbr = fipsToState[fips] || ""
                                     const count = stateCounts.get(stateAbbr) || 0
                                     const fillColor = count > 0 ? colorScale(count) : "#f5f5f5"
@@ -140,15 +140,7 @@ export function USMapChart({
                                             fill={fillColor}
                                             stroke="#d4d4d4"
                                             strokeWidth={0.5}
-                                            style={{
-                                                default: { outline: "none" },
-                                                hover: {
-                                                    fill: "#60a5fa",
-                                                    outline: "none",
-                                                    cursor: "pointer",
-                                                },
-                                                pressed: { outline: "none" },
-                                            }}
+                                            className="cursor-pointer outline-none hover:fill-[#60a5fa] focus:fill-[#60a5fa]"
                                             onMouseEnter={() => {
                                                 // Could add tooltip state here
                                             }}

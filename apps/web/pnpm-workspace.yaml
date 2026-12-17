@@ -29,17 +29,6 @@ overrides:
   "next>sharp": 0.35.6
   "e2e>zod": 4.6.7
 
-packageExtensions:
-  react-simple-maps@*:
-    peerDependencies:
-      react: "^16.8.0 || 17.x || 18.x || 19.x"
-      react-dom: "^16.8.0 || 17.x || 18.x || 19.x"
-
-peerDependencyRules:
-  allowedVersions:
-    react: 19.x
-    react-dom: 19.x
-
 allowBuilds:
   esbuild: true
   lightningcss: true
