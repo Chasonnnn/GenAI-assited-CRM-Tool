@@ -13,7 +13,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.safe_errors import exception_summary
+from app.core.safe_errors import exception_summary, safe_error_text
 from app.services import ai_settings_service, template_variable_catalog
 from app.services.ai_prompt_registry import get_prompt
 from app.services.ai_response_validation import parse_json_object, validate_model
@@ -172,5 +172,5 @@ def generate_email_template(
         logger.error("Email template generation error: %s", exception_summary(exc))
         return EmailTemplateGenerationResponse(
             success=False,
-            explanation=f"Error generating email template: {str(exc)}",
+            explanation=f"Error generating email template: {safe_error_text(exc, summary=False)}",
         )

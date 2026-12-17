@@ -12,7 +12,9 @@ from __future__ import annotations
 import logging
 import re
 import traceback
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from enum import StrEnum
+from types import MappingProxyType
 
 _SAFE_CODE_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
@@ -198,3 +200,179 @@ def install_client_exception_log_guard() -> None:
 
     logging.setLogRecordFactory(factory)
     _GUARD_INSTALLED = True
+
+
+# ---------------------------------------------------------------------------
+# Text to store or return for provider failures
+# ---------------------------------------------------------------------------
+
+
+class ProviderErrorCategory(StrEnum):
+    TIMEOUT = "timeout"
+    RATE_LIMIT = "rate_limit"
+    AUTHORIZATION = "authorization"
+    UNAVAILABLE = "unavailable"
+    INVALID_REQUEST = "invalid_request"
+    UNKNOWN = "unknown"
+
+
+PROVIDER_ERROR_SENTENCES: Mapping[ProviderErrorCategory, str] = MappingProxyType(
+    {
+        ProviderErrorCategory.TIMEOUT: "The provider did not respond in time.",
+        ProviderErrorCategory.RATE_LIMIT: "The provider rate limit or quota was reached.",
+        ProviderErrorCategory.AUTHORIZATION: "The provider rejected the key or the access.",
+        ProviderErrorCategory.UNAVAILABLE: "The provider is not available now.",
+        ProviderErrorCategory.INVALID_REQUEST: "The provider rejected the request.",
+        ProviderErrorCategory.UNKNOWN: "The provider request failed.",
+    }
+)
+
+_CODE_CATEGORIES = {
+    "DEADLINE_EXCEEDED": ProviderErrorCategory.TIMEOUT,
+    "RESOURCE_EXHAUSTED": ProviderErrorCategory.RATE_LIMIT,
+    "RATE_LIMIT_EXCEEDED": ProviderErrorCategory.RATE_LIMIT,
+    "INSUFFICIENT_QUOTA": ProviderErrorCategory.RATE_LIMIT,
+    "THROTTLING": ProviderErrorCategory.RATE_LIMIT,
+    "THROTTLINGEXCEPTION": ProviderErrorCategory.RATE_LIMIT,
+    "SLOWDOWN": ProviderErrorCategory.RATE_LIMIT,
+    "UNAUTHENTICATED": ProviderErrorCategory.AUTHORIZATION,
+    "PERMISSION_DENIED": ProviderErrorCategory.AUTHORIZATION,
+    "INVALID_API_KEY": ProviderErrorCategory.AUTHORIZATION,
+    "ACCESSDENIED": ProviderErrorCategory.AUTHORIZATION,
+    "INVALIDACCESSKEYID": ProviderErrorCategory.AUTHORIZATION,
+    "SIGNATUREDOESNOTMATCH": ProviderErrorCategory.AUTHORIZATION,
+    "EXPIREDTOKEN": ProviderErrorCategory.AUTHORIZATION,
+    "INVALID_GRANT": ProviderErrorCategory.AUTHORIZATION,
+    "UNAVAILABLE": ProviderErrorCategory.UNAVAILABLE,
+    "INTERNAL": ProviderErrorCategory.UNAVAILABLE,
+    "SERVICEUNAVAILABLE": ProviderErrorCategory.UNAVAILABLE,
+    "RATELIMITEXCEEDED": ProviderErrorCategory.RATE_LIMIT,
+    "USERRATELIMITEXCEEDED": ProviderErrorCategory.RATE_LIMIT,
+    "DAILYLIMITEXCEEDED": ProviderErrorCategory.RATE_LIMIT,
+    "QUOTAEXCEEDED": ProviderErrorCategory.RATE_LIMIT,
+    "AUTHERROR": ProviderErrorCategory.AUTHORIZATION,
+    "BACKENDERROR": ProviderErrorCategory.UNAVAILABLE,
+    "INVALID_ARGUMENT": ProviderErrorCategory.INVALID_REQUEST,
+    "FAILED_PRECONDITION": ProviderErrorCategory.INVALID_REQUEST,
+    "NOT_FOUND": ProviderErrorCategory.INVALID_REQUEST,
+}
+
+# Class-name fragments, checked over each class in the exception's MRO, for
+# exceptions without an HTTP status (timeouts and connection failures).
+_NAME_CATEGORIES = (
+    ("Timeout", ProviderErrorCategory.TIMEOUT),
+    ("DeadlineExceeded", ProviderErrorCategory.TIMEOUT),
+    ("RateLimit", ProviderErrorCategory.RATE_LIMIT),
+    ("TooManyRequests", ProviderErrorCategory.RATE_LIMIT),
+    ("Authentication", ProviderErrorCategory.AUTHORIZATION),
+    ("PermissionDenied", ProviderErrorCategory.AUTHORIZATION),
+    ("Unauthorized", ProviderErrorCategory.AUTHORIZATION),
+    ("Forbidden", ProviderErrorCategory.AUTHORIZATION),
+    ("RefreshError", ProviderErrorCategory.AUTHORIZATION),
+    ("NoCredentials", ProviderErrorCategory.AUTHORIZATION),
+    ("Connect", ProviderErrorCategory.UNAVAILABLE),
+    ("NetworkError", ProviderErrorCategory.UNAVAILABLE),
+    ("RemoteProtocolError", ProviderErrorCategory.UNAVAILABLE),
+    ("ServiceUnavailable", ProviderErrorCategory.UNAVAILABLE),
+    ("InternalServerError", ProviderErrorCategory.UNAVAILABLE),
+)
+
+
+def category_for_status(status: int | None, code: str | None = None) -> ProviderErrorCategory:
+    """Return the category for an HTTP status and an optional provider error code."""
+    by_code = _CODE_CATEGORIES.get(code.upper()) if code else None
+    if by_code is not None:
+        return by_code
+    if status in (408, 504):
+        return ProviderErrorCategory.TIMEOUT
+    if status == 429:
+        return ProviderErrorCategory.RATE_LIMIT
+    if status in (401, 403):
+        return ProviderErrorCategory.AUTHORIZATION
+    if status is not None and status >= 500:
+        return ProviderErrorCategory.UNAVAILABLE
+    if status is not None and 400 <= status < 500:
+        return ProviderErrorCategory.INVALID_REQUEST
+    return ProviderErrorCategory.UNKNOWN
+
+
+def _provider_exception(exc: BaseException) -> BaseException:
+    # The first HTTP client or provider exception in the chain carries the status and code.
+    if _CLIENT_TYPES is None:
+        is_client_exception(exc)
+    for item in _exception_chain(exc):
+        if isinstance(item, _CLIENT_TYPES or ()):
+            return item
+    return exc
+
+
+def provider_error_category(exc: BaseException) -> ProviderErrorCategory:
+    """Return the category of a provider failure from its status, code and class."""
+    source = _provider_exception(exc)
+    status, code = _status_and_code(source)
+    category = category_for_status(status, code)
+    if category is not ProviderErrorCategory.UNKNOWN:
+        return category
+    for item in (source, exc):
+        if isinstance(item, TimeoutError):
+            return ProviderErrorCategory.TIMEOUT
+        for cls in type(item).__mro__:
+            for fragment, named in _NAME_CATEGORIES:
+                if fragment in cls.__name__:
+                    return named
+    return ProviderErrorCategory.UNKNOWN
+
+
+def safe_error_summary(exc: BaseException) -> str:
+    """Return the class, HTTP status and provider error code, without the app frame.
+
+    For stored and user-visible fields; uses the provider exception in the chain
+    when there is one.
+    """
+    source = _provider_exception(exc)
+    status, code = _status_and_code(source)
+    parts = [type(source).__name__]
+    if status is not None:
+        parts.append(f"status={status}")
+    if code is not None:
+        parts.append(f"code={code}")
+    return " ".join(parts)
+
+
+def provider_error_message(exc: BaseException, *, summary: bool = True) -> str:
+    """Return the fixed sentence for the failure's category, plus the safe summary."""
+    sentence = PROVIDER_ERROR_SENTENCES[provider_error_category(exc)]
+    return f"{sentence} ({safe_error_summary(exc)})" if summary else sentence
+
+
+def provider_response_message(
+    status: int | None,
+    code: object = None,
+    *,
+    category: ProviderErrorCategory | None = None,
+) -> str:
+    """Return the fixed sentence for a provider HTTP response that reported an error.
+
+    ``category`` overrides the category for providers whose error codes carry it.
+    """
+    safe_code = _safe_code(code)
+    category = category or category_for_status(_http_status(status), safe_code)
+    sentence = PROVIDER_ERROR_SENTENCES[category]
+    details = [f"status={status}"] if _http_status(status) is not None else []
+    if safe_code is not None:
+        details.append(f"code={safe_code}")
+    return f"{sentence} ({' '.join(details)})" if details else sentence
+
+
+def safe_error_text(exc: BaseException, *, summary: bool = True) -> str:
+    """Return the text to store or return for an exception from mixed sources.
+
+    An HTTP client or provider exception gets its category sentence. Any other
+    exception is app-authored and keeps its own text.
+    """
+    global _CLIENT_TYPES
+    if _CLIENT_TYPES is None:
+        _CLIENT_TYPES = _client_exception_types()
+    if isinstance(exc, _CLIENT_TYPES):
+        return provider_error_message(exc, summary=summary)
+    return str(exc)

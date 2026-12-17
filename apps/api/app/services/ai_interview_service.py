@@ -11,7 +11,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.safe_errors import exception_summary
+from app.core.safe_errors import exception_summary, safe_error_text
 from app.db.models import InterviewNote, Surrogate, SurrogateInterview
 from app.services import ai_settings_service
 from app.services.ai_provider import ChatMessage
@@ -250,7 +250,7 @@ async def summarize_interview(
 
     except Exception as e:
         logger.error("Error generating interview summary: %s", exception_summary(e))
-        raise AIInterviewError(f"Failed to generate summary: {str(e)}")
+        raise AIInterviewError(f"Failed to generate summary: {safe_error_text(e, summary=False)}")
 
 
 async def summarize_all_interviews(
@@ -409,4 +409,4 @@ Notes:
 
     except Exception as e:
         logger.error("Error generating all interviews summary: %s", exception_summary(e))
-        raise AIInterviewError(f"Failed to generate summary: {str(e)}")
+        raise AIInterviewError(f"Failed to generate summary: {safe_error_text(e, summary=False)}")

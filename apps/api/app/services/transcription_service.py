@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.safe_errors import exception_summary
+from app.core.safe_errors import exception_summary, safe_error_text
 from app.db.enums import AlertSeverity, AlertType
 from app.db.models import (
     Attachment,
@@ -406,11 +406,12 @@ async def request_transcription(
     except Exception as e:
         logger.error("Unexpected error during transcription: %s", exception_summary(e))
         interview_attachment.transcription_status = "failed"
-        interview_attachment.transcription_error = f"Unexpected error: {str(e)}"[:500]
+        error_text = safe_error_text(e)
+        interview_attachment.transcription_error = f"Unexpected error: {error_text}"[:500]
         db.flush()
         # Create system alert for transcription failure
-        _create_transcription_alert(db, interview.organization_id, str(e), type(e).__name__)
-        raise TranscriptionError(f"Transcription failed: {str(e)}")
+        _create_transcription_alert(db, interview.organization_id, error_text, type(e).__name__)
+        raise TranscriptionError(f"Transcription failed: {error_text}")
 
 
 def get_transcription_status(

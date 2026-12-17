@@ -25,6 +25,7 @@ from app.core.deps import (
 )
 from app.core.permissions import PermissionKey as P
 from app.core.rate_limit import limiter
+from app.core.safe_errors import provider_error_message, safe_error_text
 from app.core.surrogate_access import check_surrogate_access
 from app.schemas.auth import UserSession
 from app.services.ai_email_template_service import (
@@ -228,7 +229,9 @@ async def generate_email_template_stream(
         except Exception as exc:
             response = EmailTemplateGenerationResponse(
                 success=False,
-                explanation=f"Error generating email template: {str(exc)}",
+                explanation=(
+                    f"Error generating email template: {provider_error_message(exc, summary=False)}"
+                ),
             )
             yield format_sse("done", response.model_dump())
             return
@@ -269,7 +272,7 @@ async def generate_email_template_stream(
         except Exception as exc:
             response = EmailTemplateGenerationResponse(
                 success=False,
-                explanation=f"Error generating email template: {str(exc)}",
+                explanation=f"Error generating email template: {safe_error_text(exc, summary=False)}",
             )
             yield format_sse("done", response.model_dump())
 
@@ -583,7 +586,9 @@ Pending Tasks:
         except asyncio.CancelledError:
             return
         except Exception as exc:
-            yield format_sse("error", {"message": f"AI error: {str(exc)}"})
+            yield format_sse(
+                "error", {"message": f"AI error: {provider_error_message(exc, summary=False)}"}
+            )
             return
 
         parsed_model = validate_model(AISurrogateSummaryOutput, parse_json_object(content))
@@ -885,7 +890,9 @@ async def draft_email_stream(
         except asyncio.CancelledError:
             return
         except Exception as exc:
-            yield format_sse("error", {"message": f"AI error: {str(exc)}"})
+            yield format_sse(
+                "error", {"message": f"AI error: {provider_error_message(exc, summary=False)}"}
+            )
             return
 
         parsed_model = validate_model(AIDraftEmailOutput, parse_json_object(content))
@@ -1209,7 +1216,9 @@ async def analyze_dashboard_stream(
         except asyncio.CancelledError:
             return
         except Exception as exc:
-            yield format_sse("error", {"message": f"AI error: {str(exc)}"})
+            yield format_sse(
+                "error", {"message": f"AI error: {provider_error_message(exc, summary=False)}"}
+            )
             return
 
         parsed_model = validate_model(AIDashboardAnalysisOutput, parse_json_object(content))

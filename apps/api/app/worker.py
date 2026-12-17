@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.core.config import settings
 from app.core.gcp_monitoring import report_exception, setup_gcp_monitoring
-from app.core.safe_errors import exception_summary
+from app.core.safe_errors import exception_summary, safe_error_text
 from app.core.structured_logging import build_log_context
 from app.db.enums import JobStatus, JobType
 from app.db.models import EmailLog
@@ -1277,7 +1277,7 @@ async def _worker_loop(stop_event: asyncio.Event | None = None) -> None:
                         _record_job_success(db, job)
 
                     except Exception as e:
-                        error_msg = str(e)
+                        error_msg = safe_error_text(e)
                         retry_run_at = job.run_at
                         db.rollback()
                         job = job_service.fail_claimed_job(

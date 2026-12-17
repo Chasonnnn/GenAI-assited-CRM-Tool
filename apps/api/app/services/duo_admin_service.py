@@ -15,6 +15,7 @@ from urllib.parse import quote, urlparse
 import httpx
 
 from app.core.config import settings
+from app.core.safe_errors import provider_response_message
 
 _INVISIBLE_CHARS = ("\ufeff", "\u200b", "\u200c", "\u200d", "\u2060")
 
@@ -48,25 +49,6 @@ def _canonical_query(params: dict[str, Any] | None) -> str:
         return ""
     items = sorted((str(key), str(value)) for key, value in params.items() if value is not None)
     return "&".join(f"{quote(key, safe='~')}={quote(value, safe='~')}" for key, value in items)
-
-
-def _extract_message(payload: dict[str, Any] | None, fallback: str) -> str:
-    if not isinstance(payload, dict):
-        return fallback
-
-    for key in ("message_detail", "message"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-
-    response = payload.get("response")
-    if isinstance(response, dict):
-        for key in ("message_detail", "message"):
-            value = response.get(key)
-            if isinstance(value, str) and value.strip():
-                return value.strip()
-
-    return fallback
 
 
 @dataclass
@@ -189,7 +171,9 @@ class DuoAdminClient:
 
         if response.status_code >= 400:
             raise DuoAdminAPIError(
-                _extract_message(payload, "Duo Admin API request failed"),
+                provider_response_message(
+                    response.status_code, payload.get("code") if isinstance(payload, dict) else None
+                ),
                 step=step,
                 status_code=response.status_code,
                 duo_code=payload.get("code") if isinstance(payload, dict) else None,
@@ -197,7 +181,9 @@ class DuoAdminClient:
 
         if not isinstance(payload, dict) or payload.get("stat") != "OK":
             raise DuoAdminAPIError(
-                _extract_message(payload, "Duo Admin API returned an invalid response"),
+                provider_response_message(
+                    response.status_code, payload.get("code") if isinstance(payload, dict) else None
+                ),
                 step=step,
                 status_code=response.status_code,
                 duo_code=payload.get("code") if isinstance(payload, dict) else None,

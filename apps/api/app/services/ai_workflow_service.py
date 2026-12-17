@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
-from app.core.safe_errors import exception_summary
+from app.core.safe_errors import exception_summary, safe_error_text
 from app.db.enums import AlertSeverity, AlertType
 from app.db.models import (
     AutomationWorkflow,
@@ -415,10 +415,10 @@ def generate_workflow(
         )
     except Exception as e:
         logger.error("Workflow generation error: %s", exception_summary(e))
-        _create_workflow_generation_alert(db, org_id, str(e), type(e).__name__)
+        _create_workflow_generation_alert(db, org_id, safe_error_text(e), type(e).__name__)
         return WorkflowGenerationResponse(
             success=False,
-            explanation=f"Error generating workflow: {str(e)}",
+            explanation=f"Error generating workflow: {safe_error_text(e, summary=False)}",
         )
 
 

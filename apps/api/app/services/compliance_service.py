@@ -18,6 +18,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.safe_errors import safe_error_text
 from app.db.enums import JobStatus, JobType
 from app.db.models import (
     AIActionApproval,
@@ -608,7 +609,7 @@ def process_export_job(db: Session, export_job_id: UUID) -> ExportJob:
         return job
     except Exception as exc:
         job.status = EXPORT_STATUS_FAILED
-        job.error_message = str(exc)
+        job.error_message = safe_error_text(exc)
         db.commit()
         raise
 

@@ -17,6 +17,7 @@ import httpx
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.safe_errors import provider_response_message
 from app.core.structured_logging import hash_email_for_log, log_structured_event
 from app.db.enums import EmailStatus
 from app.db.models import Attachment, EmailLog
@@ -45,20 +46,16 @@ def _result_from_log(log: EmailLog) -> JsonObject:
 def _format_gmail_api_error(response: httpx.Response) -> str:
     """Return a user-facing, dependency-free Gmail API error string.
 
-    Avoid leaking tokens or raw request details; only include status + Google-provided reason/message.
+    Avoid leaking tokens or raw request details; only include the status and Google's reason code.
     """
     status = response.status_code
     reason: str | None = None
-    message: str | None = None
 
     try:
         data = response.json()
         if isinstance(data, dict):
             err = data.get("error")
             if isinstance(err, dict):
-                message_val = err.get("message")
-                if isinstance(message_val, str) and message_val.strip():
-                    message = message_val.strip()
                 errors_val = err.get("errors")
                 if isinstance(errors_val, list) and errors_val:
                     first = errors_val[0]
@@ -70,28 +67,14 @@ def _format_gmail_api_error(response: httpx.Response) -> str:
         # Non-JSON response or unexpected structure.
         pass
 
-    detail = ""
-    if reason and message:
-        detail = f"{reason}: {message}"
-    elif message:
-        detail = message
-    elif reason:
-        detail = reason
-
-    base = f"Gmail API error: {status}"
-    if detail:
-        base = f"{base} ({detail})"
+    # Google's message text is not stored: only the category, status and reason code.
+    base = f"Gmail API error: {provider_response_message(status, reason)}"
 
     # Add a small, actionable hint for common configuration issues.
-    lowered = detail.lower()
-    if status == 403 and (
-        reason in {"insufficientPermissions", "insufficientAuthenticationScopes"}
-        or "insufficient authentication scopes" in lowered
-        or "insufficient permissions" in lowered
-    ):
-        base = f"{base}. Reconnect Gmail to grant send permissions."
-    elif status == 403 and (reason == "accessNotConfigured" or "access not configured" in lowered):
-        base = f"{base}. Gmail API may be disabled for your Google OAuth app."
+    if status == 403 and reason in {"insufficientPermissions", "insufficientAuthenticationScopes"}:
+        base = f"{base} Reconnect Gmail to grant send permissions."
+    elif status == 403 and reason == "accessNotConfigured":
+        base = f"{base} Gmail API may be disabled for your Google OAuth app."
 
     return base[:500]
 

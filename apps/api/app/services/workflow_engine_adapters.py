@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.constants import SYSTEM_USER_ID, WORKFLOW_APPROVAL_TIMEOUT_HOURS
-from app.core.safe_errors import exception_summary
+from app.core.safe_errors import exception_summary, safe_error_text
 from app.db.enums import (
     OwnerType,
     TaskStatus,
@@ -834,8 +834,8 @@ class DefaultWorkflowDomainAdapter:
                     alert_type=AlertType.WORKFLOW_EXECUTION_FAILED,
                     severity=AlertSeverity.ERROR,
                     title=f"Workflow action '{action_type}' failed",
-                    message=str(e)[:500],
+                    message=safe_error_text(e)[:500],
                     integration_key="workflow_engine",
                     error_class=type(e).__name__,
                 )
-            return _with_action_type({"success": False, "error": str(e)})
+            return _with_action_type({"success": False, "error": safe_error_text(e)})

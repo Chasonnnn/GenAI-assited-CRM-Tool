@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.safe_errors import safe_error_text
 from app.db.enums import JobType, OwnerType, SurrogateSource
 from app.db.models import MetaLead, PipelineStage, Surrogate
 
@@ -42,7 +43,7 @@ def _record_side_effect_failure(
         alert_type=alert_type,
         severity=AlertSeverity.ERROR,
         title=title,
-        message=str(exc)[:500],
+        message=safe_error_text(exc)[:500],
         integration_key=integration_key,
         error_class=type(exc).__name__,
         details=details,

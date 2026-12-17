@@ -14,6 +14,7 @@ from uuid import UUID
 import duo_universal
 
 from app.core.config import settings
+from app.core.safe_errors import provider_error_message
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +99,7 @@ def health_check() -> tuple[bool, str]:
         client.health_check()
         return True, "Duo API reachable"
     except Exception as e:
-        return False, f"Duo health check failed: {str(e)}"
+        return False, f"Duo health check failed: {provider_error_message(e)}"
 
 
 # =============================================================================

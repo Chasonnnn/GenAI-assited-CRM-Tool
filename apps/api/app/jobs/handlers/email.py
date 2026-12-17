@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
+from app.core.safe_errors import safe_error_text
 from app.db.models import EmailLog
 from app.jobs.utils import mask_email
 from app.services import email_service
@@ -568,6 +569,6 @@ async def process_workflow_email(db, job) -> None:
 
     except Exception as e:
         email_log.status = "failed"
-        email_log.error = str(e)[:500]
+        email_log.error = safe_error_text(e)[:500]
         db.commit()
         raise

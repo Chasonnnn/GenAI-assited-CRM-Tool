@@ -21,6 +21,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.core.encryption import decrypt_token
+from app.core.safe_errors import PROVIDER_ERROR_SENTENCES, ProviderErrorCategory, safe_error_text
 from app.db.models import MetaAdAccount, MetaOAuthConnection, MetaPageMapping
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,10 @@ class TokenResult:
 
 
 _META_ERROR_CODE_RE = re.compile(r'"code":\s*(\d+)')
+# Stored Meta errors carry the Graph code as "code=<n>" (see meta_api._meta_error_message).
+_STORED_ERROR_CODE_RE = re.compile(r"\bcode=(\d+)\b")
+_UNAVAILABLE_SENTENCE = PROVIDER_ERROR_SENTENCES[ProviderErrorCategory.UNAVAILABLE].lower()
+_AUTHORIZATION_SENTENCE = PROVIDER_ERROR_SENTENCES[ProviderErrorCategory.AUTHORIZATION].lower()
 
 
 def classify_meta_error(error: Exception) -> ErrorCategory:
@@ -77,6 +82,10 @@ def classify_meta_error(error: Exception) -> ErrorCategory:
             match = _META_ERROR_CODE_RE.search(error_str)
             if match:
                 error_code = int(match.group(1))
+        else:
+            match = _STORED_ERROR_CODE_RE.search(error_str)
+            if match:
+                error_code = int(match.group(1))
 
     # Classify by error code
     if error_code in (190, 102, 463):
@@ -88,11 +97,23 @@ def classify_meta_error(error: Exception) -> ErrorCategory:
     if error_code == 80004 or "rate" in error_str or "limit" in error_str:
         return ErrorCategory.RATE_LIMIT
 
-    if error_code == 10 or "permission" in error_str:
+    if (
+        error_code == 10
+        or (isinstance(error_code, int) and 200 <= error_code <= 299)
+        or "permission" in error_str
+    ):
         return ErrorCategory.PERMISSION
 
-    if error_code in (1, 2) or "service" in error_str or "temporarily" in error_str:
+    if (
+        error_code in (1, 2)
+        or "service" in error_str
+        or "temporarily" in error_str
+        or _UNAVAILABLE_SENTENCE in error_str
+    ):
         return ErrorCategory.TRANSIENT
+
+    if _AUTHORIZATION_SENTENCE in error_str:
+        return ErrorCategory.AUTH
 
     # Check error message patterns
     if "invalid" in error_str and "token" in error_str:
@@ -302,7 +323,7 @@ def mark_token_error(db: Session, connection_id: UUID, error: Exception) -> Erro
     conn = db.get(MetaOAuthConnection, connection_id)
     if conn:
         now = datetime.now(UTC)
-        conn.last_error = str(error)[:1000]  # Truncate long errors
+        conn.last_error = safe_error_text(error)[:1000]
         conn.last_error_at = now
         conn.last_error_code = category.value
         conn.updated_at = now
