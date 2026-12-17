@@ -57,6 +57,7 @@ describe("Dependency security guards", () => {
         ["happy-dom", "21.0.4"],
         ["zod", "4.6.7"],
         ["engine.io", "6.6.13"],
+        ["glob", "13.0.7"],
     ])("resolves patched %s versions", (name, minimum) => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const versions = Array.from(
