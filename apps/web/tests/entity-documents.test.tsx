@@ -27,6 +27,35 @@ describe("shared record documents", () => {
         await waitFor(() => expect(callbacks.onUpload).toHaveBeenCalledWith(file))
     })
 
+    it("validates dropped files with the real dropzone before upload", async () => {
+        const callbacks = props()
+        render(<EntityDocuments {...callbacks} />)
+        const zone = screen.getByRole("button", { name: "Upload attachments" })
+        const drop = (file: File) => fireEvent.drop(zone, {
+            dataTransfer: { files: [file], items: [{ kind: "file", type: file.type, getAsFile: () => file }], types: ["Files"] },
+        })
+
+        const tooLarge = new File(["%PDF-1.4"], "large.pdf", { type: "application/pdf" })
+        Object.defineProperty(tooLarge, "size", { value: 25 * 1024 * 1024 + 1 })
+        drop(tooLarge)
+        await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("File exceeds 25 MB limit"))
+
+        drop(new File(["GIF89a"], "photo.gif", { type: "image/gif" }))
+        await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("File type not allowed"))
+        expect(callbacks.onUpload).not.toHaveBeenCalled()
+
+        const accepted = [
+            new File(["%PDF-1.4"], "record.pdf", { type: "application/pdf" }),
+            new File(["png"], "scan.png", { type: "image/png" }),
+            new File(["docx"], "letter.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }),
+            new File(["xlsx"], "sheet.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+        ]
+        for (const file of accepted) {
+            drop(file)
+            await waitFor(() => expect(callbacks.onUpload).toHaveBeenCalledWith(file))
+        }
+    })
+
     it("keeps a failed delete reviewable and supports retry", async () => {
         const callbacks = props()
         callbacks.onDelete.mockRejectedValueOnce(new Error("Delete failed"))

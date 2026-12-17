@@ -167,6 +167,8 @@ export function EntityDocuments({
         disabled: !canEdit || isUploading,
         noClick: true,
         noKeyboard: true,
+        // react-dropzone 19.2 added paste-to-upload. Keep uploads to drop and the file picker.
+        noPaste: true,
         accept: {
             "application/pdf": [".pdf"],
             "image/*": [".png", ".jpg", ".jpeg"],
