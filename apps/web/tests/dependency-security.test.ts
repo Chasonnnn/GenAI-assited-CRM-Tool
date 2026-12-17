@@ -56,6 +56,7 @@ describe("Dependency security guards", () => {
         ["baseline-browser-mapping", "2.11.0"],
         ["happy-dom", "21.0.4"],
         ["zod", "4.6.6"],
+        ["engine.io", "6.6.13"],
     ])("resolves patched %s versions", (name, minimum) => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const versions = Array.from(
@@ -160,7 +161,7 @@ describe("Dependency security guards", () => {
         const wsOverride = readPnpmOverrides().ws
 
         expect(wsOverride).toBeDefined()
-        expect(compareVersions(wsOverride!, "8.21.0")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(wsOverride!, "8.23.2")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins picomatch to a non-vulnerable version in pnpm overrides", () => {
@@ -297,7 +298,7 @@ describe("Dependency security guards", () => {
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "8.21.0")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "8.23.2")).toBeGreaterThanOrEqual(0)
         }
     })
 
