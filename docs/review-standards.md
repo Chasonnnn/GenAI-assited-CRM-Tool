@@ -34,7 +34,7 @@
 
 - FastAPI routers own transport and dependency wiring. Services own use-case logic and transaction boundaries.
 - Domain writes and their audit/activity records commit or roll back atomically. Do not split transaction control across layers without a documented reason.
-- Keep timezone-aware UTC and the existing Pydantic v2 / SQLAlchemy 2.0 idioms.
+- Keep timezone-aware UTC and the existing Pydantic v2 / SQLAlchemy 2.1 idioms.
 - Every router response goes through a declared Pydantic response schema. Never expose ORM objects or fields outside that schema.
 - Validate and convert data at each boundary. Do not share mutable state across layers.
 - External calls have timeouts and bounded retries. Handle races, cancellation, and idempotency explicitly.

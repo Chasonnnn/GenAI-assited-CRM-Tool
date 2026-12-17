@@ -1,3 +1,6 @@
+import asyncio
+import logging
+import warnings
 from uuid import uuid4
 
 import pytest
@@ -54,3 +57,33 @@ def test_session_revocation_publish_without_redis(monkeypatch):
 
     session_service._publish_session_revoked("token")
     assert called["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_listener_closes_real_pubsub_without_deprecated_call(monkeypatch, caplog):
+    import redis.asyncio as redis
+
+    import app.core.websocket as websocket
+
+    client = redis.Redis(host="127.0.0.1", port=1, socket_connect_timeout=0.2, retry=None)
+    monkeypatch.setattr(websocket, "get_async_redis_pubsub_client", lambda: client)
+    caplog.set_level(logging.DEBUG, logger=websocket.logger.name)
+
+    async def noop(message):
+        del message
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        task = asyncio.create_task(websocket._listen_channel("test-channel", noop))
+        for _ in range(200):
+            if any(record.levelno >= logging.WARNING for record in caplog.records):
+                break
+            await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await client.aclose()
+
+    assert any(record.levelno >= logging.WARNING for record in caplog.records)
+    assert [record.msg for record in caplog.records if "close_failed" in str(record.msg)] == []
+    assert [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)] == []

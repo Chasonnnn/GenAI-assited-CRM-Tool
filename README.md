@@ -120,7 +120,7 @@ A modern, multi-tenant platform for surrogacy agencies. Manage surrogates, inten
 | Layer | Technology |
 |-------|------------|
 | **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS 4, shadcn/ui |
-| **Backend** | FastAPI, Pydantic v2, SQLAlchemy 2.0 |
+| **Backend** | FastAPI, Pydantic v2, SQLAlchemy 2.1 |
 | **Database** | PostgreSQL 18 |
 | **Cache / Rate limiting** | Redis |
 | **Object storage** | S3-compatible / Google Cloud Storage (boto3) |
