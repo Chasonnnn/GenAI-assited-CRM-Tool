@@ -57,6 +57,8 @@ describe("Dependency security guards", () => {
         ["happy-dom", "21.0.4"],
         ["zod", "4.6.7"],
         ["engine.io", "6.6.13"],
+        // markdown-it 15.1.0 requires linkify-it 6.1.2, which fixes denial of service in URL matching.
+        ["linkify-it", "6.1.2"],
     ])("resolves patched %s versions", (name, minimum) => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const versions = Array.from(
@@ -119,7 +121,7 @@ describe("Dependency security guards", () => {
         const markdownItVersion = packageJson.dependencies?.["markdown-it"]?.replace(/^[^\d]*/, "")
 
         expect(markdownItVersion).toBeDefined()
-        expect(compareVersions(markdownItVersion!, "14.3.4")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(markdownItVersion!, "15.1.0")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins js-yaml to a non-vulnerable version in pnpm overrides", () => {
@@ -358,7 +360,7 @@ describe("Dependency security guards", () => {
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "14.3.4")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "15.1.0")).toBeGreaterThanOrEqual(0)
         }
     })
 
