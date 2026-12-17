@@ -167,14 +167,14 @@ describe("Dependency security guards", () => {
         const picomatchOverride = readPnpmOverrides().picomatch
 
         expect(picomatchOverride).toBeDefined()
-        expect(compareVersions(picomatchOverride!, "4.0.4")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(picomatchOverride!, "4.0.7")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins vite to a non-vulnerable version in pnpm overrides", () => {
         const viteOverride = readPnpmOverrides().vite
 
         expect(viteOverride).toBeDefined()
-        expect(compareVersions(viteOverride!, "8.1.6")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(viteOverride!, "8.1.7")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins Vitest to a non-vulnerable version", () => {
@@ -311,7 +311,7 @@ describe("Dependency security guards", () => {
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "4.0.4")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "4.0.7")).toBeGreaterThanOrEqual(0)
         }
     })
 
@@ -325,7 +325,7 @@ describe("Dependency security guards", () => {
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "8.1.6")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "8.1.7")).toBeGreaterThanOrEqual(0)
         }
     })
 
