@@ -242,8 +242,8 @@ importers:
         specifier: ^3.5.1
         version: 3.5.1
       emoji-picker-react:
-        specifier: ^4.19.1
-        version: 4.19.1(react@19.2.9)
+        specifier: ^5.2.0
+        version: 5.2.0(react@19.2.9)
       lucide-react:
         specifier: ^1.92.0
         version: 1.92.0(@types/react@19.2.17)(react@19.2.9)
@@ -2977,11 +2977,11 @@ packages:
   electron-to-chromium@1.5.422:
     resolution: {integrity: sha512-UvA/32XqrLDdZSn7Jllo1AYNcWji/G0d5M0GTViE7KoGBiMunw3a34Sb2KO4ZZyrSEhqsxFoVhWWJshdyfKqJA==}
 
-  emoji-picker-react@4.19.1:
-    resolution: {integrity: sha512-BmDdqInKFVYJpv7qS9WI6L9656cDAC+FkDvUjJds56nKHbaVTBNeDmLwKBytRnzu37zWHs9Isg7gt5PT43y6xA==}
-    engines: {node: '>=10'}
+  emoji-picker-react@5.2.0:
+    resolution: {integrity: sha512-JjfpTAtpUscirim/CWV7QIyjn78oIMza/gYnoU+kEwgAGAY49x/cga5EnLpXlDTOzJyhFp1V5edueGrxc35qmQ==}
+    engines: {node: '>=18'}
     peerDependencies:
-      react: '>=16'
+      react: '>=16.8'
 
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
@@ -3078,9 +3078,6 @@ packages:
   file-selector@5.0.3:
     resolution: {integrity: sha512-d15nlW+KKq82TlItRvCHtJ8NXCX0nwz2SEUR1MOT8W50c5q2se551ZFdhITFrWohl/5wbRPfMMF9jq4Oj1xRGQ==}
     engines: {node: '>= 22'}
-
-  flairup@1.0.0:
-    resolution: {integrity: sha512-IKlE+pNvL2R+kVL1kEhUYqRxVqeFnjiIvHWDMLFXNaqyUdFXQM2wte44EfMYJNHkW16X991t2Zg8apKkhv7OBA==}
 
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
@@ -3802,6 +3799,9 @@ packages:
     peerDependenciesMeta:
       '@types/node':
         optional: true
+
+  shipstyles@1.0.0:
+    resolution: {integrity: sha512-1AcihfXo/mSxqeOdoKqq/5TNv+vSH0dBYPFq88PUX5FBkK5pRmY5TP9SuMNio85PQ+euUI67+KpSVk1cUVDCgA==}
 
   signal-exit@4.1.0:
     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
@@ -6288,10 +6288,10 @@ snapshots:
   electron-to-chromium@1.5.422:
     optional: true
 
-  emoji-picker-react@4.19.1(react@19.2.9):
+  emoji-picker-react@5.2.0(react@19.2.9):
     dependencies:
-      flairup: 1.0.0
       react: 19.2.9
+      shipstyles: 1.0.0
 
   emoji-regex@8.0.0:
     optional: true
@@ -6397,8 +6397,6 @@ snapshots:
       picomatch: 4.0.7
 
   file-selector@5.0.3: {}
-
-  flairup@1.0.0: {}
 
   fsevents@2.3.3:
     optional: true
@@ -7203,6 +7201,8 @@ snapshots:
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 24.13.5
     optional: true
+
+  shipstyles@1.0.0: {}
 
   signal-exit@4.1.0:
     optional: true
