@@ -39,8 +39,6 @@ dependencies = [
     "dnspython==2.9.2",
     # Security
     "nh3==0.3.2",
-    # Email
-    "resend==2.21.0",
     # Encryption (for Meta page tokens)
     "cryptography==50.0.0",
     # Rate limiting
@@ -69,7 +67,6 @@ dependencies = [
     "boto3==1.42.39",
     # Image processing (EXIF stripping)
     "pillow==13.0.0",
-    "reportlab==4.4.9",
     # MFA/TOTP support
     "pyotp==2.9.0",
     "duo_universal==2.2.0",
