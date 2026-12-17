@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.deps import get_current_session, get_db, require_csrf_header, require_permission
 from app.core.rate_limit import limiter
+from app.core.safe_errors import exception_summary
 from app.core.security import (
     create_oauth_state_payload,
     generate_oauth_nonce,
@@ -219,7 +220,7 @@ async def complete_journal_oauth(
         success.delete_cookie(OAUTH_STATE_COOKIE_NAME, path=OAUTH_STATE_COOKIE_PATH)
         return success
     except Exception as exc:
-        logger.exception("Journal mailbox OAuth callback failed: %s", exc)
+        logger.error("Journal mailbox OAuth callback failed: %s", exception_summary(exc))
         failure = RedirectResponse(
             f"{base_url}/settings/integrations?error=journal_oauth_failed",
             status_code=302,

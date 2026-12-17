@@ -39,6 +39,7 @@
 - Validate and convert data at each boundary. Do not share mutable state across layers.
 - External calls have timeouts and bounded retries. Handle races, cancellation, and idempotency explicitly.
 - Never swallow exceptions or hide failures behind unbounded retries.
+- Log an HTTP client or provider failure with `exception_summary(exc)` from `app/core/safe_errors.py` (class, HTTP status, provider error code), never its text or traceback: the text can hold a URL query, a credential or the provider's response body. `tests/test_exception_log_guard.py` blocks new raw-exception log calls.
 
 ### Frontend
 

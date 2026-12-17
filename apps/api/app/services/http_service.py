@@ -9,6 +9,8 @@ from collections.abc import Awaitable, Callable
 
 import httpx
 
+from app.core.safe_errors import exception_summary
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -40,7 +42,7 @@ async def request_with_retries(
             delay = min(max_delay, base_delay * (2**attempt))
             if delay:
                 delay = delay + _jitter(delay)
-            logger.warning("HTTP request failed, retrying", exc_info=exc)
+            logger.warning("HTTP request failed, retrying: %s", exception_summary(exc))
             if delay:
                 await asyncio.sleep(delay)
             continue

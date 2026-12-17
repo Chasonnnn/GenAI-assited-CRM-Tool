@@ -8,6 +8,8 @@ import re
 
 from pydantic import BaseModel, ValidationError
 
+from app.core.safe_errors import exception_summary
+
 logger = logging.getLogger(__name__)
 
 
@@ -69,7 +71,7 @@ def validate_model[ModelT: BaseModel](model_cls: type[ModelT], data: dict | None
     try:
         return model_cls.model_validate(data)
     except ValidationError as exc:
-        logger.warning(f"Model validation failed: {exc}")
+        logger.warning("Model validation failed: %s", exception_summary(exc))
         return None
 
 

@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.constants import SYSTEM_USER_ID, WORKFLOW_APPROVAL_TIMEOUT_HOURS
+from app.core.safe_errors import exception_summary
 from app.db.enums import (
     OwnerType,
     TaskStatus,
@@ -822,7 +823,7 @@ class DefaultWorkflowDomainAdapter:
             )
 
         except Exception as e:
-            logger.exception(f"Action {action_type} failed: {e}")
+            logger.error("Action %s failed: %s", action_type, exception_summary(e))
             from app.db.enums import AlertSeverity, AlertType
             from app.services import alert_service
 

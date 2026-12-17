@@ -20,6 +20,7 @@ from app.core.deps import (
 )
 from app.core.permissions import PermissionKey as P
 from app.core.rate_limit import limiter
+from app.core.safe_errors import exception_summary
 from app.core.surrogate_access import check_surrogate_access
 from app.db.enums import Role
 from app.schemas.auth import UserSession
@@ -235,7 +236,7 @@ async def chat_stream(
                     except asyncio.CancelledError:
                         pass
         except Exception as exc:
-            logger.exception("AI chat stream failed", exc_info=exc)
+            logger.error("AI chat stream failed: %s", exception_summary(exc))
             yield format_sse("error", {"message": "Streaming error. Please try again."})
 
     return StreamingResponse(

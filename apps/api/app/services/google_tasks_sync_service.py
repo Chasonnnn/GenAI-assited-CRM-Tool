@@ -16,6 +16,7 @@ from sqlalchemy import and_, text
 from sqlalchemy.orm import Session
 
 from app.core.async_utils import run_async
+from app.core.safe_errors import exception_summary
 from app.db.enums import JobStatus, JobType, OwnerType, TaskType
 from app.db.models import Donor, Job, Membership, Task, User
 from app.services import oauth_service
@@ -322,7 +323,12 @@ async def _google_request(
                 retry_statuses=DEFAULT_RETRY_STATUSES,
             )
     except Exception as exc:
-        logger.warning("Google Tasks request failed method=%s path=%s error=%s", method, path, exc)
+        logger.warning(
+            "Google Tasks request failed method=%s path=%s error=%s",
+            method,
+            path,
+            exception_summary(exc),
+        )
         return 0, None
 
     payload: dict[str, Any] | None = None
@@ -1122,7 +1128,9 @@ def sync_platform_task_to_google(db: Session, task: Task) -> None:
     except Exception as exc:
         if fenced_donor_sync:
             db.commit()
-        logger.warning("Platform→Google task sync failed task=%s error=%s", task.id, exc)
+        logger.warning(
+            "Platform→Google task sync failed task=%s error=%s", task.id, exception_summary(exc)
+        )
         return
 
     if not result:
@@ -1184,7 +1192,11 @@ def delete_platform_task_from_google(db: Session, task: Task) -> None:
             user_id=task.owner_id,
         )
     except Exception as exc:
-        logger.warning("Platform delete→Google task sync failed task=%s error=%s", task.id, exc)
+        logger.warning(
+            "Platform delete→Google task sync failed task=%s error=%s",
+            task.id,
+            exception_summary(exc),
+        )
 
 
 def _is_google_task_newer(local: Task, remote_updated_at: datetime | None) -> bool:
@@ -1623,5 +1635,7 @@ def check_google_tasks_access(db: Session, user_id: UUID) -> tuple[bool, str | N
     try:
         return run_async(_check_google_tasks_access_async(db, user_id), timeout=20)
     except Exception as exc:
-        logger.warning("Google Tasks access probe failed user=%s error=%s", user_id, exc)
+        logger.warning(
+            "Google Tasks access probe failed user=%s error=%s", user_id, exception_summary(exc)
+        )
         return False, "probe_failed"

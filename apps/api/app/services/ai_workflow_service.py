@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
+from app.core.safe_errors import exception_summary
 from app.db.enums import AlertSeverity, AlertType
 from app.db.models import (
     AutomationWorkflow,
@@ -413,7 +414,7 @@ def generate_workflow(
             explanation=f"Failed to parse AI response as JSON: {str(e)}",
         )
     except Exception as e:
-        logger.error(f"Workflow generation error: {e}")
+        logger.error("Workflow generation error: %s", exception_summary(e))
         _create_workflow_generation_alert(db, org_id, str(e), type(e).__name__)
         return WorkflowGenerationResponse(
             success=False,

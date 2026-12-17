@@ -19,6 +19,7 @@ from app.core.async_utils import run_async
 from app.core.config import settings
 from app.core.deps import get_current_session, get_db, require_csrf_header
 from app.core.rate_limit import limiter
+from app.core.safe_errors import exception_summary
 from app.core.security import (
     create_oauth_state_payload,
     generate_oauth_nonce,
@@ -294,8 +295,11 @@ async def gmail_callback(
         success.delete_cookie(cookie_name, path=OAUTH_STATE_COOKIE_PATH)
         return success
     except Exception as e:
-        logger.exception(
-            f"Gmail OAuth callback failed for user={session.user_id} org={session.org_id}: {e}"
+        logger.error(
+            "Gmail OAuth callback failed for user=%s org=%s: %s",
+            session.user_id,
+            session.org_id,
+            exception_summary(e),
         )
         error = RedirectResponse(
             f"{base_url}/settings/integrations?error=gmail_failed",
@@ -430,11 +434,12 @@ async def google_calendar_callback(
                 user_id=session.user_id,
                 calendar_id="primary",
             )
-        except Exception:
-            logger.exception(
-                "Google Calendar watch registration failed for user=%s org=%s",
+        except Exception as exc:
+            logger.error(
+                "Google Calendar watch registration failed for user=%s org=%s: %s",
                 session.user_id,
                 session.org_id,
+                exception_summary(exc),
             )
 
         # Initial one-shot import so users see existing Google events/tasks immediately
@@ -454,11 +459,12 @@ async def google_calendar_callback(
             )
             if appointment_changes or task_changes:
                 db.commit()
-        except Exception:
-            logger.exception(
-                "Initial Google reconciliation failed for user=%s org=%s",
+        except Exception as exc:
+            logger.error(
+                "Initial Google reconciliation failed for user=%s org=%s: %s",
                 session.user_id,
                 session.org_id,
+                exception_summary(exc),
             )
 
         # Audit log (no secrets)
@@ -488,8 +494,11 @@ async def google_calendar_callback(
         success.delete_cookie(cookie_name, path=OAUTH_STATE_COOKIE_PATH)
         return success
     except Exception as e:
-        logger.exception(
-            f"Google Calendar OAuth callback failed for user={session.user_id} org={session.org_id}: {e}"
+        logger.error(
+            "Google Calendar OAuth callback failed for user=%s org=%s: %s",
+            session.user_id,
+            session.org_id,
+            exception_summary(e),
         )
         error = RedirectResponse(
             f"{base_url}/settings/integrations?error=google_calendar_failed",
@@ -598,13 +607,14 @@ async def sync_google_calendar_now(
             if not queued:
                 warnings.append("no_calendar_bindings")
             db.commit()
-        except Exception:
+        except Exception as exc:
             db.rollback()
             warnings.append("calendar_reconciliation_queue_failed")
-            logger.exception(
-                "Google Calendar v2 sync queue failed user=%s org=%s",
+            logger.error(
+                "Google Calendar v2 sync queue failed user=%s org=%s: %s",
                 session.user_id,
                 session.org_id,
+                exception_summary(exc),
             )
 
         try:
@@ -646,12 +656,13 @@ async def sync_google_calendar_now(
             user_id=session.user_id,
             calendar_id="primary",
         )
-    except Exception:
+    except Exception as exc:
         warnings.append("watch_registration_failed")
-        logger.exception(
-            "Google Calendar watch ensure failed during manual sync user=%s org=%s",
+        logger.error(
+            "Google Calendar watch ensure failed during manual sync user=%s org=%s: %s",
             session.user_id,
             session.org_id,
+            exception_summary(exc),
         )
 
     try:
@@ -660,13 +671,14 @@ async def sync_google_calendar_now(
             user_id=session.user_id,
             org_id=session.org_id,
         )
-    except Exception:
+    except Exception as exc:
         outbound_backfilled = 0
         warnings.append("outbound_backfill_failed")
-        logger.exception(
-            "Google Calendar outbound backfill failed user=%s org=%s",
+        logger.error(
+            "Google Calendar outbound backfill failed user=%s org=%s: %s",
             session.user_id,
             session.org_id,
+            exception_summary(exc),
         )
 
     try:
@@ -677,13 +689,14 @@ async def sync_google_calendar_now(
                 org_id=session.org_id,
             )
         )
-    except Exception:
+    except Exception as exc:
         appointment_changes = 0
         warnings.append("calendar_reconciliation_failed")
-        logger.exception(
-            "Google Calendar appointment sync failed user=%s org=%s",
+        logger.error(
+            "Google Calendar appointment sync failed user=%s org=%s: %s",
             session.user_id,
             session.org_id,
+            exception_summary(exc),
         )
 
     try:
@@ -692,13 +705,14 @@ async def sync_google_calendar_now(
             user_id=session.user_id,
             org_id=session.org_id,
         )
-    except Exception:
+    except Exception as exc:
         task_changes = 0
         warnings.append("task_reconciliation_failed")
-        logger.exception(
-            "Google Tasks sync failed user=%s org=%s",
+        logger.error(
+            "Google Tasks sync failed user=%s org=%s: %s",
             session.user_id,
             session.org_id,
+            exception_summary(exc),
         )
 
     integration.updated_at = datetime.now(UTC)
@@ -822,8 +836,11 @@ async def gcp_callback(
         success.delete_cookie(cookie_name, path=OAUTH_STATE_COOKIE_PATH)
         return success
     except Exception as e:
-        logger.exception(
-            f"GCP OAuth callback failed for user={session.user_id} org={session.org_id}: {e}"
+        logger.error(
+            "GCP OAuth callback failed for user=%s org=%s: %s",
+            session.user_id,
+            session.org_id,
+            exception_summary(e),
         )
         error = RedirectResponse(
             f"{base_url}/settings/integrations?error=gcp_failed",
@@ -1096,8 +1113,11 @@ async def zoom_callback(
         success.delete_cookie(cookie_name, path=OAUTH_STATE_COOKIE_PATH)
         return success
     except Exception as e:
-        logger.exception(
-            f"Zoom OAuth callback failed for user={session.user_id} org={session.org_id}: {e}"
+        logger.error(
+            "Zoom OAuth callback failed for user=%s org=%s: %s",
+            session.user_id,
+            session.org_id,
+            exception_summary(e),
         )
         error = RedirectResponse(
             f"{base_url}/settings/integrations?error=zoom_failed",
@@ -1239,13 +1259,13 @@ async def create_zoom_meeting(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except httpx.HTTPStatusError as e:
-        logger.error(f"Zoom API error: {e.response.text}")
+        logger.error("Zoom API error: %s", exception_summary(e))
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Zoom API error. Please try again or reconnect Zoom.",
         )
     except httpx.RequestError as e:
-        logger.error(f"Zoom API request failed: {e}")
+        logger.error("Zoom API request failed: %s", exception_summary(e))
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Zoom API request failed. Please try again later.",

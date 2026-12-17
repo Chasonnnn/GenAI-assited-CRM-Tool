@@ -18,6 +18,8 @@ from google.auth.credentials import Credentials
 from google.auth.transport.requests import Request
 from google.genai import types
 
+from app.core.safe_errors import exception_summary
+
 logger = logging.getLogger(__name__)
 
 # Request options for every Google Gen AI client the app builds.
@@ -316,7 +318,7 @@ class GeminiProvider(GoogleGenAIProvider):
             )
             return True
         except Exception as e:
-            logger.warning(f"Gemini key validation failed: {e}")
+            logger.warning("Gemini key validation failed: %s", exception_summary(e))
             return False
 
 
@@ -471,7 +473,7 @@ class VertexWIFProvider(GoogleGenAIProvider):
             self._credentials.refresh(Request())
             return True
         except Exception as e:
-            logger.warning(f"Vertex WIF validation failed: {e}")
+            logger.warning("Vertex WIF validation failed: %s", exception_summary(e))
             return False
 
 
@@ -514,7 +516,7 @@ class VertexAPIKeyProvider(GoogleGenAIProvider):
             )
             return True
         except Exception as e:
-            logger.warning(f"Vertex API key validation failed: {e}")
+            logger.warning("Vertex API key validation failed: %s", exception_summary(e))
             return False
 
 

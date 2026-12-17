@@ -10,6 +10,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.permissions import PermissionKey as P
+from app.core.safe_errors import exception_summary
 from app.db.enums import OwnerType, Role, TaskStatus, TaskType
 from app.db.models import (
     Donor,
@@ -216,7 +217,7 @@ def _sync_task_to_google_best_effort(db: Session, task: Task) -> None:
 
         google_tasks_sync_service.sync_platform_task_to_google(db, task)
     except Exception as exc:
-        logger.warning("Task Google sync failed task=%s error=%s", task.id, exc)
+        logger.warning("Task Google sync failed task=%s error=%s", task.id, exception_summary(exc))
 
 
 def _delete_task_from_google_best_effort(db: Session, task: Task) -> None:
@@ -226,7 +227,9 @@ def _delete_task_from_google_best_effort(db: Session, task: Task) -> None:
 
         google_tasks_sync_service.delete_platform_task_from_google(db, task)
     except Exception as exc:
-        logger.warning("Task Google delete sync failed task=%s error=%s", task.id, exc)
+        logger.warning(
+            "Task Google delete sync failed task=%s error=%s", task.id, exception_summary(exc)
+        )
 
 
 def create_task(

@@ -19,6 +19,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.safe_errors import exception_summary
 from app.core.security import verify_secret
 from app.services import oauth_service
 from app.services.http_service import DEFAULT_RETRY_STATUSES, request_with_retries
@@ -268,8 +269,12 @@ async def stop_google_calendar_watch(
             )
             if not stopped:
                 logger.warning("Google Calendar channel stop failed for user=%s", user_id)
-        except Exception:
-            logger.exception("Google Calendar channel stop raised for user=%s", user_id)
+        except Exception as exc:
+            logger.error(
+                "Google Calendar channel stop raised for user=%s: %s",
+                user_id,
+                exception_summary(exc),
+            )
 
     integration.google_calendar_channel_id = None
     integration.google_calendar_resource_id = None
@@ -902,7 +907,11 @@ async def create_google_event(
                     html_link=data.get("htmlLink", ""),
                 )
     except Exception as e:
-        logger.exception(f"Google Calendar event creation failed for calendar={calendar_id}: {e}")
+        logger.error(
+            "Google Calendar event creation failed for calendar=%s: %s",
+            calendar_id,
+            exception_summary(e),
+        )
 
     return None
 
@@ -978,8 +987,11 @@ async def update_google_event(
                     html_link=data.get("htmlLink", ""),
                 )
     except Exception as e:
-        logger.exception(
-            f"Google Calendar event update failed for calendar={calendar_id} event={event_id}: {e}"
+        logger.error(
+            "Google Calendar event update failed for calendar=%s event=%s: %s",
+            calendar_id,
+            event_id,
+            exception_summary(e),
         )
 
     return None
@@ -1004,8 +1016,11 @@ async def delete_google_event(
             )
             return response.status_code in [200, 204, 410]  # 410 = already deleted
     except Exception as e:
-        logger.exception(
-            f"Google Calendar event deletion failed for calendar={calendar_id} event={event_id}: {e}"
+        logger.error(
+            "Google Calendar event deletion failed for calendar=%s event=%s: %s",
+            calendar_id,
+            event_id,
+            exception_summary(e),
         )
         return False
 

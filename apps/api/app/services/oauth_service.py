@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.async_utils import run_async
 from app.core.config import settings
+from app.core.safe_errors import exception_summary
 from app.db.enums import AlertSeverity, AlertType
 from app.db.models import UserIntegration
 from app.types import JsonObject
@@ -266,7 +267,7 @@ async def refresh_gmail_token(refresh_token: str) -> JsonObject | None:
             response.raise_for_status()
             return response.json()
     except Exception as e:
-        logger.error(f"Gmail token refresh failed: {e}")
+        logger.error("Gmail token refresh failed: %s", exception_summary(e))
         return None
 
 
@@ -390,7 +391,7 @@ async def refresh_zoom_token(refresh_token: str) -> JsonObject | None:
             response.raise_for_status()
             return response.json()
     except Exception as e:
-        logger.error(f"Zoom token refresh failed: {e}")
+        logger.error("Zoom token refresh failed: %s", exception_summary(e))
         return None
 
 
@@ -465,7 +466,7 @@ def refresh_token(db: Session, integration: UserIntegration, integration_type: s
         db.commit()
         return True
     except Exception as e:
-        logger.error(f"Token refresh failed for {integration_type}: {e}")
+        logger.error("Token refresh failed for %s: %s", integration_type, exception_summary(e))
         # Create system alert for token refresh failure
         _create_token_refresh_alert(db, integration.user_id, integration_type, str(e))
         return False
@@ -505,7 +506,9 @@ async def refresh_token_async(
         db.commit()
         return True
     except Exception as e:
-        logger.error(f"Async token refresh failed for {integration_type}: {e}")
+        logger.error(
+            "Async token refresh failed for %s: %s", integration_type, exception_summary(e)
+        )
         # Create system alert for token refresh failure
         _create_token_refresh_alert(db, integration.user_id, integration_type, str(e))
         return False
