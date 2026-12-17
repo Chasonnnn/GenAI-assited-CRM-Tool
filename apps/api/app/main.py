@@ -204,20 +204,9 @@ def _record_api_error_alert(
 # ============================================================================
 
 if settings.SENTRY_DSN.get_secret_value() and settings.ENV != "dev":
-    import sentry_sdk
-    from sentry_sdk.integrations.fastapi import FastApiIntegration
-    from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
+    from app.core.sentry import init_sentry
 
-    sentry_sdk.init(
-        dsn=settings.SENTRY_DSN.get_secret_value(),
-        environment=settings.ENV,
-        integrations=[
-            FastApiIntegration(transaction_style="endpoint"),
-            SqlalchemyIntegration(),
-        ],
-        traces_sample_rate=0.1,  # 10% of requests for performance monitoring
-        send_default_pii=False,  # Don't send PII to Sentry
-    )
+    init_sentry(settings.SENTRY_DSN.get_secret_value(), settings.ENV)
     logging.info("Sentry initialized for error tracking")
 
 # ============================================================================

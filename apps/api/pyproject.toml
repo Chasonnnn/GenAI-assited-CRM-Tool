@@ -44,7 +44,7 @@ dependencies = [
     # Rate limiting
     "slowapi==0.1.10",
     # Error tracking (optional)
-    "sentry-sdk[fastapi]==2.51.0",
+    "sentry-sdk==3.1.0",
     "google-cloud-logging==3.13.0",
     "google-cloud-error-reporting==1.14.0",
     # Observability (OpenTelemetry)
