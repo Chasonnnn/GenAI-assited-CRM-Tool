@@ -57,7 +57,6 @@ describe("Dependency security guards", () => {
         ["happy-dom", "21.0.4"],
         ["zod", "4.6.7"],
         ["engine.io", "6.6.13"],
-        ["glob", "13.0.7"],
     ])("resolves patched %s versions", (name, minimum) => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const versions = Array.from(
@@ -99,13 +98,6 @@ describe("Dependency security guards", () => {
 
         expect(nanoidOverride).toBeDefined()
         expect(compareVersions(nanoidOverride!, "3.3.18")).toBeGreaterThanOrEqual(0)
-    })
-
-    it("pins brace-expansion to a non-vulnerable version in pnpm overrides", () => {
-        const braceExpansionOverride = readPnpmOverrides()["brace-expansion"]
-
-        expect(braceExpansionOverride).toBeDefined()
-        expect(compareVersions(braceExpansionOverride!, "5.0.12")).toBeGreaterThanOrEqual(0)
     })
 
     it("pins undici to a non-vulnerable version in pnpm overrides", () => {
@@ -247,17 +239,20 @@ describe("Dependency security guards", () => {
         }
     })
 
-    it("resolves only non-vulnerable brace-expansion versions in pnpm-lock.yaml", () => {
+    // react-email 6.11.20 dropped glob, so these packages are absent. If one returns, it must be patched.
+    it.each([
+        ["brace-expansion", "5.0.12"],
+        ["glob", "14.0.6"],
+        ["minimatch", "11.0.8"],
+    ])("resolves only patched %s versions when present", (name, minimum) => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const resolvedVersions = Array.from(
-            lockfile.matchAll(/^\s{2}brace-expansion@(\d+\.\d+\.\d+):/gm),
+            lockfile.matchAll(new RegExp(`^  '?${name}@(\\d+\\.\\d+\\.\\d+)'?:`, "gm")),
             (match) => capture(match, 1),
         )
 
-        expect(resolvedVersions.length).toBeGreaterThan(0)
-
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "5.0.12")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, minimum)).toBeGreaterThanOrEqual(0)
         }
     })
 
