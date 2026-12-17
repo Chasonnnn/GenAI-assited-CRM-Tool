@@ -586,6 +586,24 @@ describe('MatchDetailPage', () => {
         expect(caseWork).toHaveClass('lg:col-span-2', 'xl:col-span-1')
     })
 
+    it('keeps the title readable and moves the status and actions below it as one group', () => {
+        mockUseMatch.mockReturnValue({ data: { ...mockMatch, surrogate_has_accepted_match: true }, isLoading: false })
+        render(<MatchDetailPage />)
+        const title = screen.getByRole('heading', { level: 1 })
+        // A long word breaks inside the title instead of running under the status badge.
+        expect(title).toHaveClass('break-words')
+        // The title keeps a minimum width, so the row wraps before the title is squeezed.
+        const titleGroup = title.parentElement as HTMLElement
+        expect(titleGroup).toHaveClass('min-w-0', 'flex-1', 'basis-full', 'sm:basis-64')
+        expect(titleGroup.className).not.toContain('sm:basis-0')
+        const trailing = screen.getByText('Under Review').parentElement as HTMLElement
+        expect(trailing).not.toBe(titleGroup.parentElement)
+        expect(trailing).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-3')
+        expect(within(trailing).getByText('Surrogate has an accepted match')).toBeInTheDocument()
+        expect(within(trailing).getByRole('button', { name: 'Accept Match' })).toBeInTheDocument()
+        expect(within(trailing).getByRole('button', { name: 'Decline' })).toBeInTheDocument()
+    })
+
     describe('match action controls', () => {
         it('renders only the controls the server allows', () => {
             mockUseMatch.mockReturnValue({ data: { ...mockMatch, allowed_actions: ['decline'] }, isLoading: false })

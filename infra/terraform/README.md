@@ -209,6 +209,22 @@ Safe sequence:
 3) `gcloud redis instances describe ...` + `gcloud secrets versions add REDIS_URL ...`.
 4) Deploy Cloud Run services to pick up the secret.
 
+Redis version: `redis_version` defaults to `REDIS_7_0`, the live version of `crm-redis`.
+Read the live value before you change it:
+```bash
+gcloud redis instances describe crm-redis --region <region> --format='value(redisVersion)'
+```
+A higher value starts an in-place upgrade of the Redis instance on apply. A lower value than the
+live version plans a destroy and recreate of `crm-redis`. This also occurs when someone upgrades
+the instance outside Terraform (console or gcloud) and `redis_version` keeps the old value. Set
+`redis_version` to the live value after such an upgrade. Set the value to null only to leave the
+version to the provider.
+
+`google_redis_instance.crm` has `prevent_destroy = true`. A new instance gets a new host and no
+AUTH, so `REDIS_URL` stops working. If a plan fails with "Instance cannot be destroyed", do not
+apply and do not remove `prevent_destroy`. Read the live version with the command above, set
+`redis_version` to it, and plan again. Replace the instance only as a separate, approved change.
+
 Database user/password are managed outside Terraform to keep secrets out of state.
 Create the user and set the password manually (or via a secure job).
 

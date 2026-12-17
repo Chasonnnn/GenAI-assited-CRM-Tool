@@ -1555,7 +1555,7 @@ async def send_system_email_campaign(
             queued += 1
         else:
             error = str(result.get("error") or "")
-            if "suppressed" in error.lower():
+            if result.get("suppressed") is True:
                 suppressed += 1
             else:
                 failed += 1

@@ -6,7 +6,12 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.db.models import Donor, FormSubmission
-from app.schemas.donor_profile import DonorChecklistItem, DonorProfileFields, DonorProfileRead
+from app.schemas.donor_profile import (
+    DonorChecklistItem,
+    DonorProfileFields,
+    DonorProfileRead,
+    DonorProfileStored,
+)
 from app.schemas.surrogate import mask_ssn_last4
 from app.services import form_submission_service
 
@@ -95,7 +100,7 @@ def read_profile(db: Session, donor: Donor) -> DonorProfileRead:
 
 def resolve_profile(donor: Donor, submissions: list[FormSubmission]) -> DonorProfileRead:
     """Use the newest visible question for each field; stored edits and clears win."""
-    values = DonorProfileFields.model_validate(donor).model_dump()
+    values = DonorProfileStored.model_validate(donor).model_dump()
     overrides = set(donor.profile_updated_fields or [])
     matching_fields = {}
     for submission in submissions:

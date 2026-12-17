@@ -25,6 +25,7 @@ from app.core.deps import (
 from app.core.permissions import PermissionKey as P
 from app.core.policies import POLICIES
 from app.core.record_creation import require_record_creation
+from app.core.safe_errors import provider_error_message, safe_error_text
 from app.db.enums import SurrogateSource
 from app.schemas.auth import UserSession
 from app.schemas.import_template import (
@@ -371,7 +372,7 @@ async def preview_csv_enhanced(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Failed to analyze CSV: {str(e)}",
+            detail=f"Failed to analyze CSV: {safe_error_text(e, summary=False)}",
         )
 
     from app.services import audit_service
@@ -653,7 +654,9 @@ async def get_ai_mapping_suggestions_stream(
             return
         except Exception as exc:
             for col in unmatched:
-                col.reason = f"{col.reason} (AI unavailable: {str(exc)[:50]})"
+                col.reason = (
+                    f"{col.reason} (AI unavailable: {provider_error_message(exc, summary=False)})"
+                )
             response = AIMapResponse(
                 suggestions=[
                     ColumnSuggestionResponse(

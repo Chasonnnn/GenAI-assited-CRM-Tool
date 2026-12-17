@@ -90,6 +90,14 @@ enable_domain_mapping = true
 # For pre-existing buckets, keep manage_storage_buckets=false and still set:
 # storage_service_account_email = "crm-storage-sa@your-project-id.iam.gserviceaccount.com"
 
+# Redis version (optional). The default, REDIS_7_0, is the live version of crm-redis.
+# Read the live value with:
+#   gcloud redis instances describe crm-redis --region <region> --format='value(redisVersion)'
+# A higher value starts an in-place upgrade on apply. A lower value than the live
+# version plans a destroy and recreate of crm-redis; prevent_destroy blocks that plan.
+# After an upgrade outside Terraform (console or gcloud), set this to the new live value.
+# redis_version = "REDIS_7_0"
+
 # Private Service Access (optional override)
 # private_service_access_address = "10.10.0.0"
 # private_service_access_prefix_length = 16

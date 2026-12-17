@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.deps import get_db, require_ai_enabled, require_csrf_header, require_permission
 from app.core.permissions import PermissionKey as P
 from app.core.rate_limit import limiter
+from app.core.safe_errors import provider_error_message, safe_error_text
 from app.schemas.auth import UserSession
 from app.services.ai_prompt_registry import get_prompt
 from app.services.ai_provider import ChatMessage
@@ -225,11 +226,13 @@ async def generate_workflow_stream(
             return
         except Exception as exc:
             ai_workflow_service._create_workflow_generation_alert(
-                db, session.org_id, str(exc), type(exc).__name__
+                db, session.org_id, provider_error_message(exc), type(exc).__name__
             )
             response = GenerateWorkflowResponse(
                 success=False,
-                explanation=f"Error generating workflow: {str(exc)}",
+                explanation=(
+                    f"Error generating workflow: {provider_error_message(exc, summary=False)}"
+                ),
             )
             yield format_sse("done", response.model_dump())
             return
@@ -277,11 +280,11 @@ async def generate_workflow_stream(
             yield format_sse("done", response.model_dump())
         except Exception as exc:
             ai_workflow_service._create_workflow_generation_alert(
-                db, session.org_id, str(exc), type(exc).__name__
+                db, session.org_id, safe_error_text(exc), type(exc).__name__
             )
             response = GenerateWorkflowResponse(
                 success=False,
-                explanation=f"Error generating workflow: {str(exc)}",
+                explanation=f"Error generating workflow: {safe_error_text(exc, summary=False)}",
             )
             yield format_sse("done", response.model_dump())
 

@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.core.async_utils import run_async
 from app.core.config import settings
 from app.core.encryption import hash_email
+from app.core.safe_errors import provider_response_message, safe_error_text
 from app.db.enums import (
     EmailDirection,
     EmailOccurrenceState,
@@ -2416,7 +2417,7 @@ def process_mailbox_watch_refresh(db: Session, *, organization_id: UUID, mailbox
         db.add(mailbox)
         db.commit()
     except Exception as exc:
-        mailbox.gmail_watch_last_error = str(exc)[:500]
+        mailbox.gmail_watch_last_error = safe_error_text(exc)[:500]
         mailbox.updated_at = _now_utc()
         db.add(mailbox)
         db.commit()
@@ -2591,14 +2592,22 @@ def _gmail_get(
         timeout=30.0,
     )
     if response.status_code >= 400:
-        detail = None
-        try:
-            payload = response.json()
-            detail = payload.get("error", {}).get("message")
-        except Exception:
-            detail = response.text
-        raise RuntimeError(f"Gmail API error {response.status_code}: {detail or 'unknown error'}")
+        raise RuntimeError(
+            f"Gmail API error {response.status_code}: {_gmail_error_message(response)}"
+        )
     return response.json()
+
+
+def _gmail_error_message(response: httpx.Response) -> str:
+    """Return the category sentence, status and Google reason for a failed Gmail call."""
+    reason = None
+    try:
+        errors = response.json().get("error", {}).get("errors") or []
+        if errors and isinstance(errors[0], dict):
+            reason = errors[0].get("reason")
+    except Exception:
+        reason = None
+    return provider_response_message(response.status_code, reason)
 
 
 def _gmail_watch(
@@ -2619,13 +2628,9 @@ def _gmail_watch(
         timeout=30.0,
     )
     if response.status_code >= 400:
-        detail = None
-        try:
-            data = response.json()
-            detail = data.get("error", {}).get("message")
-        except Exception:
-            detail = response.text
-        raise RuntimeError(f"Gmail watch error {response.status_code}: {detail or 'unknown error'}")
+        raise RuntimeError(
+            f"Gmail watch error {response.status_code}: {_gmail_error_message(response)}"
+        )
     result = response.json()
     if not isinstance(result, dict):
         raise RuntimeError("Gmail watch response was not an object")
@@ -2835,7 +2840,7 @@ def process_mailbox_backfill(db: Session, *, organization_id: UUID, mailbox_id: 
                 if not page_token:
                     break
     except Exception as exc:
-        mailbox.last_sync_error = str(exc)[:500]
+        mailbox.last_sync_error = safe_error_text(exc)[:500]
         mailbox.updated_at = _now_utc()
         db.add(mailbox)
         db.commit()
@@ -2946,7 +2951,7 @@ def process_mailbox_history_sync(db: Session, *, organization_id: UUID, mailbox_
                     highest_history_id = max(highest_history_id, history_id)
 
     except Exception as exc:
-        mailbox.last_sync_error = str(exc)[:500]
+        mailbox.last_sync_error = safe_error_text(exc)[:500]
         mailbox.updated_at = _now_utc()
         db.add(mailbox)
         db.commit()
@@ -3049,7 +3054,7 @@ def process_occurrence_fetch_raw(db: Session, *, occurrence_id: UUID) -> None:
 
         db.commit()
     except Exception as exc:
-        occurrence.raw_fetch_error = str(exc)[:500]
+        occurrence.raw_fetch_error = safe_error_text(exc)[:500]
         occurrence.state = EmailOccurrenceState.FAILED
         occurrence.updated_at = _now_utc()
         db.add(occurrence)

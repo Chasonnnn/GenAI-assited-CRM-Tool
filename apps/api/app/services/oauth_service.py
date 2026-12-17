@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.async_utils import run_async
 from app.core.config import settings
-from app.core.safe_errors import exception_summary
+from app.core.safe_errors import exception_summary, safe_error_text
 from app.db.enums import AlertSeverity, AlertType
 from app.db.models import UserIntegration
 from app.types import JsonObject
@@ -468,7 +468,7 @@ def refresh_token(db: Session, integration: UserIntegration, integration_type: s
     except Exception as e:
         logger.error("Token refresh failed for %s: %s", integration_type, exception_summary(e))
         # Create system alert for token refresh failure
-        _create_token_refresh_alert(db, integration.user_id, integration_type, str(e))
+        _create_token_refresh_alert(db, integration.user_id, integration_type, safe_error_text(e))
         return False
 
 
@@ -510,7 +510,7 @@ async def refresh_token_async(
             "Async token refresh failed for %s: %s", integration_type, exception_summary(e)
         )
         # Create system alert for token refresh failure
-        _create_token_refresh_alert(db, integration.user_id, integration_type, str(e))
+        _create_token_refresh_alert(db, integration.user_id, integration_type, safe_error_text(e))
         return False
 
 

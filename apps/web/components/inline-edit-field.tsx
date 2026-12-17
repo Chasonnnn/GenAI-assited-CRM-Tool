@@ -7,6 +7,7 @@ import { CheckIcon, XIcon, PencilIcon, Loader2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EmptyValue } from "@/components/ui/empty-value"
 import { useFocusWhen } from "@/lib/hooks/use-focus-when"
+import { useInlineEditorFocus } from "@/lib/hooks/use-inline-editor-focus"
 
 import { useRecordEditing } from "@/components/records/RecordEditingContext"
 
@@ -92,6 +93,8 @@ export function InlineEditField({
     const { isEditing, editValue, isSaving, error } = state
     const inputRef = React.useRef<HTMLInputElement>(null)
     const savingRef = React.useRef(false)
+    const { returnTargetRef, editorProps, requestReturn, returnFocusOnClose, keepFocusIn } =
+        useInlineEditorFocus<HTMLButtonElement>(isEditing)
 
     useFocusWhen(inputRef, isEditing, { select: true })
 
@@ -100,6 +103,7 @@ export function InlineEditField({
     }
 
     const handleCancel = () => {
+        returnFocusOnClose()
         dispatch({ type: "cancel", value: value || "" })
     }
 
@@ -116,6 +120,7 @@ export function InlineEditField({
 
         // Only save if value changed
         if (editValue === (value || "")) {
+            returnFocusOnClose()
             dispatch({ type: "closeWithoutSave" })
             return
         }
@@ -125,6 +130,7 @@ export function InlineEditField({
         try {
             await onSave(editValue)
             savingRef.current = false
+            returnFocusOnClose()
             dispatch({ type: "saveSuccess" })
         } catch (err) {
             savingRef.current = false
@@ -132,14 +138,18 @@ export function InlineEditField({
                 type: "saveError",
                 error: err instanceof Error ? err.message : "Failed to save",
             })
+            keepFocusIn(inputRef.current)
         }
     }
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (savingRef.current) return
         if (e.key === "Enter") {
             e.preventDefault()
+            requestReturn()
             void handleSave()
         } else if (e.key === "Escape") {
+            requestReturn()
             handleCancel()
         }
     }
@@ -154,6 +164,7 @@ export function InlineEditField({
     if (!isEditing) {
         return (
             <Button unstyled
+                ref={returnTargetRef}
                 type="button"
                 className={cn(
                     "group flex items-center gap-1 rounded px-1 -mx-1 text-left hover:bg-muted/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
@@ -174,7 +185,9 @@ export function InlineEditField({
     return (
         <div
             className="flex items-center gap-1"
+            {...editorProps}
             onBlur={(event) => {
+                // A blur save never returns focus: it stays where the user moved it.
                 if (!event.currentTarget.contains(event.relatedTarget)) void handleSave()
             }}
         >
@@ -186,7 +199,8 @@ export function InlineEditField({
                     onChange={(e) => dispatch({ type: "setEditValue", value: e.target.value })}
                     onKeyDown={handleKeyDown}
                     className={cn("h-7 text-sm", error && "border-destructive")}
-                    disabled={isSaving}
+                    // Read-only, not disabled, so the input keeps focus while the save is pending.
+                    readOnly={isSaving}
                     aria-label={fieldLabel}
                     {...(inputPlaceholder ? { placeholder: inputPlaceholder } : {})}
                 />
@@ -199,7 +213,10 @@ export function InlineEditField({
                 variant="ghost"
                 size="icon"
                 className="size-6"
-                onClick={handleSave}
+                onClick={() => {
+                    requestReturn()
+                    void handleSave()
+                }}
                 disabled={isSaving}
                 aria-label={`Save ${fieldLabel}`}
             >
@@ -214,7 +231,10 @@ export function InlineEditField({
                 variant="ghost"
                 size="icon"
                 className="size-6"
-                onClick={handleCancel}
+                onClick={() => {
+                    requestReturn()
+                    handleCancel()
+                }}
                 disabled={isSaving}
                 aria-label={`Cancel ${fieldLabel}`}
             >

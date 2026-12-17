@@ -267,9 +267,6 @@ class Surrogate(Base):
     delivery_babies: Mapped[list[dict[str, str | None]] | None] = mapped_column(
         EncryptedJSON, nullable=True
     )
-    # Older app versions select these columns during rollout. A later migration drops them.
-    delivery_baby_gender: Mapped[str | None] = mapped_column(EncryptedString, nullable=True)
-    delivery_baby_weight: Mapped[str | None] = mapped_column(EncryptedString, nullable=True)
 
     # Soft delete
     is_archived: Mapped[bool] = mapped_column(Boolean, server_default=text("FALSE"), nullable=False)

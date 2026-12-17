@@ -36,6 +36,7 @@ from app.core.deps import (
     require_permission,
 )
 from app.core.permissions import PermissionKey as P
+from app.core.safe_errors import provider_error_message
 from app.core.surrogate_access import can_modify_surrogate, check_surrogate_access
 from app.db.enums import Role
 from app.schemas.auth import UserSession
@@ -856,7 +857,9 @@ async def summarize_interview_stream(
         except asyncio.CancelledError:
             return
         except Exception as exc:
-            yield format_sse("error", {"message": f"AI error: {str(exc)}"})
+            yield format_sse(
+                "error", {"message": f"AI error: {provider_error_message(exc, summary=False)}"}
+            )
             return
 
         try:
@@ -1067,7 +1070,9 @@ Notes:
         except asyncio.CancelledError:
             return
         except Exception as exc:
-            yield format_sse("error", {"message": f"AI error: {str(exc)}"})
+            yield format_sse(
+                "error", {"message": f"AI error: {provider_error_message(exc, summary=False)}"}
+            )
             return
 
         try:

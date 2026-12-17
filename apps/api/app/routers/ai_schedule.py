@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.core.deps import get_db, require_ai_enabled, require_csrf_header, require_permission
 from app.core.permissions import PermissionKey as P
 from app.core.rate_limit import limiter
+from app.core.safe_errors import safe_error_text
 from app.core.surrogate_access import check_surrogate_access
 from app.schemas.auth import UserSession
 from app.services.ai_prompt_registry import get_prompt
@@ -345,7 +346,7 @@ async def parse_schedule_stream(
         except Exception as exc:
             response = ParseScheduleResponse(
                 proposed_tasks=[],
-                warnings=warnings + [f"Parsing error: {str(exc)}"],
+                warnings=warnings + [f"Parsing error: {safe_error_text(exc, summary=False)}"],
                 assumed_timezone=timezone,
                 assumed_reference_date=reference_date.isoformat(),
             )

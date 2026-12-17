@@ -55,7 +55,10 @@ async def test_invalid_idempotent_request_is_a_failure_without_retry(monkeypatch
 
     assert result.success is False
     assert result.error_type == "invalid_idempotent_request"
-    assert "different request payload" in (result.error or "")
+    assert result.status_code == 409
+    # The body message is not kept; the error type carries the reason.
+    assert "different request payload" not in (result.error or "")
+    assert "code=invalid_idempotent_request" in (result.error or "")
     assert len(client.requests) == 1
 
 

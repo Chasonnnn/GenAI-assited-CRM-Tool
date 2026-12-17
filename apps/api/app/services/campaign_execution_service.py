@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, undefer
 
+from app.core.safe_errors import safe_error_text
 from app.db.enums import CampaignRecipientStatus, CampaignStatus, EmailStatus
 from app.db.models import (
     Campaign,
@@ -578,7 +579,7 @@ def execute_campaign_run(
                     cr.status = CampaignRecipientStatus.PENDING.value
             except Exception as e:
                 cr.status = CampaignRecipientStatus.FAILED.value
-                cr.error = str(e)[:500]
+                cr.error = safe_error_text(e)[:500]
 
         db.commit()
 
@@ -847,7 +848,7 @@ def retry_failed_campaign_run(
             )
         except Exception as exc:
             recipient.status = CampaignRecipientStatus.FAILED.value
-            recipient.error = str(exc)[:500]
+            recipient.error = safe_error_text(exc)[:500]
             recipient.skip_reason = None
             recipient.external_message_id = None
             continue

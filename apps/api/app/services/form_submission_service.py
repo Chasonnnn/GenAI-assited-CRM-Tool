@@ -14,6 +14,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.safe_errors import exception_summary, safe_error_text
 from app.db.enums import (
     AuditEventType,
     FormSubmissionStatus,
@@ -607,11 +608,12 @@ def dispatch_submission_file_scan_if_needed(
         )
         return True
     except Exception as exc:
-        job_service.mark_job_failed(db, claimed_job, str(exc))
-        logger.exception(
-            "Failed to dispatch dedicated submission file scan job %s for file %s",
+        job_service.mark_job_failed(db, claimed_job, safe_error_text(exc))
+        logger.error(
+            "Failed to dispatch dedicated submission file scan job %s for file %s error=%s",
             claimed_job.id,
             submission_file_id,
+            exception_summary(exc),
         )
         return False
 

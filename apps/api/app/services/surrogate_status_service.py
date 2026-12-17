@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.safe_errors import safe_error_text
 from app.db.enums import (
     AppointmentStatus,
     ContactStatus,
@@ -703,7 +704,7 @@ def change_status(
                 alert_type=AlertType.NOTIFICATION_PUSH_FAILED,
                 severity=AlertSeverity.ERROR,
                 title="Surrogate status regression notification failed",
-                message=str(exc)[:500],
+                message=safe_error_text(exc)[:500],
                 integration_key="surrogate_status_request",
                 error_class=type(exc).__name__,
                 details={

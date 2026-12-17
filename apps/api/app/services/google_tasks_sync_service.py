@@ -1603,6 +1603,9 @@ async def sync_google_tasks_for_user_async(db: Session, *, user_id: UUID, org_id
     )
 
 
+_GOOGLE_REASON_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
+
+
 async def _check_google_tasks_access_async(db: Session, user_id: UUID) -> tuple[bool, str | None]:
     token = await oauth_service.get_access_token_async(db, user_id, "google_calendar")
     if not token:
@@ -1617,10 +1620,12 @@ async def _check_google_tasks_access_async(db: Session, user_id: UUID) -> tuple[
     if status_code == 200:
         return True, None
 
+    # Google's message text is not returned: only its reason code, or the HTTP status.
     if payload and isinstance(payload.get("error"), dict):
-        raw_message = payload["error"].get("message")
-        if isinstance(raw_message, str) and raw_message.strip():
-            return False, raw_message.strip()
+        errors = payload["error"].get("errors")
+        reason = errors[0].get("reason") if isinstance(errors, list) and errors else None
+        if isinstance(reason, str) and _GOOGLE_REASON_RE.fullmatch(reason):
+            return False, reason
     if status_code == 0:
         return False, "request_failed"
     return False, f"http_{status_code}"

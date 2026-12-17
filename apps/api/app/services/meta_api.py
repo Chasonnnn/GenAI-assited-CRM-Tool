@@ -14,6 +14,11 @@ from datetime import UTC, datetime
 import httpx
 
 from app.core.config import settings
+from app.core.safe_errors import (
+    ProviderErrorCategory,
+    provider_error_message,
+    provider_response_message,
+)
 from app.types import JsonObject
 
 
@@ -39,6 +44,36 @@ def _format_rate_limit_headers(headers: httpx.Headers) -> str | None:
         if value:
             parts.append(f"{key}={value}")
     return "; ".join(parts) if parts else None
+
+
+# Graph error codes: https://developers.facebook.com/docs/graph-api/guides/error-handling
+_META_RATE_LIMIT_CODES = frozenset({4, 17, 32, 613, *range(80000, 80015)})
+_META_AUTH_CODES = frozenset({102, 190, 463})
+
+
+def _meta_error_message(resp: httpx.Response) -> str:
+    """Return the stored error for a failed Graph response: category, status and code only.
+
+    The response body can echo request details, so it is never stored.
+    """
+    code = None
+    try:
+        payload = resp.json()
+        error = payload.get("error") if isinstance(payload, dict) else None
+        if isinstance(error, dict) and isinstance(error.get("code"), int):
+            code = error["code"]
+    except Exception:
+        code = None
+    category = None
+    if code in _META_RATE_LIMIT_CODES:
+        category = ProviderErrorCategory.RATE_LIMIT
+    elif code in _META_AUTH_CODES:
+        category = ProviderErrorCategory.AUTHORIZATION
+    message = provider_response_message(resp.status_code, code, category=category)
+    header_info = _format_rate_limit_headers(resp.headers)
+    if header_info:
+        message = f"{message} | rate_limit_headers={header_info}"
+    return f"Meta API {resp.status_code}: {message}"
 
 
 def verify_signature(payload: bytes, signature: str) -> bool:
@@ -115,11 +150,7 @@ async def fetch_lead_details(
             resp = await client.get(url, params=params)
 
             if resp.status_code != 200:
-                error_body = resp.text[:500]
-                header_info = _format_rate_limit_headers(resp.headers)
-                if header_info:
-                    error_body = f"{error_body} | rate_limit_headers={header_info}"
-                return None, f"Meta API {resp.status_code}: {error_body}"
+                return None, _meta_error_message(resp)
 
             return resp.json(), None
 
@@ -128,7 +159,7 @@ async def fetch_lead_details(
     except httpx.ConnectError:
         return None, "Meta API connection failed"
     except Exception as e:
-        return None, f"Meta API error: {str(e)[:200]}"
+        return None, f"Meta API error: {provider_error_message(e)}"
 
 
 def normalize_field_data(field_data_list: list[JsonObject]) -> JsonObject:
@@ -288,11 +319,7 @@ async def fetch_ad_account_insights(
                 resp = await client.get(url, params=params if pages_fetched == 0 else None)
 
                 if resp.status_code != 200:
-                    error_body = resp.text[:500]
-                    header_info = _format_rate_limit_headers(resp.headers)
-                    if header_info:
-                        error_body = f"{error_body} | rate_limit_headers={header_info}"
-                    return None, f"Meta API {resp.status_code}: {error_body}"
+                    return None, _meta_error_message(resp)
 
                 data = resp.json()
                 all_data.extend(data.get("data", []))
@@ -310,7 +337,7 @@ async def fetch_ad_account_insights(
     except httpx.ConnectError:
         return None, "Meta API connection failed"
     except Exception as e:
-        return None, f"Meta API error: {str(e)[:200]}"
+        return None, f"Meta API error: {provider_error_message(e)}"
 
 
 def _mock_insights_data(
@@ -595,11 +622,7 @@ async def _fetch_paginated(
                 resp = await client.get(url, params=params if pages_fetched == 0 else None)
 
                 if resp.status_code != 200:
-                    error_body = resp.text[:500]
-                    header_info = _format_rate_limit_headers(resp.headers)
-                    if header_info:
-                        error_body = f"{error_body} | rate_limit_headers={header_info}"
-                    return None, f"Meta API {resp.status_code}: {error_body}"
+                    return None, _meta_error_message(resp)
 
                 data = resp.json()
                 all_data.extend(data.get("data", []))
@@ -617,7 +640,7 @@ async def _fetch_paginated(
     except httpx.ConnectError:
         return None, "Meta API connection failed"
     except Exception as e:
-        return None, f"Meta API error: {str(e)[:200]}"
+        return None, f"Meta API error: {provider_error_message(e)}"
 
 
 # =============================================================================

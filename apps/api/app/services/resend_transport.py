@@ -13,6 +13,8 @@ from typing import Any
 
 import httpx
 
+from app.core.safe_errors import provider_response_message
+
 RESEND_SEND_URL = "https://api.resend.com/emails"
 RESEND_TIMEOUT_SECONDS = 20.0
 
@@ -47,14 +49,6 @@ def _response_data(response: httpx.Response) -> dict[str, Any]:
 
 def _error_type(data: dict[str, Any]) -> str | None:
     for key in ("name", "type"):
-        value = data.get(key)
-        if isinstance(value, str) and value:
-            return value
-    return None
-
-
-def _error_message(data: dict[str, Any]) -> str | None:
-    for key in ("message", "error"):
         value = data.get(key)
         if isinstance(value, str) and value:
             return value
@@ -108,14 +102,16 @@ def _failure_from_response(
     *,
     retryable: bool,
 ) -> ResendSendResult:
-    detail = _error_message(data)
-    error = f"Resend API error: {response.status_code}"
-    if detail:
-        error = f"{error} ({detail})"
+    # The body message can echo the request (recipient, subject), so it is not kept.
+    error_type = _error_type(data)
+    error = (
+        f"Resend API error: {response.status_code}. "
+        f"{provider_response_message(response.status_code, error_type)}"
+    )
     return ResendSendResult(
         success=False,
         error=error,
-        error_type=_error_type(data),
+        error_type=error_type,
         status_code=response.status_code,
         retryable=retryable,
         retry_after_seconds=_provider_retry_delay(response) if retryable else None,

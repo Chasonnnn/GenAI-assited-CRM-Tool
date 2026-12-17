@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.async_utils import run_async
-from app.core.safe_errors import exception_summary
+from app.core.safe_errors import exception_summary, provider_error_message
 from app.db.enums import AlertSeverity, AlertType, TaskType
 from app.db.models import (
     AIActionApproval,
@@ -861,11 +861,11 @@ async def chat_async(
             alert_type=AlertType.AI_PROVIDER_ERROR,
             severity=AlertSeverity.ERROR,
             title="AI provider error",
-            message=str(e)[:500],
+            message=provider_error_message(e),
             integration_key="ai_chat",
             error_class=type(e).__name__,
         )
-        return _empty_ai_response(f"AI error: {str(e)}")
+        return _empty_ai_response(f"AI error: {provider_error_message(e, summary=False)}")
 
     # Parse actions from response
     proposed_actions = _parse_actions(response.content)
@@ -1010,11 +1010,14 @@ async def stream_chat_async(
             alert_type=AlertType.AI_PROVIDER_ERROR,
             severity=AlertSeverity.ERROR,
             title="AI provider error",
-            message=str(e)[:500],
+            message=provider_error_message(e),
             integration_key="ai_chat",
             error_class=type(e).__name__,
         )
-        yield {"type": "error", "data": {"message": f"AI error: {str(e)}"}}
+        yield {
+            "type": "error",
+            "data": {"message": f"AI error: {provider_error_message(e, summary=False)}"},
+        }
         return
 
     # Parse actions from response

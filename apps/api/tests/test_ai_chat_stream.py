@@ -170,7 +170,7 @@ async def test_chat_requests_complete_with_one_connection_per_request(
                     assert ("event: error" in response.text) is provider_fails
                 else:
                     assert response.json()["content"] == (
-                        "AI error: Synthetic provider failure" if provider_fails else "Hello"
+                        "AI error: The provider request failed." if provider_fails else "Hello"
                     )
             assert (await client.get("/auth/me")).status_code == 200
         assert request_engine.pool.checkedout() == 0

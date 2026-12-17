@@ -11,6 +11,7 @@ import httpx
 from google.auth.transport.requests import Request
 
 from app.core.config import settings
+from app.core.safe_errors import provider_response_message
 
 logger = logging.getLogger(__name__)
 
@@ -145,17 +146,10 @@ async def _dispatch_scan_job(
             f"Dedicated scan job dispatch outcome is unknown ({response.status_code})"
         )
 
-    detail = None
-    try:
-        data = response.json()
-        if isinstance(data, dict):
-            detail = data.get("message") or data.get("error")
-    except Exception:
-        detail = None
-
-    if detail:
-        raise RuntimeError(f"Dedicated scan job dispatch failed: {response.status_code} ({detail})")
-    raise RuntimeError(f"Dedicated scan job dispatch failed: {response.status_code}")
+    raise RuntimeError(
+        f"Dedicated scan job dispatch failed: {response.status_code} "
+        f"({provider_response_message(response.status_code)})"
+    )
 
 
 def _raise_for_dispatch_response(
@@ -174,17 +168,10 @@ def _raise_for_dispatch_response(
         )
         return
 
-    detail = None
-    try:
-        data = response.json()
-        if isinstance(data, dict):
-            detail = data.get("message") or data.get("error")
-    except Exception:
-        detail = None
-
-    if detail:
-        raise RuntimeError(f"Dedicated scan job dispatch failed: {response.status_code} ({detail})")
-    raise RuntimeError(f"Dedicated scan job dispatch failed: {response.status_code}")
+    raise RuntimeError(
+        f"Dedicated scan job dispatch failed: {response.status_code} "
+        f"({provider_response_message(response.status_code)})"
+    )
 
 
 def _dispatch_scan_job_sync(
