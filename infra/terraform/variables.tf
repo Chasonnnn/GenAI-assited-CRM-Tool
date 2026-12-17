@@ -335,7 +335,7 @@ variable "redis_memory_size_gb" {
 }
 
 variable "redis_version" {
-  description = "Redis version of the crm-redis instance. The default is the live production version. A new value starts an in-place upgrade on apply; a downgrade is not possible. Null leaves the version to the provider."
+  description = "Redis version of the crm-redis instance. The default is the live production version. A higher value starts an in-place upgrade on apply. A lower value than the live version plans a destroy and recreate of crm-redis, which prevent_destroy blocks. Null leaves the version to the provider."
   type        = string
   default     = "REDIS_7_0"
 
