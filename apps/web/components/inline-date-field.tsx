@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { flushSync } from "react-dom"
 import { cn } from "@/lib/utils"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -10,6 +11,8 @@ import { EMPTY_VALUE_LABEL, EmptyValue } from "@/components/ui/empty-value"
 import { format, parseISO, isValid } from "date-fns"
 
 import { useRecordEditing } from "@/components/records/RecordEditingContext"
+import { useFocusWhen } from "@/lib/hooks/use-focus-when"
+import { useInlineEditorFocus } from "@/lib/hooks/use-inline-editor-focus"
 
 interface InlineDateFieldProps {
     value: string | null | undefined
@@ -90,6 +93,11 @@ export function InlineDateField({
         INITIAL_INLINE_DATE_FIELD_STATE,
     )
     const { isEditing, editValue, isSaving, error, pickerOpen } = state
+    const triggerRef = React.useRef<HTMLButtonElement>(null)
+    const { returnTargetRef, editorFocusProps, returnFocusOnClose, keepFocusIn } =
+        useInlineEditorFocus<HTMLButtonElement>()
+
+    useFocusWhen(triggerRef, isEditing && !disabled)
 
     const handleStartEdit = () => {
         if (disabled) return
@@ -97,12 +105,14 @@ export function InlineDateField({
     }
 
     const handleCancel = () => {
+        returnFocusOnClose()
         dispatch({ type: "cancel" })
     }
 
     const handleSave = async () => {
         // Only save if value changed
         if (editValue === (value || "")) {
+            returnFocusOnClose()
             dispatch({ type: "closeWithoutSave" })
             return
         }
@@ -119,12 +129,17 @@ export function InlineDateField({
         dispatch({ type: "startSaving" })
         try {
             await onSave(editValue || null)
+            returnFocusOnClose()
             dispatch({ type: "saveSuccess" })
         } catch (err) {
-            dispatch({
-                type: "saveError",
-                error: err instanceof Error ? err.message : "Failed to save",
-            })
+            // Commit now so the trigger is enabled again before it takes focus back.
+            flushSync(() =>
+                dispatch({
+                    type: "saveError",
+                    error: err instanceof Error ? err.message : "Failed to save",
+                }),
+            )
+            keepFocusIn(triggerRef.current)
         }
     }
 
@@ -170,6 +185,7 @@ export function InlineDateField({
     if (!isEditing || disabled) {
         return (
             <Button unstyled
+                ref={returnTargetRef}
                 type="button"
                 className={cn(
                     "group flex items-center gap-1 rounded px-1 -mx-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
@@ -195,13 +211,14 @@ export function InlineDateField({
     }
 
     return (
-        <div className="flex max-w-full flex-col items-start gap-1">
+        <div className="flex max-w-full flex-col items-start gap-1" {...editorFocusProps}>
             <div className="min-w-0 max-w-full">
                 <Popover
                     open={pickerOpen}
                     onOpenChange={(nextOpen) => dispatch({ type: "setPickerOpen", pickerOpen: nextOpen })}
                 >
                     <PopoverTrigger
+                        ref={triggerRef}
                         className={cn(
                             "inline-flex h-7 w-40 max-w-full items-center justify-start gap-2 rounded-md border border-input bg-input/30 px-2.5 text-sm font-normal transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             !selectedEditDate && "text-muted-foreground",
