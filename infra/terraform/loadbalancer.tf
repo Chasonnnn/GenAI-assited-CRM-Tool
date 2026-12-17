@@ -25,12 +25,15 @@ resource "google_compute_region_network_endpoint_group" "api_neg" {
   }
 }
 
+# Backend services with serverless NEG backends do not accept timeout_sec.
+# The load balancer timeout for them is fixed at 60 minutes, so the Cloud Run
+# service request timeout (template.timeout in cloudrun.tf, 300 s by default)
+# is the request limit for these backends.
 resource "google_compute_backend_service" "web_backend" {
   count                 = var.enable_load_balancer ? 1 : 0
   name                  = "crm-web-backend"
   protocol              = "HTTP"
   load_balancing_scheme = "EXTERNAL_MANAGED"
-  timeout_sec           = 30
 
   backend {
     group = google_compute_region_network_endpoint_group.web_neg[0].id
@@ -42,7 +45,6 @@ resource "google_compute_backend_service" "api_backend" {
   name                  = "crm-api-backend"
   protocol              = "HTTP"
   load_balancing_scheme = "EXTERNAL_MANAGED"
-  timeout_sec           = 30
 
   backend {
     group = google_compute_region_network_endpoint_group.api_neg[0].id
