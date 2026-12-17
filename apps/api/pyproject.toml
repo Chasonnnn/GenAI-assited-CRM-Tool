@@ -30,7 +30,7 @@ dependencies = [
     # Auth dependencies
     "httpx==0.29.0",
     "pyjwt==2.15.1",
-    "google-auth==2.57.1",
+    "google-auth==2.63.7",
     "pyasn1==0.6.5",
     "google-genai==2.34.0",
     "requests==2.34.2",
@@ -45,8 +45,8 @@ dependencies = [
     "slowapi==0.1.10",
     # Error tracking (optional)
     "sentry-sdk==3.1.0",
-    "google-cloud-logging==3.13.0",
-    "google-cloud-error-reporting==1.14.0",
+    "google-cloud-logging==3.17.3",
+    "google-cloud-error-reporting==1.17.0",
     # Observability (OpenTelemetry)
     "opentelemetry-api==1.46.1",
     "opentelemetry-sdk==1.46.1",
@@ -74,13 +74,13 @@ dependencies = [
     # Session tracking (user agent parsing)
     "user-agents==2.2.0",
     # Google Cloud resolver pins (formerly constraints.txt)
-    "google-api-core==2.29.0",
-    "google-cloud-core==2.5.0",
-    "googleapis-common-protos==1.72.0",
-    "grpc-google-iam-v1==0.14.3",
-    "grpcio==1.83.1",
-    "grpcio-status==1.76.0",
-    "proto-plus==1.27.0",
+    "google-api-core==2.46.2",
+    "google-cloud-core==2.9.2",
+    "googleapis-common-protos==1.76.0",
+    "grpc-google-iam-v1==0.14.6",
+    "grpcio==1.86.1",
+    "grpcio-status==1.86.1",
+    "proto-plus==1.29.0",
     "pypdf==6.21.4",
     "openai==2.54.0",
     "twilio==9.14.1",
