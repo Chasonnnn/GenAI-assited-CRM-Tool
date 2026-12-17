@@ -31,8 +31,12 @@ describe("InlineEditField save interactions", () => {
         const onSave = vi.fn().mockResolvedValue(undefined)
         const input = edit(onSave)
         const save = screen.getByRole("button", { name: "Save Name" })
-        fireEvent.blur(input, { relatedTarget: save })
+        expect(input).toHaveFocus()
+        act(() => save.focus())
         fireEvent.click(save)
+        // A browser commits the finished save before its next rendering frame. Commit it here too,
+        // because the timer advance below runs that frame inside act, before React commits.
+        await act(async () => {})
         await act(() => vi.advanceTimersByTimeAsync(250))
         expect(onSave).toHaveBeenCalledTimes(1)
         expect(onSave).toHaveBeenCalledWith("Updated")
@@ -54,7 +58,7 @@ describe("InlineEditField save interactions", () => {
         vi.useFakeTimers()
         const onSave = vi.fn().mockRejectedValueOnce(new Error("Save unavailable")).mockResolvedValue(undefined)
         const input = edit(onSave)
-        fireEvent.blur(input, { relatedTarget: document.body })
+        act(() => input.blur())
         await act(() => vi.advanceTimersByTimeAsync(250))
         expect(onSave).toHaveBeenCalledTimes(1)
         expect(screen.getByText("Save unavailable")).toBeInTheDocument()

@@ -100,13 +100,6 @@ describe("Dependency security guards", () => {
         expect(compareVersions(nanoidOverride!, "3.3.18")).toBeGreaterThanOrEqual(0)
     })
 
-    it("pins undici to a non-vulnerable version in pnpm overrides", () => {
-        const undiciOverride = readPnpmOverrides().undici
-
-        expect(undiciOverride).toBeDefined()
-        expect(compareVersions(undiciOverride!, "7.30.1")).toBeGreaterThanOrEqual(0)
-    })
-
     it("pins DOMPurify to a non-vulnerable version", () => {
         const packageJson = JSON.parse(
             readFileSync(join(process.cwd(), "package.json"), "utf8"),
@@ -265,8 +258,9 @@ describe("Dependency security guards", () => {
 
         expect(resolvedVersions.length).toBeGreaterThan(0)
 
+        // jsdom 31 requires undici ^8.14.1; 8.12.2 is the first patched 8.x release.
         for (const resolvedVersion of resolvedVersions) {
-            expect(compareVersions(resolvedVersion, "7.30.1")).toBeGreaterThanOrEqual(0)
+            expect(compareVersions(resolvedVersion, "8.12.2")).toBeGreaterThanOrEqual(0)
         }
     })
 
