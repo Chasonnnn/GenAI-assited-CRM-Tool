@@ -43,6 +43,7 @@ _STATIC_ERROR_CODES = {
         "reconnect_the_appointment_owner_s_google_calendar"
     ),
     "Cannot cancel appointment with status cancelled": "cannot_cancel_appointment_with_status_cancelled",
+    "Session invalid for this domain": "session_invalid_for_domain",
 }
 
 

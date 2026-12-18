@@ -156,6 +156,7 @@ async def test_permission_denied_log_includes_missing_permission_and_request_con
             "Cannot cancel appointment with status cancelled",
             "cannot_cancel_appointment_with_status_cancelled",
         ),
+        ("Session invalid for this domain", "session_invalid_for_domain"),
         ("Reason required when moving to Ready to Match", None),
         ("Invalid email jane.doe@example.com", None),
         ("Slot 3 is taken", None),
