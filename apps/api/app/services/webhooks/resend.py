@@ -15,6 +15,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.safe_errors import safe_code
@@ -854,7 +855,12 @@ class ResendWebhookHandler:
             return {"status": "ok"}
 
         body = await request.body()
+        headers = {k.lower(): v for k, v in request.headers.items()}
+        # Settings lookup, signature check and delivery projection use the sync
+        # Session; run them in the threadpool so they do not block the event loop.
+        return await run_in_threadpool(self._handle_body, db, webhook_id, body, headers)
 
+    def _handle_body(self, db: Session, webhook_id: str, body: bytes, headers: dict) -> dict:
         # Check payload size
         if len(body) > settings.META_WEBHOOK_MAX_PAYLOAD_BYTES:
             logger.warning("Resend webhook payload too large")
@@ -877,7 +883,6 @@ class ResendWebhookHandler:
         webhook_secret = resend_settings_service.decrypt_api_key(
             resend_settings.webhook_secret_encrypted
         )
-        headers = {k.lower(): v for k, v in request.headers.items()}
         if not _verify_svix_signature(body, headers, webhook_secret):
             logger.warning(
                 "Resend webhook invalid signature for org=%s",
@@ -944,7 +949,12 @@ class PlatformResendWebhookHandler:
         Uses PLATFORM_RESEND_WEBHOOK_SECRET for signature verification.
         """
         body = await request.body()
+        headers = {k.lower(): v for k, v in request.headers.items()}
+        # Settings lookup, signature check and delivery projection use the sync
+        # Session; run them in the threadpool so they do not block the event loop.
+        return await run_in_threadpool(self._handle_body, db, body, headers)
 
+    def _handle_body(self, db: Session, body: bytes, headers: dict) -> dict:
         # Check payload size
         if len(body) > settings.META_WEBHOOK_MAX_PAYLOAD_BYTES:
             logger.warning("Platform Resend webhook payload too large")
@@ -955,7 +965,6 @@ class PlatformResendWebhookHandler:
             logger.error("Platform Resend webhook secret not configured")
             raise HTTPException(status_code=503, detail="Webhook not configured")
 
-        headers = {k.lower(): v for k, v in request.headers.items()}
         if not _verify_svix_signature(body, headers, secret):
             logger.warning("Platform Resend webhook invalid signature")
             raise HTTPException(status_code=401, detail="Invalid webhook signature")

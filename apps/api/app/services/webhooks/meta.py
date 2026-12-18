@@ -8,6 +8,7 @@ import logging
 from fastapi import HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.security import verify_secret
@@ -54,10 +55,15 @@ class MetaWebhookHandler:
 
         # 2. Get raw body for signature verification
         body = await request.body()
+        signature = request.headers.get("X-Hub-Signature-256", "")
+        # Page lookups and job inserts use the sync Session; run them in the
+        # threadpool so they do not block the event loop.
+        return await run_in_threadpool(self._handle_body, db, body, signature)
+
+    def _handle_body(self, db: Session, body: bytes, signature: str) -> dict:
         # Fallback size check in case Content-Length is missing/incorrect
         if len(body) > settings.META_WEBHOOK_MAX_PAYLOAD_BYTES:
             raise HTTPException(413, "Payload too large")
-        signature = request.headers.get("X-Hub-Signature-256", "")
 
         # 3. Validate signature (skip in test mode)
         if not settings.META_TEST_MODE:
@@ -146,6 +152,10 @@ async def simulate_meta_webhook(request: Request, db: Session) -> dict:
     if not verify_secret(dev_secret, settings.DEV_SECRET.get_secret_value()):
         raise HTTPException(403, "Invalid dev secret")
 
+    return await run_in_threadpool(_enqueue_simulated_lead, db)
+
+
+def _enqueue_simulated_lead(db: Session) -> dict:
     # Create a mock webhook payload
     import uuid
 

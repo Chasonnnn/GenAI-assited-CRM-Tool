@@ -87,11 +87,7 @@ _ASYNC_PROVIDER = (
     "awaits async provider I/O in a service that also uses the Session; "
     "moving its DB work off the loop belongs in that service"
 )
-_WEBHOOK_SERVICE = (
-    "the service webhook handler awaits the body, then runs sync DB work on the loop; "
-    "it needs a run_in_threadpool split in app/services/webhooks"
-)
-_OFFLOADED = "awaits the request body only; DB work runs through run_in_threadpool"
+_OFFLOADED = "awaits the request body or form only; DB work runs through run_in_threadpool"
 
 # Every async route that takes a sync Session, with the reason it is not `def`.
 # A new route that takes a Session should be `def`; add it here only with a reason.
@@ -148,14 +144,14 @@ ASYNC_SESSION_ROUTES: dict[str, str] = {
     "surrogates_import.py:preview_csv_enhanced": _ASYNC_PROVIDER,
     "unsubscribe.py:unsubscribe_post": _OFFLOADED,
     "webhooks.py:google_gmail_push_webhook": _OFFLOADED,
-    "webhooks.py:receive_meta_webhook": _WEBHOOK_SERVICE,
-    "webhooks.py:resend_platform_webhook": _WEBHOOK_SERVICE,
-    "webhooks.py:resend_webhook": _WEBHOOK_SERVICE,
-    "webhooks.py:simulate_meta_webhook": _WEBHOOK_SERVICE,
-    "webhooks.py:twilio_inbound_webhook": _WEBHOOK_SERVICE,
-    "webhooks.py:twilio_status_webhook": _WEBHOOK_SERVICE,
+    "webhooks.py:receive_meta_webhook": _OFFLOADED,
+    "webhooks.py:resend_platform_webhook": _OFFLOADED,
+    "webhooks.py:resend_webhook": _OFFLOADED,
+    "webhooks.py:simulate_meta_webhook": _OFFLOADED,
+    "webhooks.py:twilio_inbound_webhook": _OFFLOADED,
+    "webhooks.py:twilio_status_webhook": _OFFLOADED,
     "webhooks.py:zapier_webhook": _OFFLOADED,
-    "webhooks.py:zoom_webhook": _WEBHOOK_SERVICE,
+    "webhooks.py:zoom_webhook": _OFFLOADED,
 }
 
 
