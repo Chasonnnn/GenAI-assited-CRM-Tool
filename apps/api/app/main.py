@@ -9,6 +9,7 @@ from threading import BoundedSemaphore
 from time import perf_counter
 from uuid import UUID
 
+import anyio
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import http_exception_handler
@@ -272,6 +273,27 @@ def _route_template(request: Request) -> str:
     return getattr(request.scope.get("route"), "path", None) or "unmatched"
 
 
+async def _report_exception_off_loop(request: Request, exc: BaseException) -> None:
+    """Report an exception from the threadpool; the Error Reporting client call is a blocking RPC.
+
+    report_exception reads the exception from sys.exc_info(), so the worker thread
+    re-raises it inside an except block. The original traceback is restored so the
+    caller re-raises the exception unchanged.
+    """
+    original_traceback = exc.__traceback__
+
+    def _report() -> None:
+        try:
+            raise exc
+        except BaseException:
+            report_exception(gcp_monitoring.error_reporter, request)
+
+    try:
+        await run_in_threadpool(_report)
+    finally:
+        exc.__traceback__ = original_traceback
+
+
 # Report server errors to GCP Error Reporting when enabled.
 @app.middleware("http")
 async def gcp_error_reporting_middleware(request, call_next):
@@ -297,7 +319,7 @@ async def gcp_error_reporting_middleware(request, call_next):
         return response
     except HTTPException as exc:
         if exc.status_code >= 500:
-            report_exception(gcp_monitoring.error_reporter, request)
+            await _report_exception_off_loop(request, exc)
             session = getattr(request.state, "user_session", None)
             context = build_log_context(
                 user_id=str(session.user_id) if session else None,
@@ -317,7 +339,7 @@ async def gcp_error_reporting_middleware(request, call_next):
     except RateLimitExceeded:
         raise
     except Exception as exc:
-        report_exception(gcp_monitoring.error_reporter, request)
+        await _report_exception_off_loop(request, exc)
         session = getattr(request.state, "user_session", None)
         context = build_log_context(
             user_id=str(session.user_id) if session else None,
@@ -528,7 +550,11 @@ async def mutation_audit_fallback_middleware(request: Request, call_next):
         raise
     finally:
         try:
-            _emit_mutation_fallback_audit(request, status_code)
+            # The fallback write can wait for a pool connection; keep that wait off the
+            # event loop. The shield keeps the write when the request is cancelled.
+            # run_in_threadpool copies the context, so the audit dict is shared.
+            with anyio.CancelScope(shield=True):
+                await run_in_threadpool(_emit_mutation_fallback_audit, request, status_code)
         finally:
             reset_request_audit_context(context_token)
 
