@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import random
+from functools import lru_cache
 from uuid import UUID, uuid4
 
 from fastapi import WebSocket
@@ -36,7 +37,12 @@ MAX_CONNECTION_AGE_JITTER = 0.1
 
 def max_connection_age_seconds() -> int:
     """Configured socket age limit; an invalid value falls back to the default."""
-    raw = os.getenv(MAX_CONNECTION_AGE_ENV, "").strip()
+    return _parse_max_connection_age(os.getenv(MAX_CONNECTION_AGE_ENV, "").strip())
+
+
+@lru_cache(maxsize=8)
+def _parse_max_connection_age(raw: str) -> int:
+    # Cached per raw value: an invalid setting warns once per process, not once per socket.
     if not raw:
         return DEFAULT_MAX_CONNECTION_AGE_SECONDS
     try:

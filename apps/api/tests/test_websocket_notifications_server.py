@@ -201,3 +201,17 @@ def test_close_age_is_jittered_within_the_last_tenth_of_the_limit(monkeypatch):
 
     assert all(180 <= age <= 200 for age in ages)
     assert len(set(ages)) > 1
+
+
+def test_invalid_max_connection_age_warns_once_per_process(monkeypatch, caplog):
+    websocket_core._parse_max_connection_age.cache_clear()
+    monkeypatch.setenv("WEBSOCKET_MAX_CONNECTION_AGE_SECONDS", "not-a-number-xyz")
+    caplog.set_level(logging.WARNING, logger=websocket_core.logger.name)
+
+    ages = [websocket_core.connection_close_after_seconds() for _ in range(5)]
+
+    assert all(243 <= age <= 270 for age in ages)
+    warnings = [
+        r for r in caplog.records if r.getMessage() == "websocket_max_connection_age_invalid"
+    ]
+    assert len(warnings) == 1
