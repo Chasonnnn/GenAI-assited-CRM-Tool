@@ -148,6 +148,17 @@ async def test_export_analytics_pdf_async_uses_renderer(db, test_org, monkeypatc
         },
     )
 
+    import threading
+
+    fake_export_data = analytics_service.get_pdf_export_data
+    data_threads: list[int] = []
+
+    def _recording_export_data(**kwargs):
+        data_threads.append(threading.get_ident())
+        return fake_export_data(**kwargs)
+
+    monkeypatch.setattr(analytics_service, "get_pdf_export_data", _recording_export_data)
+
     async def _fake_meta_spend_summary(**_kwargs):
         return {"total_spend": 0, "cost_per_lead": None}
 
@@ -170,6 +181,8 @@ async def test_export_analytics_pdf_async_uses_renderer(db, test_org, monkeypatc
     )
     assert pdf_bytes.startswith(b"%PDF")
     assert "Test Org Analytics Report" in rendered_html["html"]
+    # The synchronous analytics queries ran in a worker thread, not on the event loop.
+    assert data_threads and threading.get_ident() not in data_threads
 
 
 @pytest.mark.parametrize(

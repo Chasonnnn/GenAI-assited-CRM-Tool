@@ -225,3 +225,30 @@ async def test_preview_import_rejects_mime_extension_mismatch(
     )
     assert res.status_code == 400, res.text
     assert "content type" in res.text.lower()
+
+
+@pytest.mark.asyncio
+async def test_preview_detects_the_file_format_off_the_event_loop(db, test_org, monkeypatch):
+    """Sniffing and parsing a CSV of up to IMPORT_CSV_MAX_BYTES must not stall the API loop."""
+    import threading
+
+    from app.services import import_service
+
+    real_detect = import_service.detect_file_format
+    detect_threads: list[int] = []
+
+    def recording_detect(content):
+        detect_threads.append(threading.get_ident())
+        return real_detect(content)
+
+    monkeypatch.setattr(import_service, "detect_file_format", recording_detect)
+    content = make_delimited_content(
+        [{"email": "thread@example.com", "full_name": "Thread User"}],
+        delimiter=",",
+        encoding="utf-8",
+    )
+
+    preview = await import_service.preview_import_enhanced(db, test_org.id, content)
+
+    assert preview.detected_delimiter == ","
+    assert detect_threads and threading.get_ident() not in detect_threads

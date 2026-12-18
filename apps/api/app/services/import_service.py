@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -742,8 +743,10 @@ async def preview_import_enhanced(
         raise ImportPreviewTooLargeError("File too large")
 
     # Detect file format (may raise ImportPreviewTooManyRowsError)
+    # Encoding and delimiter sniffing and CSV parsing of up to IMPORT_CSV_MAX_BYTES are
+    # CPU-bound; run them off the event loop.
     try:
-        detection = detect_file_format(file_content)
+        detection = await run_in_threadpool(detect_file_format, file_content)
     except ImportPreviewTooManyRowsError:
         raise
 
