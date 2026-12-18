@@ -76,5 +76,8 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8000/health/live || exit 1
 
-# Run with uvicorn
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+# One uvicorn process per container; Cloud Run scales instances. The multiprocess
+# supervisor kills a child that misses a 5 s ping, and a CPU-throttled idle
+# instance cannot answer in time. The app writes api_request_completed per
+# request, so the uvicorn access log is off.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]

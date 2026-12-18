@@ -17,6 +17,7 @@ PYTHONPATH=. "${uv_run[@]}" -m pytest -v --tb=short \
     tests/test_fastapi_conventions_response_contracts.py \
     tests/test_fastapi_conventions_router_mounts.py \
     tests/test_fastapi_conventions_async_sync.py \
+    tests/test_api_container_command.py::test_container_command_runs_one_process_without_access_log \
     tests/test_fastapi_openapi_contract.py \
     tests/test_router_model_imports.py \
     tests/test_router_service_boundaries.py
