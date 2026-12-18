@@ -219,14 +219,16 @@ steps:
         if [[ -n "$${api_container}" ]]; then
           set -- --container "$${api_container}"
         fi
+        # gcloud reads every flag after --container as a flag of that container,
+        # so the service flags come first.
         gcloud run services update "$_API_SERVICE" \
-          "$$@" \
-          --image "$${api_image_ref}" \
-          --update-env-vars "$${api_env}" \
           --max "$_API_MAX_INSTANCES" \
           --max-instances "$_API_MAX_INSTANCES" \
           --region "$_REGION" \
-          --quiet
+          --quiet \
+          "$$@" \
+          --image "$${api_image_ref}" \
+          --update-env-vars "$${api_env}"
   - name: gcr.io/cloud-builders/gcloud
     entrypoint: bash
     args:
