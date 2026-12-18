@@ -64,6 +64,7 @@ locals {
     SCHEDULING_V2_ENABLED            = tostring(var.scheduling_v2_enabled)
     MATCH_CASE_EXPANSION_ENABLED     = tostring(var.match_case_expansion_enabled)
     GCP_SERVICE_NAME                 = var.api_service_name
+    DB_POOL_SIZE                     = tostring(var.api_db_pool_size)
     TRUST_PROXY_HEADERS              = tostring(var.trust_proxy_headers)
     TRUST_PROXY_HOSTS                = var.trust_proxy_hosts
     RATE_LIMIT_AUTH                  = tostring(var.rate_limit_auth)

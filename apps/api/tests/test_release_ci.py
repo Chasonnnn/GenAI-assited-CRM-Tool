@@ -128,7 +128,7 @@ def test_release_preserves_migration_gates_and_deploys_bounded_pools(tmp_path, e
         variables = dict(
             item.split("=", 1) for item in argv[argv.index("--update-env-vars") + 1].split(",")
         )
-        assert variables["DB_POOL_SIZE"] == "2"
+        assert variables["DB_POOL_SIZE"] == ("5" if service == "crm-api" else "2")
         assert variables["DB_MAX_OVERFLOW"] == "0"
         assert variables["DB_MIGRATION_CHECK"] == "true"
         assert variables["DB_AUTO_MIGRATE"] == "false"

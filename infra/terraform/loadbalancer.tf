@@ -34,6 +34,21 @@ resource "google_compute_backend_service" "web_backend" {
   name                  = "crm-web-backend"
   protocol              = "HTTP"
   load_balancing_scheme = "EXTERNAL_MANAGED"
+  security_policy       = local.cloud_armor_enabled ? google_compute_security_policy.edge[0].id : null
+
+  # Load balancer request logs show Cloud Armor preview matches
+  # (previewSecurityPolicy). They store full request URLs, so keep them off
+  # except while reviewing a preview. When off, the block is absent, as it was
+  # before the log audit: sample_rate is Optional and not Computed in provider
+  # 5.45.2, and an explicit enable = false block would depend on how the API
+  # reads back an unset sample rate.
+  dynamic "log_config" {
+    for_each = var.lb_request_logging_enabled ? [1] : []
+    content {
+      enable      = true
+      sample_rate = 1.0
+    }
+  }
 
   backend {
     group = google_compute_region_network_endpoint_group.web_neg[0].id
@@ -45,6 +60,15 @@ resource "google_compute_backend_service" "api_backend" {
   name                  = "crm-api-backend"
   protocol              = "HTTP"
   load_balancing_scheme = "EXTERNAL_MANAGED"
+  security_policy       = local.cloud_armor_enabled ? google_compute_security_policy.edge[0].id : null
+
+  dynamic "log_config" {
+    for_each = var.lb_request_logging_enabled ? [1] : []
+    content {
+      enable      = true
+      sample_rate = 1.0
+    }
+  }
 
   backend {
     group = google_compute_region_network_endpoint_group.api_neg[0].id

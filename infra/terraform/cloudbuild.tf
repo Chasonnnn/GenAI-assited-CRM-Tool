@@ -27,6 +27,7 @@ resource "google_cloudbuild_trigger" "api" {
     _API_MAX_INSTANCES    = tostring(var.api_max_instances)
     _WORKER_MAX_INSTANCES = tostring(var.worker_max_instances)
     _DB_POOL_SIZE         = tostring(var.db_pool_size)
+    _API_DB_POOL_SIZE     = tostring(var.api_db_pool_size)
     _DB_MAX_OVERFLOW      = tostring(var.db_max_overflow)
   }
 

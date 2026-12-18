@@ -236,6 +236,11 @@ Set `private_service_access_address`/`private_service_access_prefix_length` if y
 
 ## Monitoring + budget alerts
 Terraform creates alert policies for Cloud SQL CPU/memory/disk, Redis memory usage, and Cloud Run 5xx spikes.
+It also alerts when Cloud Run shuts down an API instance after failed liveness probes
+(`api_liveness_probe_shutdowns`) and when Cloud SQL restarts or fails over (`cloudsql_restarts`).
+Terraform defines each alert policy once. If the console shows two policies with the same name,
+the extra one is not in the current state (for example, from a state with another backend prefix).
+Compare the IDs with `terraform state show` and delete only the policy that is not in state.
 It also creates log-based metrics + alerts for ticketing worker failures:
 - `ticketing_outbound_failures`
 - `mailbox_ingestion_failures`
@@ -254,6 +259,79 @@ Set the `BILLING_SLACK_WEBHOOK_URL` secret out-of-band and enable Cloud Billing 
 1. Cloud Billing -> Billing export -> BigQuery export.
 2. Select the dataset `billing_export` (or your configured `billing_export_dataset`).
 3. Wait for `gcp_billing_export_v1_<billing_account>` table to appear.
+
+## Runtime settings from the log audit
+All variables below have safe defaults; set them in `terraform.tfvars` only to override.
+
+API CPU: `api_cpu_idle = false` keeps CPU allocated between requests and `api_startup_cpu_boost = true`
+adds CPU during cold starts. This moves crm-api to instance-based billing. `run_cpu_idle` now applies
+to the web service only; the worker keeps `worker_cpu_idle`.
+
+API database pool: the API runs one process per instance. `api_db_pool_size` (default 5) sets its
+request connections and overrides `db_pool_size` (default 2, worker and jobs) for the API only.
+Cloud Build sets the same value through `_API_DB_POOL_SIZE` on every release. Keep both in line
+with the connection budget in `deployment.md`.
+
+API request timeout: `api_request_timeout_seconds` (default 300) is the Cloud Run request limit for
+crm-api and also caps each WebSocket. The API closes each socket itself with code 4000 at a random
+point between 90 % and 100 % of the API setting `WEBSOCKET_MAX_CONNECTION_AGE_SECONDS` (default
+270 s, minimum 30 s; Terraform does not set it). The timeout must stay above that value: a validation
+rejects values of 270 or less. If you raise `WEBSOCKET_MAX_CONNECTION_AGE_SECONDS`, raise this
+timeout first.
+
+Cloud SQL maintenance: `database_maintenance_day` (default 7, Sunday), `database_maintenance_hour`
+(default 8, UTC) and `database_maintenance_update_track` (default `stable`, 15-21 days after the
+maintenance notice) place Google maintenance restarts in a low-traffic hour. The update is in place.
+
+Log retention: `logging_retention_days` (default 90) sets the `_Default` log bucket retention.
+The same bucket holds the Cloud SQL and Cloud Storage data-access audit logs (`audit-logs.tf`), so a
+lower value shortens them too. Lowering the value deletes entries: entries older than the new period
+stop being readable at once and are deleted after a 7-day grace period. Raising the value again
+within those 7 days restores them; after that they are gone. Export entries you must keep before
+you lower it. 30 days is the Cloud Logging default and has no retention charge.
+
+Cloud Armor (needs `enable_load_balancer=true`): `cloud_armor_enabled` (default true) attaches the
+`crm-edge-policy` security policy to both load balancer backends. It denies scanner paths
+(`/.env*`, `/.git/*`, `/.aws/*`, `*.php`, `/wp-*`, `/actuator/*`, `credentials.json`,
+`secrets.json`) with 404 and throttles one source IP above
+`cloud_armor_rate_limit_requests_per_minute` (default 1200) with 429.
+`cloud_armor_preview` (default true) runs the deny rules in preview: matches are recorded and no
+request is blocked. `cloud_armor_rate_limit_preview` (default true) does the same for the throttle
+alone. To review a preview, set `lb_request_logging_enabled = true` for a few days and read the
+`previewSecurityPolicy` field of `resource.type="http_load_balancer"` logs; then set
+`lb_request_logging_enabled = false` and `cloud_armor_preview = false` to enforce the deny rules.
+Load balancer logs store full request URLs; unsubscribe URLs are excluded. When
+`lb_request_logging_enabled = false`, the backends have no `log_config` block, which is the
+configuration before the log audit.
+
+Throttle and crm-web: the Next.js server of crm-web calls `api.<domain>` through this load
+balancer (`proxy.ts` route and domain lookups, server-rendered detail pages, print pages,
+unsubscribe and preference pages). The throttle key is the connecting IP, so these calls arrive
+from the crm-web egress IPs and the server-side calls of all users and all organizations share a
+few keys. Forwarded `X-Forwarded-For` headers do not change the key. Before you set
+`cloud_armor_rate_limit_preview = false`:
+1. With request logging on, find the crm-web egress IPs: the `httpRequest.remoteIp` values of
+   `http_load_balancer` entries for the api backend with path `/public/org-by-domain`. Only the
+   crm-web server (`proxy.ts`) calls that path.
+2. For each of those IPs, count requests per minute over at least one busy week day. Use the
+   preview matches of rule 2000 (`previewSecurityPolicy.priority = 2000`) and the peak per-minute
+   count.
+3. Enforce only when the peak of each IP stays well below
+   `cloud_armor_rate_limit_requests_per_minute`. Otherwise keep the throttle in preview and use one
+   of these:
+   - Exempt the crm-web egress range with an allow rule ahead of priority 2000. This needs a stable
+     range: crm-web has no VPC connector and no static egress today, so its egress IPs come from a
+     shared Google pool. Direct VPC egress with Cloud NAT and a reserved address gives a stable
+     range.
+   - Key the throttle on another attribute: `XFF_IP` (first `X-Forwarded-For` address; a client
+     can set it, so the limit becomes advisory for direct callers) or `HTTP_COOKIE` with the
+     session cookie name (only signed-in traffic gets its own key).
+
+Run `apps/api/tests/test_terraform_log_audit_config.py` after any change to the patterns in
+`cloud-armor.tf`: it proves that no application route matches a deny rule.
+
+The policy only covers traffic through the load balancer. While `ingress` is
+`INGRESS_TRAFFIC_ALL`, the `run.app` URLs of crm-api and crm-web accept direct traffic.
 
 ## GCS instead of AWS S3 (optional)
 To stay fully on GCP, use GCS with S3 interoperability.
@@ -368,6 +446,8 @@ skew during rollouts.
 ## Notes
 - Migrations are defined as a Cloud Run job. Run manually when needed:
   `gcloud run jobs execute crm-migrate --region us-central1`
+- Cloud Build owns the image, command and arguments of `crm-migrate` (`app.db.release_migration`).
+  Terraform ignores those fields after the job exists, so an apply does not revert the release entry point.
 - You can enable automatic migrations on API startup with `db_auto_migrate=true`.
   Readiness checks fail when migrations are pending unless `db_migration_check=false`.
 - Worker service is updated by the API build trigger.

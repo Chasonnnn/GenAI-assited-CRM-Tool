@@ -17,6 +17,8 @@ allowed_email_domains = ""
 database_version = "POSTGRES_18"
 database_deletion_protection = true
 secret_replication_location = "us-central1"
+# Lowering this deletes log entries older than the new value (7-day grace period),
+# including the Cloud SQL and Cloud Storage data-access audit logs in _Default.
 logging_retention_days = 90
 enable_cloudbuild_triggers = true
 enable_public_invoker = true
@@ -26,13 +28,17 @@ enable_domain_mapping = true
 # run_min_instances = 1
 # run_max_instances = 10
 # api_max_instances = 2
-# db_pool_size = 2
+# db_pool_size = 2       # worker and jobs
+# api_db_pool_size = 5   # API, one process per instance
 # db_max_overflow = 0
 # api_cpu = "1"
 # api_memory = "1Gi"
 # web_cpu = "1"
 # web_memory = "1Gi"
-# run_cpu_idle = true
+# run_cpu_idle = true            # web only
+# api_cpu_idle = false
+# api_startup_cpu_boost = true
+# api_request_timeout_seconds = 300   # keep above the API WebSocket lifetime
 # worker_cpu = "1000m"
 # worker_memory = "512Mi"
 # worker_min_instances = 1
@@ -97,6 +103,20 @@ enable_domain_mapping = true
 # version plans a destroy and recreate of crm-redis; prevent_destroy blocks that plan.
 # After an upgrade outside Terraform (console or gcloud), set this to the new live value.
 # redis_version = "REDIS_7_0"
+
+# Cloud SQL maintenance window (UTC; day 1 = Monday, 7 = Sunday)
+# database_maintenance_day = 7
+# database_maintenance_hour = 8
+# database_maintenance_update_track = "stable"
+
+# Cloud Armor on the load balancer (preview records matches; false enforces)
+# cloud_armor_enabled = true
+# cloud_armor_preview = true
+# Throttle preview, separate from the deny rules: read the per-IP rates of the
+# crm-web egress IPs before you set it to false (see README).
+# cloud_armor_rate_limit_preview = true
+# cloud_armor_rate_limit_requests_per_minute = 1200
+# lb_request_logging_enabled = false
 
 # Private Service Access (optional override)
 # private_service_access_address = "10.10.0.0"

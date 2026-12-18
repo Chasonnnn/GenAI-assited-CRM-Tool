@@ -10,6 +10,14 @@ resource "google_sql_database_instance" "crm" {
       private_network = google_compute_network.crm.id
       ssl_mode        = "ENCRYPTED_ONLY"
     }
+    # Without a window, Google maintenance restarts the instance at any hour.
+    # Changing the window or track is an in-place settings update. Cloud SQL does
+    # not list it among the settings changes that restart the instance.
+    maintenance_window {
+      day          = var.database_maintenance_day
+      hour         = var.database_maintenance_hour
+      update_track = var.database_maintenance_update_track
+    }
     backup_configuration {
       enabled                        = true
       start_time                     = var.backup_start_time

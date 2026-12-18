@@ -141,17 +141,24 @@ execution before opening the compatibility window.
 
 ### Database connection budget
 
-The default API image runs two processes per instance. Each process keeps at most
-two request connections, with no overflow, plus one independent metrics connection.
-Cloud Build caps the API at two instances and the worker at three, at both service
-and revision level. Terraform uses the same pool and revision limits; the web
-instance limit is separate because it does not connect to PostgreSQL.
+The API image runs one uvicorn process per instance. That process keeps at most
+five request connections (`api_db_pool_size`, Cloud Build `_API_DB_POOL_SIZE`),
+with no overflow, plus one independent metrics connection. The worker and jobs keep
+two connections per process (`db_pool_size`, `_DB_POOL_SIZE`). Cloud Build caps
+the API at two instances and the worker at three, at both service and revision
+level. Terraform uses the same pool and revision limits; the web instance limit is
+separate because it does not connect to PostgreSQL.
 
 | Consumer | Maximum connections per revision |
 | --- | ---: |
-| API: 2 instances × 2 processes × (2 request + 1 metrics) | 12 |
+| API: 2 instances × 1 process × (5 request + 1 metrics) | 12 |
 | Worker: 3 instances × 2 connections | 6 |
 | Total | 18 |
+
+An API instance has five request connections for up to 80 concurrent requests
+(Cloud Run concurrency) and its request threadpool; requests beyond five that need
+the database wait for a returned connection. The former two-process layout had
+four request connections per instance and the same total of 18.
 
 Two overlapping revisions can consume 36 connections, leaving 14 for jobs,
 administration and PostgreSQL reserved connections under the documented

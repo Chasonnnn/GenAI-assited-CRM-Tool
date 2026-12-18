@@ -16,6 +16,11 @@ resource "google_cloud_run_v2_service" "api" {
 
   template {
     service_account = google_service_account.api.email
+    # WebSockets (/ws/notifications) are requests too. The API closes each socket
+    # itself with code 4000 at a random point between 90 % and 100 % of the app
+    # setting WEBSOCKET_MAX_CONNECTION_AGE_SECONDS (default 270 s, not set here).
+    # This timeout must stay above that value; variables.tf enforces > 270.
+    timeout = "${var.api_request_timeout_seconds}s"
 
     scaling {
       min_instance_count = var.run_min_instances
@@ -37,8 +42,12 @@ resource "google_cloud_run_v2_service" "api" {
           cpu    = var.api_cpu
           memory = var.api_memory
         }
-        # Export batches must drain after a response, even when no new request arrives.
-        cpu_idle = var.private_tracing_enabled ? false : var.run_cpu_idle
+        # CPU stays allocated between requests: background tasks, health answers and
+        # trace export batches must run when no request is in flight. On a throttled
+        # idle min-instance the API missed liveness checks and took 29-35 s to start
+        # (production log audit, December 2026). Startup boost shortens cold starts.
+        cpu_idle          = var.private_tracing_enabled ? false : var.api_cpu_idle
+        startup_cpu_boost = var.api_startup_cpu_boost
       }
 
       ports {
@@ -344,8 +353,13 @@ resource "google_cloud_run_v2_job" "migrate" {
       service_account = google_service_account.worker.email
 
       containers {
-        image   = local.api_image
-        command = ["alembic", "upgrade", "head"]
+        image = local.api_image
+        # Cloud Build (cloudbuild/api.yaml) owns the entry point: every release
+        # sets this command and the release_migration arguments, including the
+        # match expansion flag. These values only seed a new job; ignore_changes
+        # keeps an apply from reverting the release entry point.
+        command = ["python"]
+        args    = ["-m", "app.db.release_migration", "--allow-match-expansion=false"]
         volume_mounts {
           name       = "cloudsql"
           mount_path = "/cloudsql"
@@ -392,6 +406,8 @@ resource "google_cloud_run_v2_job" "migrate" {
       client,
       client_version,
       template[0].template[0].containers[0].image,
+      template[0].template[0].containers[0].command,
+      template[0].template[0].containers[0].args,
     ]
   }
 }

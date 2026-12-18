@@ -369,6 +369,39 @@ variable "backup_start_time" {
   default     = "03:00"
 }
 
+variable "database_maintenance_day" {
+  description = "Cloud SQL maintenance window day of week, 1 (Monday) to 7 (Sunday)."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.database_maintenance_day >= 1 && var.database_maintenance_day <= 7 && floor(var.database_maintenance_day) == var.database_maintenance_day
+    error_message = "database_maintenance_day must be an integer from 1 (Monday) to 7 (Sunday)."
+  }
+}
+
+variable "database_maintenance_hour" {
+  description = "Cloud SQL maintenance window start hour in UTC (0-23). The default, 08:00 UTC, is 03:00 Eastern and 00:00 Pacific in winter."
+  type        = number
+  default     = 8
+
+  validation {
+    condition     = var.database_maintenance_hour >= 0 && var.database_maintenance_hour <= 23 && floor(var.database_maintenance_hour) == var.database_maintenance_hour
+    error_message = "database_maintenance_hour must be an integer from 0 to 23."
+  }
+}
+
+variable "database_maintenance_update_track" {
+  description = "Cloud SQL maintenance timing: canary (7-14 days after notice), stable (15-21 days), or week5 (35-42 days)."
+  type        = string
+  default     = "stable"
+
+  validation {
+    condition     = contains(["canary", "stable", "week5"], var.database_maintenance_update_track)
+    error_message = "database_maintenance_update_track must be canary, stable, or week5."
+  }
+}
+
 variable "enable_pitr" {
   description = "Enable point-in-time recovery for Cloud SQL."
   type        = bool
@@ -435,9 +468,32 @@ variable "web_memory" {
 }
 
 variable "run_cpu_idle" {
-  description = "Whether Cloud Run should throttle CPU when idle (CPU allocated only during request handling)."
+  description = "Whether Cloud Run should throttle CPU of the web service when idle (CPU allocated only during request handling). The API uses api_cpu_idle."
   type        = bool
   default     = true
+}
+
+variable "api_cpu_idle" {
+  description = "Whether Cloud Run should throttle CPU of the API service when idle. Keep false: the API runs background work and must answer health checks between requests."
+  type        = bool
+  default     = false
+}
+
+variable "api_startup_cpu_boost" {
+  description = "Give the API service extra CPU while an instance starts, to shorten cold starts."
+  type        = bool
+  default     = true
+}
+
+variable "api_request_timeout_seconds" {
+  description = "Cloud Run request timeout for the API service, in seconds. It also caps WebSocket lifetime: it must stay above the API setting WEBSOCKET_MAX_CONNECTION_AGE_SECONDS (default 270), after which the API closes each socket itself with code 4000."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.api_request_timeout_seconds > 270 && var.api_request_timeout_seconds <= 3600 && floor(var.api_request_timeout_seconds) == var.api_request_timeout_seconds
+    error_message = "api_request_timeout_seconds must be an integer above 270 (the default WEBSOCKET_MAX_CONNECTION_AGE_SECONDS) and at most 3600."
+  }
 }
 
 variable "run_min_instances" {
@@ -453,19 +509,30 @@ variable "run_max_instances" {
 }
 
 variable "api_max_instances" {
-  description = "Maximum API instances; budget two processes and their database pools per instance."
+  description = "Maximum API instances. Each instance runs one process with api_db_pool_size request connections plus one metrics connection; budget them against Cloud SQL max_connections."
   type        = number
   default     = 2
 }
 
 variable "db_pool_size" {
-  description = "Database connections retained per process; excludes the API metrics connection."
+  description = "Database connections retained per process of the worker and jobs; the API uses api_db_pool_size."
   type        = number
   default     = 2
 
   validation {
     condition     = var.db_pool_size >= 1 && floor(var.db_pool_size) == var.db_pool_size
     error_message = "db_pool_size must be a positive integer."
+  }
+}
+
+variable "api_db_pool_size" {
+  description = "Database connections retained by the API process (one process per instance); excludes the metrics connection. Overrides db_pool_size for the API only."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.api_db_pool_size >= 1 && floor(var.api_db_pool_size) == var.api_db_pool_size
+    error_message = "api_db_pool_size must be a positive integer."
   }
 }
 
@@ -623,9 +690,14 @@ variable "rate_limit_public_read" {
 }
 
 variable "logging_retention_days" {
-  description = "Cloud Logging retention in days for the default bucket."
+  description = "Cloud Logging retention in days for the _Default bucket, which also holds the Cloud SQL and Cloud Storage data-access audit logs. Lowering the value deletes entries: entries older than the new period become unreadable at once and are deleted after a 7-day grace period. 30 is the Cloud Logging default and has no retention charge."
   type        = number
   default     = 90
+
+  validation {
+    condition     = var.logging_retention_days >= 1 && var.logging_retention_days <= 3650 && floor(var.logging_retention_days) == var.logging_retention_days
+    error_message = "logging_retention_days must be an integer from 1 to 3650."
+  }
 }
 
 variable "enable_domain_mapping" {
@@ -636,6 +708,41 @@ variable "enable_domain_mapping" {
 
 variable "enable_load_balancer" {
   description = "Enable external HTTPS load balancer for wildcard subdomains."
+  type        = bool
+  default     = false
+}
+
+variable "cloud_armor_enabled" {
+  description = "Attach the Cloud Armor edge policy (scanner path deny rules and a per-IP rate limit) to the load balancer backends. Needs enable_load_balancer."
+  type        = bool
+  default     = true
+}
+
+variable "cloud_armor_preview" {
+  description = "Run the Cloud Armor deny rules (scanner paths) in preview: matches are recorded, no request is blocked. Set false to enforce after a preview review."
+  type        = bool
+  default     = true
+}
+
+variable "cloud_armor_rate_limit_preview" {
+  description = "Run the Cloud Armor per-IP throttle in preview. crm-web calls the API through the load balancer, so its egress IPs carry the server-side calls of all users. Set false only after the per-IP rates of those IPs stay below the limit."
+  type        = bool
+  default     = true
+}
+
+variable "cloud_armor_rate_limit_requests_per_minute" {
+  description = "Requests per minute from one source IP before Cloud Armor answers 429. Keep it high: an agency office shares one IP for all its staff."
+  type        = number
+  default     = 1200
+
+  validation {
+    condition     = var.cloud_armor_rate_limit_requests_per_minute >= 600 && floor(var.cloud_armor_rate_limit_requests_per_minute) == var.cloud_armor_rate_limit_requests_per_minute
+    error_message = "cloud_armor_rate_limit_requests_per_minute must be an integer of at least 600."
+  }
+}
+
+variable "lb_request_logging_enabled" {
+  description = "Write load balancer request logs (needed to read Cloud Armor preview matches). They store full request URLs; keep off except during a review."
   type        = bool
   default     = false
 }
