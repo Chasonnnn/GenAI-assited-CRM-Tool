@@ -112,3 +112,52 @@ def test_default_log_bucket_retention_is_thirty_days() -> None:
     assert _variable_default("logging_retention_days") == "30"
     example = _read("terraform.tfvars.example")
     assert re.search(r"^logging_retention_days = 30$", example, re.MULTILINE)
+
+
+# I4: alerts ------------------------------------------------------------------
+
+
+def test_api_liveness_probe_shutdown_alert_is_configured() -> None:
+    monitoring = _read("monitoring.tf")
+    metric = _block(monitoring, 'resource "google_logging_metric" "api_liveness_probe_shutdowns" {')
+    policy = _block(
+        monitoring, 'resource "google_monitoring_alert_policy" "api_liveness_probe_shutdowns" {'
+    )
+
+    assert r"resource.labels.service_name=\"${var.api_service_name}\"" in metric
+    assert r"textPayload:\"LIVENESS HTTP probe failed\"" in metric
+    assert r"textPayload:\"instance has been shut down\"" in metric
+    assert "google_logging_metric.api_liveness_probe_shutdowns.name" in policy
+    assert "threshold_value = 0" in policy
+    assert "count = local.alerting_enabled ? 1 : 0" in policy
+
+
+def test_cloud_sql_restart_alert_is_configured() -> None:
+    monitoring = _read("monitoring.tf")
+    metric = _block(monitoring, 'resource "google_logging_metric" "cloudsql_restarts" {')
+    policy = _block(monitoring, 'resource "google_monitoring_alert_policy" "cloudsql_restarts" {')
+
+    assert r"resource.type=\"cloudsql_database\"" in metric
+    assert "google_sql_database_instance.crm.name" in metric
+    assert r"textPayload:\"database system is ready to accept connections\"" in metric
+    assert r"textPayload:\"terminating connection due to administrator command\"" in metric
+    assert "cloudsql.instances.restart" in metric
+    assert "cloudsql.instances.failover" in metric
+    assert r"resource.type=\"cloudsql_database\" metric.type=" in policy
+    assert "google_logging_metric.cloudsql_restarts.name" in policy
+    assert "threshold_value = 0" in policy
+
+
+def test_alert_policy_display_names_are_unique_in_terraform() -> None:
+    names: list[str] = []
+    for path in sorted(TERRAFORM.glob("*.tf")):
+        content = path.read_text()
+        for match in re.finditer(r'resource "google_monitoring_alert_policy" "[^"]+" \{', content):
+            block = _block(content, match.group(0))
+            display = re.search(r'^  display_name\s*=\s*"([^"]+)"', block, re.MULTILINE)
+            assert display, match.group(0)
+            names.append(display.group(1))
+            assert "count" in block.split("\n", 2)[1], f"{match.group(0)} must be single-instance"
+
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    assert duplicates == []

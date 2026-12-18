@@ -231,6 +231,36 @@ resource "google_logging_metric" "api_memory_limit_exceeded" {
   }
 }
 
+# Cloud Run shuts an API instance down after consecutive liveness probe failures.
+# In-flight requests on that instance fail with 503.
+resource "google_logging_metric" "api_liveness_probe_shutdowns" {
+  name   = "api_liveness_probe_shutdowns"
+  filter = "resource.type=\"cloud_run_revision\" resource.labels.service_name=\"${var.api_service_name}\" textPayload:\"LIVENESS HTTP probe failed\" textPayload:\"instance has been shut down\""
+
+  metric_descriptor {
+    metric_kind  = "DELTA"
+    value_type   = "INT64"
+    unit         = "1"
+    display_name = "API instances shut down by liveness probe"
+  }
+}
+
+# A Cloud SQL restart (maintenance, failover or an operator restart) refuses
+# connections for about a minute. PostgreSQL logs the startup line after every
+# restart and the termination line for each open connection before it. The
+# admin activity audit log records operator restarts and failovers.
+resource "google_logging_metric" "cloudsql_restarts" {
+  name   = "cloudsql_restarts"
+  filter = "resource.type=\"cloudsql_database\" resource.labels.database_id=\"${var.project_id}:${google_sql_database_instance.crm.name}\" (textPayload:\"database system is ready to accept connections\" OR textPayload:\"terminating connection due to administrator command\" OR protoPayload.methodName=\"cloudsql.instances.restart\" OR protoPayload.methodName=\"cloudsql.instances.failover\")"
+
+  metric_descriptor {
+    metric_kind  = "DELTA"
+    value_type   = "INT64"
+    unit         = "1"
+    display_name = "Cloud SQL restart or failover log lines"
+  }
+}
+
 resource "google_monitoring_alert_policy" "ticketing_outbound_failures" {
   count = local.alerting_enabled ? 1 : 0
 
@@ -306,6 +336,12 @@ resource "google_monitoring_alert_policy" "websocket_publish_failures" {
   }
 }
 
+# Input: websocket_client_disconnect, which the API logs for abnormal closes only
+# (close codes other than 1000/1001), plus websockets ConnectionClosedError
+# tracebacks. The server ends each socket itself with a clean close before the
+# Cloud Run request timeout (api_request_timeout_seconds), so the platform cut
+# at the timeout is not counted. More than 10 abnormal closes in 5 minutes means
+# clients are dropping, not one device going to sleep.
 resource "google_monitoring_alert_policy" "websocket_client_disconnects" {
   count = local.alerting_enabled ? 1 : 0
 
@@ -370,6 +406,56 @@ resource "google_monitoring_alert_policy" "api_memory_limit_exceeded" {
       comparison      = "COMPARISON_GT"
       threshold_value = 0
       duration        = "300s"
+      trigger {
+        count = 1
+      }
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+}
+
+resource "google_monitoring_alert_policy" "api_liveness_probe_shutdowns" {
+  count = local.alerting_enabled ? 1 : 0
+
+  display_name          = "API instance shut down by liveness probe"
+  combiner              = "OR"
+  notification_channels = local.alert_notification_channels
+
+  conditions {
+    display_name = "API liveness probe shutdowns > 0 in 5m"
+    condition_threshold {
+      filter          = "resource.type=\"cloud_run_revision\" metric.type=\"logging.googleapis.com/user/${google_logging_metric.api_liveness_probe_shutdowns.name}\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "0s"
+      trigger {
+        count = 1
+      }
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+}
+
+resource "google_monitoring_alert_policy" "cloudsql_restarts" {
+  count = local.alerting_enabled ? 1 : 0
+
+  display_name          = "Cloud SQL restart or failover"
+  combiner              = "OR"
+  notification_channels = local.alert_notification_channels
+
+  conditions {
+    display_name = "Cloud SQL restart log lines > 0 in 5m"
+    condition_threshold {
+      filter          = "resource.type=\"cloudsql_database\" metric.type=\"logging.googleapis.com/user/${google_logging_metric.cloudsql_restarts.name}\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "0s"
       trigger {
         count = 1
       }

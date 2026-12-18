@@ -236,6 +236,11 @@ Set `private_service_access_address`/`private_service_access_prefix_length` if y
 
 ## Monitoring + budget alerts
 Terraform creates alert policies for Cloud SQL CPU/memory/disk, Redis memory usage, and Cloud Run 5xx spikes.
+It also alerts when Cloud Run shuts down an API instance after failed liveness probes
+(`api_liveness_probe_shutdowns`) and when Cloud SQL restarts or fails over (`cloudsql_restarts`).
+Terraform defines each alert policy once. If the console shows two policies with the same name,
+the extra one is not in the current state (for example, from a state with another backend prefix).
+Compare the IDs with `terraform state show` and delete only the policy that is not in state.
 It also creates log-based metrics + alerts for ticketing worker failures:
 - `ticketing_outbound_failures`
 - `mailbox_ingestion_failures`
