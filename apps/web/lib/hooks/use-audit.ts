@@ -3,6 +3,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { pollingInterval } from '@/lib/query-polling'
 import {
     listAuditLogs,
     listEventTypes,
@@ -65,8 +66,8 @@ export function useAuditExports({ includeFull = true }: { includeFull?: boolean 
     return useQuery({
         queryKey: auditKeys.exports(),
         queryFn: listAuditExports,
-        refetchInterval: (query) =>
-            hasPendingAuditExports(query.state.data, includeFull) ? 8000 : false,
+        refetchInterval: pollingInterval((query) =>
+            hasPendingAuditExports(query.state.data, includeFull) ? 8000 : false),
     })
 }
 

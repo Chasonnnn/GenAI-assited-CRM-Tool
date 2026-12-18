@@ -20,11 +20,20 @@ from app.core.config import settings
 from app.core.deps import COOKIE_NAME
 from app.core.security import decode_session_token
 from app.core.structured_logging import log_structured_event
-from app.core.websocket import manager, send_ws_to_org, send_ws_to_user
+from app.core.websocket import (
+    MAX_AGE_CLOSE_CODE,
+    MAX_AGE_CLOSE_REASON,
+    connection_close_after_seconds,
+    manager,
+    send_ws_to_org,
+    send_ws_to_user,
+)
 from app.db.session import SessionLocal
 from app.services import session_service
 
 # Normal closure and going away; other codes (1005, 1006, ...) mean the client dropped.
+# The server's own max-age close (MAX_AGE_CLOSE_CODE) never reaches this check: the server
+# ends the loop itself, so no client disconnect is received.
 _CLEAN_CLOSE_CODES = frozenset({1000, 1001})
 
 router = APIRouter(prefix="/ws", tags=["WebSocket"])
@@ -299,11 +308,21 @@ async def websocket_notifications(
     # Register connection with org tracking
     await manager.connect(websocket, user_id, org_id, token_hash=token_hash)
 
-    last_recheck = time.monotonic()
+    connected_at = last_recheck = time.monotonic()
+    close_after = connection_close_after_seconds()
     try:
         # Keep connection alive, handle incoming messages (heartbeat/pings)
         while True:
-            timeout = max(1.0, SESSION_RECHECK_SECONDS - (time.monotonic() - last_recheck))
+            now = time.monotonic()
+            age_left = close_after - (now - connected_at)
+            if age_left <= 0:
+                # Close before the platform request timeout cuts the socket (seen as 1005).
+                await websocket.close(code=MAX_AGE_CLOSE_CODE, reason=MAX_AGE_CLOSE_REASON)
+                break
+            timeout = min(
+                max(1.0, SESSION_RECHECK_SECONDS - (now - last_recheck)),
+                age_left,
+            )
             try:
                 # Wait for client messages (pings, close, etc.)
                 data = await asyncio.wait_for(websocket.receive_text(), timeout=timeout)

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { describe, expect, it, vi } from "vitest"
 
 import { useSessionExpirationDetection } from "@/lib/hooks/use-session-expiration-detection"
+import { reportSessionExpired } from "@/lib/session-expiry"
 
 vi.unmock("@tanstack/react-query")
 
@@ -60,5 +61,40 @@ describe("useSessionExpirationDetection", () => {
         })
 
         expect(mutationDetection.result.current).toBe(true)
+    })
+
+    it("detects a 401 reported by the API client once and cancels in-flight queries once", () => {
+        const queryClient = new QueryClient({
+            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+        })
+        const cancelQueries = vi.spyOn(queryClient, "cancelQueries")
+        const detection = renderHook(
+            () => useSessionExpirationDetection(),
+            { wrapper: createWrapper(queryClient) }
+        )
+
+        expect(detection.result.current).toBe(false)
+
+        act(() => {
+            reportSessionExpired()
+            reportSessionExpired()
+        })
+
+        expect(detection.result.current).toBe(true)
+        expect(cancelQueries).toHaveBeenCalledTimes(1)
+    })
+
+    it("stops listening after unmount", () => {
+        const queryClient = new QueryClient()
+        const cancelQueries = vi.spyOn(queryClient, "cancelQueries")
+        const detection = renderHook(
+            () => useSessionExpirationDetection(),
+            { wrapper: createWrapper(queryClient) }
+        )
+        detection.unmount()
+
+        reportSessionExpired()
+
+        expect(cancelQueries).not.toHaveBeenCalled()
     })
 })

@@ -55,6 +55,17 @@ function NotificationSocketHarness({ onClient }: { onClient?: (client: QueryClie
     return null
 }
 
+function ConnectionStateHarness({
+    onRender,
+}: {
+    onRender: (client: QueryClient, isConnected: boolean) => void
+}) {
+    const client = useQueryClient()
+    const { isConnected } = useNotificationSocket()
+    onRender(client, isConnected)
+    return null
+}
+
 describe("useNotificationSocket", () => {
     beforeEach(() => {
         MockWebSocket.instances = []
@@ -132,5 +143,102 @@ describe("useNotificationSocket", () => {
         })
 
         expect(MockWebSocket.instances).toHaveLength(1)
+    })
+
+    it("reconnects at once without backoff or a disconnected state when the server recycles the socket", () => {
+        vi.useFakeTimers()
+        // An earlier rejected handshake suppresses reconnects for 5 minutes.
+        vi.setSystemTime(Date.now() + 60 * 60 * 1000)
+        let client: QueryClient | undefined
+        const states: boolean[] = []
+        render(
+            <ConnectionStateHarness
+                onRender={(value, isConnected) => {
+                    client = value
+                    states.push(isConnected)
+                }}
+            />,
+        )
+        const first = MockWebSocket.instances[0]
+        if (!first || !client) {
+            throw new Error("Harness did not mount")
+        }
+        const invalidate = vi.spyOn(client, "invalidateQueries")
+
+        act(() => {
+            first.onopen?.()
+        })
+        expect(invalidate).not.toHaveBeenCalled()
+        states.length = 0
+
+        act(() => {
+            vi.advanceTimersByTime(10_000)
+            first.close(4000, "Connection max age reached")
+        })
+
+        expect(MockWebSocket.instances).toHaveLength(2)
+        const second = MockWebSocket.instances[1]
+        act(() => {
+            second?.onopen?.()
+        })
+        expect(states).not.toContain(false)
+        // Pushes during the gap are lost; the reconnect reloads notification queries.
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["notifications"] })
+
+        // Repeated recycles never grow a delay.
+        act(() => {
+            vi.advanceTimersByTime(10_000)
+            second?.close(4000, "Connection max age reached")
+        })
+        expect(MockWebSocket.instances).toHaveLength(3)
+    })
+
+    it("takes the backoff path when a recycle close comes before the socket age floor", () => {
+        vi.useFakeTimers()
+        // An earlier rejected handshake suppresses reconnects for 5 minutes.
+        vi.setSystemTime(Date.now() + 60 * 60 * 1000)
+        render(<NotificationSocketHarness />)
+        const ws = MockWebSocket.instances[0]
+        if (!ws) {
+            throw new Error("WebSocket instance was not created")
+        }
+
+        act(() => {
+            ws.onopen?.()
+            ws.close(4000, "Connection max age reached")
+        })
+        expect(MockWebSocket.instances).toHaveLength(1)
+
+        act(() => {
+            vi.advanceTimersByTime(2_999)
+        })
+        expect(MockWebSocket.instances).toHaveLength(1)
+
+        act(() => {
+            vi.advanceTimersByTime(1)
+        })
+        expect(MockWebSocket.instances).toHaveLength(2)
+    })
+
+    it("keeps backoff for an abnormal close after the socket opened", () => {
+        vi.useFakeTimers()
+        // An earlier rejected handshake suppresses reconnects for 5 minutes.
+        vi.setSystemTime(Date.now() + 60 * 60 * 1000)
+        render(<NotificationSocketHarness />)
+        const ws = MockWebSocket.instances[0]
+        if (!ws) {
+            throw new Error("WebSocket instance was not created")
+        }
+
+        act(() => {
+            ws.onopen?.()
+            ws.close(1006, "")
+        })
+        expect(MockWebSocket.instances).toHaveLength(1)
+
+        act(() => {
+            vi.advanceTimersByTime(3000)
+        })
+        expect(MockWebSocket.instances).toHaveLength(2)
     })
 })

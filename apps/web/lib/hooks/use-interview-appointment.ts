@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import * as appointmentApi from "@/lib/api/interview-appointment"
 import { surrogateKeys } from "@/lib/hooks/use-surrogates"
 import { appointmentKeys } from "@/lib/hooks/use-appointments"
+import { pollingInterval } from "@/lib/query-polling"
 
 export const interviewAppointmentKeys = {
     detail: surrogateKeys.interviewAppointment,
@@ -37,11 +38,11 @@ export function useInterviewAppointment(surrogateId: string) {
         queryFn: () => appointmentApi.getInterviewAppointment(surrogateId),
         enabled: Boolean(surrogateId),
         retry: false,
-        refetchInterval: (query) =>
+        refetchInterval: pollingInterval((query) =>
             (query.state.data?.appointment?.scheduling?.google_sync.state
                 ?? query.state.data?.external_sync_status) === "pending"
                 ? 2_000
-                : 30_000,
+                : 30_000),
     })
 }
 

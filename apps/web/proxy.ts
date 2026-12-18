@@ -6,7 +6,7 @@ import {
     RECORD_NOT_FOUND_PATH,
     type RecordNotFoundKind,
 } from './lib/record-not-found';
-import { buildServerApiHeaders } from './lib/server-api-headers';
+import { buildServerApiHeaders, buildServerSessionApiHeaders } from './lib/server-api-headers';
 
 const PLATFORM_BASE_DOMAIN =
     process.env.PLATFORM_BASE_DOMAIN || 'surrogacyforce.com';
@@ -278,20 +278,9 @@ async function enforceRouteResourceHardFail(
         return createNotFoundRewrite(request, recordKind);
     }
 
-    const headers = buildServerApiHeaders(request.headers, {
+    const headers = buildServerSessionApiHeaders(request.headers, {
         'Content-Type': 'application/json',
     });
-    const cookie = request.headers.get('cookie');
-    if (cookie) {
-        headers.set('cookie', cookie);
-    }
-
-    for (const headerName of ['x-org-id', 'x-org-slug', 'x-org-name']) {
-        const value = request.headers.get(headerName);
-        if (value) {
-            headers.set(headerName, value);
-        }
-    }
 
     try {
         const controller = new AbortController();

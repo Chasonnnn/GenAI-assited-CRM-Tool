@@ -57,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fetchUser = async ({ showLoading = true }: { showLoading?: boolean } = {}) => {
         if (showLoading) setIsLoading(true);
         setError(null);
-        const result = await api.get<User>('/auth/me').then((data) => ({
+        const result = await api.get<User>('/auth/me', { expectUnauthorized: true }).then((data) => ({
             status: 'success' as const,
             data,
         })).catch((err: unknown) => ({

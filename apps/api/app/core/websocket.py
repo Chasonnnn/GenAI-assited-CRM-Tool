@@ -9,6 +9,8 @@ import asyncio
 import json
 import logging
 import os
+import random
+from functools import lru_cache
 from uuid import UUID, uuid4
 
 from fastapi import WebSocket
@@ -19,6 +21,45 @@ logger = logging.getLogger(__name__)
 
 WEBSOCKET_EVENT_CHANNEL = "websocket_events"
 WEBSOCKET_INSTANCE_ID = os.getenv("WEBSOCKET_INSTANCE_ID") or os.getenv("HOSTNAME") or str(uuid4())
+
+# Connection lifetime contract with the web client and the platform request timeout:
+# the server closes each socket with this code before the age limit, so the platform
+# (Cloud Run, request timeout 300 s) never cuts it. Clients reconnect at once on this code.
+# Keep the platform request timeout above the age limit.
+MAX_AGE_CLOSE_CODE = 4000
+MAX_AGE_CLOSE_REASON = "Connection max age reached"
+MAX_CONNECTION_AGE_ENV = "WEBSOCKET_MAX_CONNECTION_AGE_SECONDS"
+DEFAULT_MAX_CONNECTION_AGE_SECONDS = 270
+MIN_MAX_CONNECTION_AGE_SECONDS = 30
+# Sockets opened together (after a deploy) close spread over the last 10% of the limit.
+MAX_CONNECTION_AGE_JITTER = 0.1
+
+
+def max_connection_age_seconds() -> int:
+    """Configured socket age limit; an invalid value falls back to the default."""
+    return _parse_max_connection_age(os.getenv(MAX_CONNECTION_AGE_ENV, "").strip())
+
+
+@lru_cache(maxsize=8)
+def _parse_max_connection_age(raw: str) -> int:
+    # Cached per raw value: an invalid setting warns once per process, not once per socket.
+    if not raw:
+        return DEFAULT_MAX_CONNECTION_AGE_SECONDS
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning(
+            "websocket_max_connection_age_invalid",
+            extra={"event": "websocket_max_connection_age_invalid"},
+        )
+        return DEFAULT_MAX_CONNECTION_AGE_SECONDS
+    return max(MIN_MAX_CONNECTION_AGE_SECONDS, value)
+
+
+def connection_close_after_seconds() -> float:
+    """Age at which the server closes one socket: the limit minus up to 10% jitter."""
+    limit = max_connection_age_seconds()
+    return limit * (1 - random.uniform(0, MAX_CONNECTION_AGE_JITTER))  # noqa: S311
 
 
 class ConnectionManager:

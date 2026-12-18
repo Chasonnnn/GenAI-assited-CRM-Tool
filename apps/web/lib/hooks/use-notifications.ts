@@ -3,6 +3,7 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { pollingInterval } from '@/lib/query-polling'
 import {
     getNotifications,
     getNotificationCounts,
@@ -43,7 +44,7 @@ export function useNotifications(options?: NotificationListQueryOptions) {
         queryKey: notificationKeys.list(apiOptions),
         queryFn: () => getNotifications(apiOptions),
         staleTime: 30 * 1000, // 30 seconds
-        refetchInterval: refetch_interval_ms,
+        refetchInterval: pollingInterval(refetch_interval_ms),
         enabled,
     })
 }
@@ -55,7 +56,7 @@ export function useNotificationCounts() {
         queryKey: notificationKeys.count(),
         queryFn: getNotificationCounts,
         staleTime: 30 * 1000, // 30 seconds
-        refetchInterval: (query) => (query.state.status === "error" ? false : 60 * 1000),
+        refetchInterval: pollingInterval(60 * 1000),
     })
 }
 

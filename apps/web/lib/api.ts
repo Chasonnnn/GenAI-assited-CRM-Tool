@@ -6,6 +6,7 @@
 import { getCsrfHeaders } from '@/lib/csrf';
 import { getApiBase } from '@/lib/api-base';
 import { toast } from '@/components/ui/toast';
+import { reportSessionExpired } from '@/lib/session-expiry';
 
 const API_BASE = getApiBase();
 
@@ -80,6 +81,8 @@ export function parseApiValidationIssues(payload: unknown): ApiValidationIssue[]
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {
     body?: unknown;
+    /** The call checks whether a session exists (the session probe), so a 401 is an answer, not an expired session. */
+    expectUnauthorized?: boolean;
 }
 
 function parseRetryAfter(header: string | null): number | null {
@@ -100,7 +103,7 @@ function parseRetryAfter(header: string | null): number | null {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    const { body, headers: customHeaders, ...rest } = options;
+    const { body, headers: customHeaders, expectUnauthorized = false, ...rest } = options;
 
     // Check if body is FormData - don't set Content-Type (browser sets multipart boundary)
     const isFormData = body instanceof FormData;
@@ -135,6 +138,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         toast.error(`Too many requests. ${waitMessage}`);
 
         throw new RateLimitError(retryAfterSeconds);
+    }
+
+    if (response.status === 401 && !expectUnauthorized) {
+        reportSessionExpired();
     }
 
     if (!response.ok) {

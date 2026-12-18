@@ -3,6 +3,7 @@
  */
 
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { pollingInterval } from '@/lib/query-polling';
 import * as surrogatesApi from '../api/surrogates';
 import type { SurrogateCreatedDatesParams, SurrogateListParams } from '../api/surrogates';
 import { matchKeys } from '../queries/matches';
@@ -78,7 +79,7 @@ export function useSurrogateStats(params: surrogatesApi.SurrogateStatsParams = {
         queryKey: [...surrogateKeys.stats(), params] as const,
         queryFn: () => surrogatesApi.getSurrogateStats(params),
         staleTime: 30 * 1000, // 30 seconds
-        refetchInterval: (query) => (query.state.status === 'error' ? false : 60 * 1000),
+        refetchInterval: pollingInterval(60 * 1000),
     });
 }
 
