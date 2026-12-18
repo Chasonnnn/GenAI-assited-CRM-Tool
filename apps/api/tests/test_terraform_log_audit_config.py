@@ -1,0 +1,82 @@
+"""Terraform settings from the December 2026 production log audit.
+
+These tests read the Terraform files as text, as the other Terraform tests do.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+TERRAFORM = ROOT / "infra" / "terraform"
+
+
+def _read(name: str) -> str:
+    return (TERRAFORM / name).read_text()
+
+
+def _block(content: str, start: str) -> str:
+    """Return one top-level HCL block that starts with `start`."""
+    index = content.find(start)
+    assert index != -1, f"Missing block: {start}"
+    depth = 0
+    for offset, char in enumerate(content[index:]):
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return content[index : index + offset + 1]
+    raise AssertionError(f"Unclosed block: {start}")
+
+
+def _variable_default(name: str) -> str:
+    block = _block(_read("variables.tf"), f'variable "{name}" {{')
+    match = re.search(r"^\s*default\s*=\s*(.+)$", block, re.MULTILINE)
+    assert match, f"variable {name} has no default"
+    return match.group(1).strip()
+
+
+def _ignore_changes(block: str) -> str:
+    match = re.search(r"ignore_changes\s*=\s*\[(.*?)\n\s*\]", block, re.DOTALL)
+    assert match, "missing lifecycle.ignore_changes"
+    return match.group(1)
+
+
+def _api_service() -> str:
+    return _block(_read("cloudrun.tf"), 'resource "google_cloud_run_v2_service" "api" {')
+
+
+# I1: CPU for crm-api ---------------------------------------------------------
+
+
+def test_api_cpu_is_always_allocated_with_startup_boost() -> None:
+    api = _api_service()
+
+    assert "cpu_idle          = var.private_tracing_enabled ? false : var.api_cpu_idle" in api
+    assert "startup_cpu_boost = var.api_startup_cpu_boost" in api
+    assert _variable_default("api_cpu_idle") == "false"
+    assert _variable_default("api_startup_cpu_boost") == "true"
+
+
+def test_worker_and_web_cpu_settings_are_unchanged() -> None:
+    cloudrun = _read("cloudrun.tf")
+    web = _block(cloudrun, 'resource "google_cloud_run_v2_service" "web" {')
+    worker = _block(cloudrun, 'resource "google_cloud_run_v2_service" "worker" {')
+
+    assert "cpu_idle = var.run_cpu_idle" in web
+    assert "startup_cpu_boost" not in web
+    assert "cpu_idle = var.worker_cpu_idle" in worker
+    assert _variable_default("worker_cpu_idle") == "false"
+
+
+def test_release_deploys_do_not_override_api_cpu_settings() -> None:
+    build = (ROOT / "cloudbuild" / "api.yaml").read_text()
+
+    for flag in ("--cpu-throttling", "--no-cpu-throttling", "--cpu-boost", "--no-cpu-boost"):
+        assert flag not in build
+    ignored = _ignore_changes(_api_service())
+    assert "template[0].containers[0].image," in ignored
+    assert "resources" not in ignored
+    assert "timeout" not in ignored

@@ -435,7 +435,19 @@ variable "web_memory" {
 }
 
 variable "run_cpu_idle" {
-  description = "Whether Cloud Run should throttle CPU when idle (CPU allocated only during request handling)."
+  description = "Whether Cloud Run should throttle CPU of the web service when idle (CPU allocated only during request handling). The API uses api_cpu_idle."
+  type        = bool
+  default     = true
+}
+
+variable "api_cpu_idle" {
+  description = "Whether Cloud Run should throttle CPU of the API service when idle. Keep false: the API runs background work and must answer health checks between requests."
+  type        = bool
+  default     = false
+}
+
+variable "api_startup_cpu_boost" {
+  description = "Give the API service extra CPU while an instance starts, to shorten cold starts."
   type        = bool
   default     = true
 }

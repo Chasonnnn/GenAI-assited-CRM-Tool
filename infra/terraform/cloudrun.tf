@@ -37,8 +37,12 @@ resource "google_cloud_run_v2_service" "api" {
           cpu    = var.api_cpu
           memory = var.api_memory
         }
-        # Export batches must drain after a response, even when no new request arrives.
-        cpu_idle = var.private_tracing_enabled ? false : var.run_cpu_idle
+        # CPU stays allocated between requests: background tasks, health answers and
+        # trace export batches must run when no request is in flight. On a throttled
+        # idle min-instance the API missed liveness checks and took 29-35 s to start
+        # (production log audit, December 2026). Startup boost shortens cold starts.
+        cpu_idle          = var.private_tracing_enabled ? false : var.api_cpu_idle
+        startup_cpu_boost = var.api_startup_cpu_boost
       }
 
       ports {
