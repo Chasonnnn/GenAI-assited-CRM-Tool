@@ -80,3 +80,19 @@ def test_release_deploys_do_not_override_api_cpu_settings() -> None:
     assert "template[0].containers[0].image," in ignored
     assert "resources" not in ignored
     assert "timeout" not in ignored
+
+
+# I2: Cloud SQL maintenance ---------------------------------------------------
+
+
+def test_cloud_sql_has_low_traffic_maintenance_window_on_stable_track() -> None:
+    instance = _block(_read("cloudsql.tf"), 'resource "google_sql_database_instance" "crm" {')
+
+    assert "maintenance_window {" in instance
+    assert "day          = var.database_maintenance_day" in instance
+    assert "hour         = var.database_maintenance_hour" in instance
+    assert "update_track = var.database_maintenance_update_track" in instance
+    # Sunday 08:00 UTC: 03:00 Eastern / 00:00 Pacific in winter.
+    assert _variable_default("database_maintenance_day") == "7"
+    assert _variable_default("database_maintenance_hour") == "8"
+    assert _variable_default("database_maintenance_update_track") == '"stable"'

@@ -369,6 +369,39 @@ variable "backup_start_time" {
   default     = "03:00"
 }
 
+variable "database_maintenance_day" {
+  description = "Cloud SQL maintenance window day of week, 1 (Monday) to 7 (Sunday)."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.database_maintenance_day >= 1 && var.database_maintenance_day <= 7 && floor(var.database_maintenance_day) == var.database_maintenance_day
+    error_message = "database_maintenance_day must be an integer from 1 (Monday) to 7 (Sunday)."
+  }
+}
+
+variable "database_maintenance_hour" {
+  description = "Cloud SQL maintenance window start hour in UTC (0-23). The default, 08:00 UTC, is 03:00 Eastern and 00:00 Pacific in winter."
+  type        = number
+  default     = 8
+
+  validation {
+    condition     = var.database_maintenance_hour >= 0 && var.database_maintenance_hour <= 23 && floor(var.database_maintenance_hour) == var.database_maintenance_hour
+    error_message = "database_maintenance_hour must be an integer from 0 to 23."
+  }
+}
+
+variable "database_maintenance_update_track" {
+  description = "Cloud SQL maintenance timing: canary (7-14 days after notice), stable (15-21 days), or week5 (35-42 days)."
+  type        = string
+  default     = "stable"
+
+  validation {
+    condition     = contains(["canary", "stable", "week5"], var.database_maintenance_update_track)
+    error_message = "database_maintenance_update_track must be canary, stable, or week5."
+  }
+}
+
 variable "enable_pitr" {
   description = "Enable point-in-time recovery for Cloud SQL."
   type        = bool
