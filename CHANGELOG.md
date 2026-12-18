@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.91.92](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/compare/surrogacy-crm-platform-v0.91.91...surrogacy-crm-platform-v0.91.92) (2026-12-18)
+
+
+### Bug Fixes
+
+* use non-capturing groups in the Cloud Armor deny patterns ([#886](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/886)) ([6c1752e](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/6c1752ef9532f7f2918dacb98ade4cac0871d958))
+
 ## [0.91.91](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/compare/surrogacy-crm-platform-v0.91.90...surrogacy-crm-platform-v0.91.91) (2026-12-18)
 
 
