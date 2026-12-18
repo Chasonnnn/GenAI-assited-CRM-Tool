@@ -1098,9 +1098,12 @@ async def test_meta_crm_dataset_job_handler_posts_dataset_payload(monkeypatch, d
 
     assert captured["url"] == (
         f"https://graph.facebook.com/{app_settings.META_API_VERSION}/1428122951556949/events"
-        "?access_token=meta-token"
     )
+    assert "meta-token" not in str(captured["url"])
+    assert captured["json"]["access_token"] == "meta-token"
     assert captured["json"]["data"][0]["user_data"]["lead_id"] == "1559954882011881"
+    db.refresh(job)
+    assert "access_token" not in str(job.payload)
     db.refresh(monitor_event)
     assert monitor_event.provider_response_json["status_code"] == 200
     assert monitor_event.provider_response_json["body"] == {"events_received": 1}

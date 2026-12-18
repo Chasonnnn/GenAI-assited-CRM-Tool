@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.encryption import decrypt_token, encrypt_token
 from app.db.models import MetaOAuthConnection
-from app.services.meta_api import compute_appsecret_proof
+from app.services.meta_api import compute_appsecret_proof, graph_auth_headers
 
 logger = logging.getLogger(__name__)
 
@@ -169,13 +169,12 @@ async def get_user_info(token: str) -> dict:
     proof = compute_appsecret_proof(token)
     url = f"{_graph_base()}/me"
     params = {
-        "access_token": token,
         "appsecret_proof": proof,
         "fields": "id,name",
     }
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.get(url, params=params)
+        response = await client.get(url, params=params, headers=graph_auth_headers(token))
         response.raise_for_status()
         return response.json()
 
@@ -191,13 +190,14 @@ async def debug_token(token: str) -> list[str]:
         List of granted scope strings
     """
     url = f"{_graph_base()}/debug_token"
-    params = {
-        "input_token": token,
-        "access_token": f"{settings.META_APP_ID}|{settings.META_APP_SECRET.get_secret_value()}",
-    }
+    # Meta documents input_token only as a query parameter of this GET:
+    # https://developers.facebook.com/docs/graph-api/reference/debug_token
+    # The app token (app id|app secret) authenticates the call in the header.
+    params = {"input_token": token}
+    app_token = f"{settings.META_APP_ID}|{settings.META_APP_SECRET.get_secret_value()}"
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.get(url, params=params)
+        response = await client.get(url, params=params, headers=graph_auth_headers(app_token))
         response.raise_for_status()
         data = response.json()
         return data.get("data", {}).get("scopes", [])
@@ -242,7 +242,6 @@ async def fetch_user_ad_accounts(token: str, cursor: str | None = None) -> Pagin
     proof = compute_appsecret_proof(token)
     url = f"{_graph_base()}/me/adaccounts"
     params = {
-        "access_token": token,
         "appsecret_proof": proof,
         "fields": "id,name,account_status,business_name",
         "limit": 100,
@@ -251,7 +250,7 @@ async def fetch_user_ad_accounts(token: str, cursor: str | None = None) -> Pagin
         params["after"] = cursor
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.get(url, params=params)
+        response = await client.get(url, params=params, headers=graph_auth_headers(token))
         response.raise_for_status()
         data = response.json()
 
@@ -282,7 +281,6 @@ async def fetch_user_pages(token: str, cursor: str | None = None) -> PaginatedRe
     proof = compute_appsecret_proof(token)
     url = f"{_graph_base()}/me/accounts"
     params = {
-        "access_token": token,
         "appsecret_proof": proof,
         "fields": "id,name,access_token,tasks",
         "limit": 100,
@@ -291,7 +289,7 @@ async def fetch_user_pages(token: str, cursor: str | None = None) -> PaginatedRe
         params["after"] = cursor
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.get(url, params=params)
+        response = await client.get(url, params=params, headers=graph_auth_headers(token))
         response.raise_for_status()
         data = response.json()
 
@@ -330,14 +328,13 @@ async def subscribe_page_to_leadgen(page_token: str, page_id: str) -> bool:
     """
     proof = compute_appsecret_proof(page_token)
     url = f"{_graph_base()}/{page_id}/subscribed_apps"
-    params = {
-        "access_token": page_token,
+    data = {
         "appsecret_proof": proof,
         "subscribed_fields": "leadgen",
     }
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.post(url, params=params)
+        response = await client.post(url, data=data, headers=graph_auth_headers(page_token))
 
         # Handle already-subscribed case (returns success)
         if response.status_code == 200:

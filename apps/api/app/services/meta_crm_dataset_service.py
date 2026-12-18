@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from urllib.parse import quote
 from uuid import UUID
 
 import httpx
@@ -938,12 +937,12 @@ async def process_job(db: Session, job) -> None:
         _skip_job_delivery(db, job=job, reason="stale_meta_lead")
         return
 
-    url = (
-        f"{META_GRAPH_BASE_URL}/{settings.META_API_VERSION}/{current_dataset_id}/events"
-        f"?access_token={quote(access_token, safe='')}"
-    )
+    url = f"{META_GRAPH_BASE_URL}/{settings.META_API_VERSION}/{current_dataset_id}/events"
+    # The Conversions API takes access_token as a request body field
+    # (https://developers.facebook.com/docs/marketing-api/conversions-api/using-the-api/),
+    # so no URL carries it. The stored job payload never holds the token.
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.post(url, json=body)
+        response = await client.post(url, json={**body, "access_token": access_token})
     try:
         provider_payload = response.json()
     except Exception:
