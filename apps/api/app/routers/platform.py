@@ -39,7 +39,6 @@ from app.core.deps import (
 )
 from app.core.rate_limit import limiter
 from app.db.enums import Role
-from app.routers.upload_size import upload_file_size
 from app.schemas.email import (
     EmailBodyDesign,
     EmailTemplatePreviewResponse,
@@ -75,7 +74,7 @@ from app.services import (
     storage_url_service,
 )
 from app.services import platform_template_write_service as template_writes
-from app.utils.file_upload import content_length_exceeds_limit
+from app.utils.file_upload import content_length_exceeds_limit, upload_file_size
 
 router = APIRouter(prefix="/platform", tags=["platform"])
 logger = logging.getLogger(__name__)

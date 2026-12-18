@@ -17,7 +17,6 @@ from app.core.deps import (
 )
 from app.core.policies import POLICIES
 from app.db.enums import Role
-from app.routers.upload_size import upload_file_size
 from app.schemas.auth import UserSession
 from app.services import (
     activity_service,
@@ -27,7 +26,7 @@ from app.services import (
     match_work_service,
     record_access_service,
 )
-from app.utils.file_upload import content_length_exceeds_limit
+from app.utils.file_upload import content_length_exceeds_limit, upload_file_size
 
 csrf_header_dependency = require_csrf_header
 

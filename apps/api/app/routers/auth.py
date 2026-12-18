@@ -31,7 +31,6 @@ from app.core.security import (
     generate_oauth_nonce,
     generate_oauth_state,
 )
-from app.routers.upload_size import upload_file_size
 from app.schemas.auth import MeResponse, SessionResponse, UserSession
 from app.services import (
     auth_callback_service,
@@ -43,7 +42,7 @@ from app.services import (
     storage_url_service,
     user_service,
 )
-from app.utils.file_upload import content_length_exceeds_limit
+from app.utils.file_upload import content_length_exceeds_limit, upload_file_size
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)

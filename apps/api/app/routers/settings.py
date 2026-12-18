@@ -31,7 +31,6 @@ from app.core.deps import (
     require_permission,
 )
 from app.core.policies import POLICIES
-from app.routers.upload_size import upload_file_size
 from app.schemas.auth import UserSession
 from app.services import (
     intelligent_suggestions_service,
@@ -40,7 +39,7 @@ from app.services import (
     org_service,
     signature_template_service,
 )
-from app.utils.file_upload import content_length_exceeds_limit
+from app.utils.file_upload import content_length_exceeds_limit, upload_file_size
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 

@@ -39,7 +39,6 @@ from app.core.permissions import PermissionKey as P
 from app.core.safe_errors import provider_error_message
 from app.core.surrogate_access import can_modify_surrogate, check_surrogate_access
 from app.db.enums import Role
-from app.routers.upload_size import upload_file_size
 from app.schemas.auth import UserSession
 from app.schemas.interview import (
     AllInterviewsSummaryResponse,
@@ -68,7 +67,7 @@ from app.services import (
     pdf_export_service,
     surrogate_service,
 )
-from app.utils.file_upload import content_length_exceeds_limit
+from app.utils.file_upload import content_length_exceeds_limit, upload_file_size
 from app.utils.sse import STREAM_HEADERS, format_sse, sse_preamble
 
 router = APIRouter(tags=["interviews"])

@@ -26,16 +26,20 @@ def content_length_exceeds_limit(
     return content_length > (max_size_bytes + overhead_bytes)
 
 
+def upload_file_size(file: UploadFile) -> int:
+    """Return the spooled upload size without reading it into memory.
+
+    Call this from `def` routes, which already run in the threadpool.
+    """
+    stream = file.file
+    original_pos = stream.tell()
+    try:
+        stream.seek(0, SEEK_END)
+        return stream.tell()
+    finally:
+        stream.seek(original_pos)
+
+
 async def get_upload_file_size(file: UploadFile) -> int:
-    """Read size from the underlying file object without loading into memory."""
-
-    def _get_size() -> int:
-        stream = file.file
-        original_pos = stream.tell()
-        try:
-            stream.seek(0, SEEK_END)
-            return stream.tell()
-        finally:
-            stream.seek(original_pos)
-
-    return await run_in_threadpool(_get_size)
+    """Return the upload size from an `async def` route without blocking the loop."""
+    return await run_in_threadpool(upload_file_size, file)
