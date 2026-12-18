@@ -3,6 +3,7 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { pollingInterval } from '@/lib/query-polling';
 import * as interviewsApi from '../api/interviews';
 import type {
     InterviewCreatePayload,
@@ -55,7 +56,7 @@ export function useInterview(
         queryKey: interviewKeys.detail(interviewId),
         queryFn: () => interviewsApi.getInterview(interviewId),
         enabled: !!interviewId,
-        refetchInterval: options.pollWhileTranscribing ? 5_000 : false,
+        refetchInterval: pollingInterval(options.pollWhileTranscribing ? 5_000 : false),
         refetchIntervalInBackground: options.pollWhileTranscribing ?? false,
     });
 }
@@ -112,13 +113,13 @@ export function useInterviewAttachments(interviewId: string) {
         queryKey: interviewKeys.attachments(interviewId),
         queryFn: () => interviewsApi.listAttachments(interviewId),
         enabled: !!interviewId,
-        refetchInterval: (query) => {
+        refetchInterval: pollingInterval((query) => {
             const data = query.state.data;
             const hasPending = data?.some((att) =>
                 ["pending", "processing"].includes(att.transcription_status || "")
             );
             return hasPending ? 3000 : false;
-        },
+        }),
     });
 }
 
@@ -130,10 +131,10 @@ export function useTranscriptionStatus(interviewId: string, attachmentId: string
         queryKey: interviewKeys.transcription(interviewId, attachmentId),
         queryFn: () => interviewsApi.getTranscriptionStatus(interviewId, attachmentId),
         enabled: !!interviewId && !!attachmentId,
-        refetchInterval: (query) => {
+        refetchInterval: pollingInterval((query) => {
             const status = query.state.data?.status;
             return status === 'pending' || status === 'processing' ? 3000 : false;
-        },
+        }),
     });
 }
 

@@ -8,6 +8,7 @@ import { AIChatDrawerHost } from "@/components/ai/AIChatDrawerHost"
 import { AIFloatingButton } from "@/components/ai/AIFloatingButton"
 import { OfflineBanner } from "@/components/offline-banner"
 import { SessionExpiredDialog } from "@/components/session-expired-dialog"
+import { useSessionExpirationDetection } from "@/lib/hooks/use-session-expiration-detection"
 
 // Dynamic import with SSR disabled to prevent hydration mismatch from Base UI's ID generation
 const AppSidebar = dynamic(
@@ -50,6 +51,7 @@ export default function AppShellClient({
 }) {
   const { user, isLoading } = useAuth();
   const pathname = usePathname();
+  const isSessionExpired = useSessionExpirationDetection();
 
   const shouldRedirectToWelcome =
     !!user &&
@@ -57,6 +59,11 @@ export default function AppShellClient({
     !user.profile_complete &&
     pathname !== "/welcome" &&
     !(user.mfa_required && !user.mfa_verified)
+
+  // Unmount the signed-in tree so its polls, sockets and retries stop.
+  if (isSessionExpired) {
+    return <SessionExpiredDialog />;
+  }
 
   // Show loading state while checking auth
   if (isLoading) {
@@ -90,7 +97,6 @@ export default function AppShellClient({
   return (
     <>
       <OfflineBanner />
-      <SessionExpiredDialog />
       <AppSidebar>{inner}</AppSidebar>
     </>
   )

@@ -17,6 +17,8 @@ describe("getServerRouteResourceStatus", () => {
         mockHeaders.mockResolvedValue(
             new Headers({
                 cookie: "crm_session=session-token",
+                host: "ewi.surrogacyforce.com",
+                "x-forwarded-proto": "https",
                 "x-org-id": "org-1",
                 "x-org-slug": "ewi",
                 "x-org-name": "EWI",
@@ -64,6 +66,17 @@ describe("getServerRouteResourceStatus", () => {
         const requestHeaders = init?.headers as Headers
         expect(requestHeaders.get("cookie")).toBe("crm_session=session-token")
         expect(requestHeaders.get("x-org-id")).toBe("org-1")
+    })
+
+    it("sends the tenant page origin, as the browser does, so the API accepts the session on its shared host", async () => {
+        // Without Origin, the API host check answers 403 "Session invalid for this domain".
+        const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ id: "match-1" }))
+
+        await fetchServerRouteResource("/matches/match-1")
+
+        const [, init] = fetchSpy.mock.calls[0] ?? []
+        const requestHeaders = init?.headers as Headers
+        expect(requestHeaders.get("origin")).toBe("https://ewi.surrogacyforce.com")
     })
 
     it("preserves upstream status for server-owned route decisions", async () => {

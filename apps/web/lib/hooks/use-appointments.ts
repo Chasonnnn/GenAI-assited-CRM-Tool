@@ -3,6 +3,7 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { pollingInterval } from '@/lib/query-polling';
 import { toast } from '@/components/ui/toast';
 import * as appointmentsApi from '../api/appointments';
 
@@ -160,10 +161,10 @@ export function useAppointments(
         queryKey: appointmentKeys.list(params),
         queryFn: () => appointmentsApi.getAppointments(params),
         enabled: options?.enabled ?? true,
-        refetchInterval: (query) =>
+        refetchInterval: pollingInterval((query) =>
             query.state.data?.items.some((item) => item.scheduling?.google_sync.state === 'pending')
                 ? 2_000
-                : false,
+                : false),
     });
 }
 
@@ -172,8 +173,8 @@ export function useAppointment(appointmentId: string) {
         queryKey: appointmentKeys.detail(appointmentId),
         queryFn: () => appointmentsApi.getAppointment(appointmentId),
         enabled: !!appointmentId,
-        refetchInterval: (query) =>
-            query.state.data?.scheduling?.google_sync.state === 'pending' ? 2_000 : false,
+        refetchInterval: pollingInterval((query) =>
+            query.state.data?.scheduling?.google_sync.state === 'pending' ? 2_000 : false),
     });
 }
 
@@ -576,7 +577,7 @@ export function useGoogleCalendarEvents(
         enabled: (options?.enabled ?? true) && !!dateStart && !!dateEnd,
         // Keep Google events near-real-time when users update calendars outside the app.
         staleTime: 15 * 1000,
-        refetchInterval: 30 * 1000,
+        refetchInterval: pollingInterval(30 * 1000),
         refetchIntervalInBackground: true,
         refetchOnWindowFocus: "always",
     });

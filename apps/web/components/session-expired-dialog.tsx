@@ -11,24 +11,15 @@ import {
     AlertDialogMedia,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { useSessionExpirationDetection } from "@/lib/hooks/use-session-expiration-detection"
 
 function redirectToLogin() {
     window.location.href = "/login"
 }
 
-/**
- * Session expiration detection dialog.
- *
- * Subscribes to TanStack Query cache events and detects 401 errors,
- * which indicate the user's session has expired. Shows a modal dialog
- * prompting the user to log in again.
- */
+/** Shown once by the app shell after an authenticated call returns 401. */
 export function SessionExpiredDialog() {
-    const isExpired = useSessionExpirationDetection()
-
     return (
-        <AlertDialog open={isExpired}>
+        <AlertDialog open>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogMedia className="bg-amber-500/10">

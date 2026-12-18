@@ -219,6 +219,24 @@ describe('proxy hard-fail behavior', () => {
         expect(response.headers.get('x-middleware-rewrite')).toBeNull()
     })
 
+    it('sends the session cookie and the tenant page origin on route-resource lookups', async () => {
+        // The API accepts a session on its shared host only with the tenant Origin; without it the
+        // match lookup got 403 for users who could open the match in the browser.
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ id: 'match' }))
+
+        await proxy(
+            createRequest('http://localhost:3000/intended-parents/matches/00000000-0000-0000-0000-000000000000', {
+                host: 'localhost:3000',
+                cookie: 'crm_session=test-token',
+            }) as never,
+        )
+
+        const [, init] = fetchSpy.mock.calls[0] ?? []
+        const headers = init?.headers as Headers
+        expect(headers.get('cookie')).toBe('crm_session=test-token')
+        expect(headers.get('origin')).toBe('https://localhost:3000')
+    })
+
     it('sets dynamic no-store frame policy headers for embed form documents', async () => {
         vi.spyOn(globalThis, 'fetch').mockResolvedValue(
             Response.json({

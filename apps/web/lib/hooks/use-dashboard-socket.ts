@@ -3,7 +3,7 @@
  * 
  * Connects to /ws/notifications and listens for 'stats_update' messages.
  * Updates React Query cache when new stats are received.
- * Includes auto-reconnect with exponential backoff.
+ * Reconnects at once when the server recycles the socket, else with exponential backoff.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -11,10 +11,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { surrogateKeys } from './use-surrogates';
 import { useAuth } from '@/lib/auth-context';
 import { getWebSocketUrl } from '@/lib/websocket-url';
+import {
+    AUTH_CLOSE_CODES,
+    MIN_RECYCLE_SOCKET_AGE_MS,
+    SERVER_RECYCLE_CLOSE_CODE,
+} from '@/lib/realtime-close-codes';
 
 const MAX_RECONNECT_DELAY = 30000; // 30 seconds max
 const INITIAL_RECONNECT_DELAY = 1000; // Start with 1 second
-const AUTH_CLOSE_CODES = new Set([4001, 4003]);
 const ABNORMAL_CLOSE_CODE = 1006;
 const HANDSHAKE_RETRY_SUPPRESSION_MS = 5 * 60 * 1000;
 
@@ -43,6 +47,7 @@ export function useDashboardSocket(enabled: boolean = true) {
     const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const reconnectDelayRef = useRef(INITIAL_RECONNECT_DELAY);
     const errorLoggedRef = useRef(false);
+    const hasConnectedRef = useRef(false);
     const [isConnected, setIsConnected] = useState(false);
 
     // Keep connection alive with periodic pings
@@ -75,9 +80,11 @@ export function useDashboardSocket(enabled: boolean = true) {
             try {
                 const ws = new WebSocket(getWebSocketUrl('/ws/notifications'));
                 let hasOpened = false;
+                let openedAt = 0;
 
                 ws.onopen = () => {
                     hasOpened = true;
+                    openedAt = Date.now();
                     handshakeRetrySuppressedUntil = 0;
                     if (!isActiveRef.current || !enabled || !user) {
                         ws.close(1000, "Inactive");
@@ -86,6 +93,14 @@ export function useDashboardSocket(enabled: boolean = true) {
                     setIsConnected(true);
                     reconnectDelayRef.current = INITIAL_RECONNECT_DELAY; // Reset delay on successful connect
                     errorLoggedRef.current = false;
+                    // Stats pushed while no socket was open are lost; refetch the visible ones.
+                    if (hasConnectedRef.current) {
+                        void queryClient.invalidateQueries({
+                            queryKey: surrogateKeys.stats(),
+                            refetchType: 'active',
+                        });
+                    }
+                    hasConnectedRef.current = true;
                 };
 
                 ws.onmessage = (event) => {
@@ -132,10 +147,22 @@ export function useDashboardSocket(enabled: boolean = true) {
                 };
 
                 ws.onclose = (event) => {
-                    setIsConnected(false);
+                    const isServerRecycle = hasOpened
+                        && event.code === SERVER_RECYCLE_CLOSE_CODE
+                        && Date.now() - openedAt >= MIN_RECYCLE_SOCKET_AGE_MS;
+                    if (!isServerRecycle) {
+                        setIsConnected(false);
+                    }
                     wsRef.current = null;
 
                     if (!isActiveRef.current || !enabled || !user) {
+                        if (isServerRecycle) setIsConnected(false);
+                        return;
+                    }
+
+                    if (isServerRecycle) {
+                        reconnectDelayRef.current = INITIAL_RECONNECT_DELAY;
+                        connectSocket();
                         return;
                     }
 
