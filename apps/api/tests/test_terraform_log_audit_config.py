@@ -330,6 +330,12 @@ def test_cloud_armor_patterns_deny_audit_scanner_paths() -> None:
     assert allowed == []
 
 
+def test_cloud_armor_patterns_have_no_capture_groups() -> None:
+    """Cloud Armor rejects a rule whose regular expression has a capture group."""
+    patterns = _cloud_armor_patterns()
+    assert [pattern.pattern for pattern in patterns if pattern.groups] == []
+
+
 def test_no_application_route_matches_a_cloud_armor_deny_pattern() -> None:
     patterns = _cloud_armor_patterns()
     api_routes = _api_route_templates()

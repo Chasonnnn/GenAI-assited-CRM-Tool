@@ -8,7 +8,8 @@
 # Each pattern runs against the lower-cased request path, which excludes the
 # query string. The patterns are anchored and use character classes instead of
 # backslash escapes, so CEL string escaping cannot change them and RE2 partial
-# and full matching give the same result.
+# and full matching give the same result. Groups are non-capturing: Cloud Armor
+# rejects a rule whose pattern has a capture group.
 # apps/api/tests/test_terraform_log_audit_config.py proves that no route of
 # apps/web or apps/api matches a deny pattern. Run it after any change here.
 #
@@ -38,7 +39,7 @@ resource "google_compute_security_policy" "edge" {
     preview     = var.cloud_armor_preview
     match {
       expr {
-        expression = "request.path.lower().matches('^.*/[.](env|git|aws)([/._-].*)?$') || request.path.lower().matches('^.*/(credentials|secrets)[.]json$')"
+        expression = "request.path.lower().matches('^.*/[.](?:env|git|aws)(?:[/._-].*)?$') || request.path.lower().matches('^.*/(?:credentials|secrets)[.]json$')"
       }
     }
   }
@@ -50,7 +51,7 @@ resource "google_compute_security_policy" "edge" {
     preview     = var.cloud_armor_preview
     match {
       expr {
-        expression = "request.path.lower().matches('^.*[.](php[0-9]?|phtml)(/.*)?$') || request.path.lower().matches('^.*/wp-(admin|content|includes|json|login|config)([/._-].*)?$') || request.path.lower().matches('^.*/actuator(/.*)?$')"
+        expression = "request.path.lower().matches('^.*[.](?:php[0-9]?|phtml)(?:/.*)?$') || request.path.lower().matches('^.*/wp-(?:admin|content|includes|json|login|config)(?:[/._-].*)?$') || request.path.lower().matches('^.*/actuator(?:/.*)?$')"
       }
     }
   }
