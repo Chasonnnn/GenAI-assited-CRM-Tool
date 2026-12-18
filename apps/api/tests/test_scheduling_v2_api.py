@@ -452,7 +452,7 @@ async def test_google_calendar_v2_status_uses_current_tenant_binding_completion(
     monkeypatch.setattr(
         calendar_binding_service,
         "enqueue_binding_sync",
-        lambda _db, *, binding_id, **_kwargs: queued_binding_ids.append(binding_id) or object(),
+        lambda _db, *, binding_id, **_kwargs: queued_binding_ids.append(binding_id),
     )
 
     status_response = await authed_client.get("/integrations/google-calendar/status")
@@ -484,7 +484,7 @@ async def test_google_calendar_v2_status_uses_current_tenant_binding_completion(
 
 
 @pytest.mark.asyncio
-async def test_google_calendar_v2_sync_counts_only_newly_queued_bindings(
+async def test_google_calendar_v2_sync_twice_in_one_window_reports_the_calendar_queued(
     authed_client, db, test_org, test_auth, monkeypatch
 ):
     from app.db.models import Job
@@ -528,9 +528,10 @@ async def test_google_calendar_v2_sync_counts_only_newly_queued_bindings(
     assert first.status_code == 200, first.text
     assert first.json()["calendars_queued"] == 1
     assert first.json()["warnings"] == []
-    # The same five-minute window is already queued: nothing new, and no failure warning.
+    # The same five-minute window is already queued: the calendar still counts as queued,
+    # one job exists, and neither the no-bindings nor the queue-failure warning appears.
     assert second.status_code == 200, second.text
-    assert second.json()["calendars_queued"] == 0
+    assert second.json()["calendars_queued"] == 1
     assert second.json()["warnings"] == []
     jobs = (
         db.query(Job)

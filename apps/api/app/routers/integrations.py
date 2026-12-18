@@ -591,24 +591,22 @@ async def sync_google_calendar_now(
         from app.services import calendar_binding_service, google_tasks_sync_service
 
         warnings: list[str] = []
-        active_bindings = 0
         queued = 0
         try:
             for binding in calendar_binding_service.list_bindings(
                 db, org_id=session.org_id, user_id=session.user_id
             ):
                 if binding.is_active:
-                    active_bindings += 1
-                    # None means this binding's five-minute window is already queued.
-                    job = calendar_binding_service.enqueue_binding_sync(
+                    # Returns None when this binding's five-minute window is already
+                    # queued; that binding still counts as queued.
+                    calendar_binding_service.enqueue_binding_sync(
                         db,
                         binding_id=binding.id,
                         org_id=session.org_id,
                         commit=False,
                     )
-                    if job is not None:
-                        queued += 1
-            if not active_bindings:
+                    queued += 1
+            if not queued:
                 warnings.append("no_calendar_bindings")
             db.commit()
         except Exception as exc:
