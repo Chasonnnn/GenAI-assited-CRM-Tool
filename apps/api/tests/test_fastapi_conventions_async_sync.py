@@ -94,6 +94,10 @@ _OFFLOADED = (
     "awaits only the request body, the form or threadpool calls; "
     "DB work runs through run_in_threadpool"
 )
+_SERVICE_OFFLOADED = (
+    "awaits async provider I/O; the service runs its heavy sync work through "
+    "run_in_threadpool, and only short sync queries (under about 100 ms) stay on the loop"
+)
 _KNOWN_LOOP_WORK = (
     "runs sync work of 100 ms or more on the event loop; "
     "the follow-up is named in the runtime lane report"
@@ -117,7 +121,7 @@ ASYNC_SESSION_ROUTES: dict[str, str] = {
     "ai_schedule.py:parse_schedule_stream": _STREAM,
     "ai_studio.py:generate_studio_draft": _ASYNC_PROVIDER,
     "ai_workflows.py:generate_workflow_stream": _STREAM,
-    "analytics.py:export_analytics_pdf": _KNOWN_LOOP_WORK,
+    "analytics.py:export_analytics_pdf": _SERVICE_OFFLOADED,
     "auth.py:google_callback": _ASYNC_PROVIDER,
     "calendar_bindings.py:discover_google_calendars": _ASYNC_PROVIDER,
     "calendar_bindings.py:update_google_calendar_bindings": _ASYNC_PROVIDER,
@@ -149,7 +153,7 @@ ASYNC_SESSION_ROUTES: dict[str, str] = {
     "platform.py:test_send_platform_email_template": _ASYNC_PROVIDER,
     "resend.py:test_api_key": _ASYNC_PROVIDER,
     "resend.py:update_settings": _ASYNC_PROVIDER,
-    "surrogates_email.py:send_surrogate_email": _KNOWN_LOOP_WORK,
+    "surrogates_email.py:send_surrogate_email": _SERVICE_OFFLOADED,
     "surrogates_import.py:get_ai_mapping_suggestions": _ASYNC_PROVIDER,
     "surrogates_import.py:get_ai_mapping_suggestions_stream": _STREAM,
     "surrogates_import.py:preview_csv_enhanced": _KNOWN_LOOP_WORK,
