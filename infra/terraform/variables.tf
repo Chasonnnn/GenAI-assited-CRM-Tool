@@ -668,9 +668,14 @@ variable "rate_limit_public_read" {
 }
 
 variable "logging_retention_days" {
-  description = "Cloud Logging retention in days for the default bucket."
+  description = "Cloud Logging retention in days for the _Default bucket. 30 is the Cloud Logging default and has no retention charge. When the value goes down, entries older than the new period become unreadable at once and are deleted after a 7-day grace period."
   type        = number
-  default     = 90
+  default     = 30
+
+  validation {
+    condition     = var.logging_retention_days >= 1 && var.logging_retention_days <= 3650 && floor(var.logging_retention_days) == var.logging_retention_days
+    error_message = "logging_retention_days must be an integer from 1 to 3650."
+  }
 }
 
 variable "enable_domain_mapping" {

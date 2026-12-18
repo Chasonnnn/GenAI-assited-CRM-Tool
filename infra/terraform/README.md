@@ -63,7 +63,7 @@ export_s3_bucket   = "..."
 # Optional
 allowed_email_domains = ""
 secret_replication_location = "us-central1"
-logging_retention_days = 90
+logging_retention_days = 30
 enable_cloudbuild_triggers = true
 enable_public_invoker = true
 enable_domain_mapping = true

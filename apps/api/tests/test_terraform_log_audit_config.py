@@ -96,3 +96,19 @@ def test_cloud_sql_has_low_traffic_maintenance_window_on_stable_track() -> None:
     assert _variable_default("database_maintenance_day") == "7"
     assert _variable_default("database_maintenance_hour") == "8"
     assert _variable_default("database_maintenance_update_track") == '"stable"'
+
+
+# I3: log retention -----------------------------------------------------------
+
+
+def test_default_log_bucket_retention_is_thirty_days() -> None:
+    bucket = _block(
+        _read("logging.tf"),
+        'resource "google_logging_project_bucket_config" "default_retention" {',
+    )
+
+    assert 'bucket_id      = "_Default"' in bucket
+    assert "retention_days = var.logging_retention_days" in bucket
+    assert _variable_default("logging_retention_days") == "30"
+    example = _read("terraform.tfvars.example")
+    assert re.search(r"^logging_retention_days = 30$", example, re.MULTILINE)
