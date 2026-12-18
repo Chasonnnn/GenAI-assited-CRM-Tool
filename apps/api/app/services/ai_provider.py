@@ -494,7 +494,8 @@ class VertexWIFProvider(GoogleGenAIProvider):
     async def validate_key(self) -> bool:
         """Validate WIF configuration by attempting a token exchange."""
         try:
-            self._credentials.refresh(Request())
+            # The token exchange is blocking HTTP; run it off the event loop.
+            await asyncio.to_thread(self._credentials.refresh, Request())
             return True
         except Exception as e:
             logger.warning("Vertex WIF validation failed: %s", exception_summary(e))
