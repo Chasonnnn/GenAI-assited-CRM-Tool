@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.91.91](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/compare/surrogacy-crm-platform-v0.91.90...surrogacy-crm-platform-v0.91.91) (2026-12-18)
+
+
+### Bug Fixes
+
+* run the API as one process and move blocking work off the event loop ([#883](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/883)) ([bf15cf6](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/bf15cf6008a21478aa90d1ed9aa824890f51b75a))
+* stop duplicate-key job errors, keep emails out of logs, and move Meta tokens out of URLs ([#882](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/882)) ([5e48d76](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/5e48d7635f7c6e0a0b195c919b30ec65e491fe4f))
+* stop polling after session expiry, recycle WebSockets cleanly, and fix the match prefetch 403 ([#884](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/884)) ([d0c339f](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/d0c339fb10987f4d18db86ab2fb2091998cf4906))
+
+
+### Maintenance
+
+* always-on API CPU, Cloud SQL maintenance window, Cloud Armor in preview, and new alerts ([#885](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/885)) ([d7d145a](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/d7d145a52552c9fc1764a2395c44526be0f1282a))
+* drop the single-baby delivery columns ([#880](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/880)) ([373a7d5](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/373a7d5a8bc5186ee7c6ef074b75486bc26e7af8))
+
 ## [0.91.90](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/compare/surrogacy-crm-platform-v0.91.89...surrogacy-crm-platform-v0.91.90) (2026-12-17)
 
 
