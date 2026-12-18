@@ -177,6 +177,7 @@ describe('useDashboardSocket', () => {
         expect(invalidateQueries).not.toHaveBeenCalled()
 
         act(() => {
+            vi.advanceTimersByTime(10_000)
             first.close(4000, 'Connection max age reached')
         })
         expect(MockWebSocket.instances).toHaveLength(2)
@@ -188,6 +189,34 @@ describe('useDashboardSocket', () => {
             queryKey: ['surrogates', 'stats'],
             refetchType: 'active',
         })
+    })
+
+    it('takes the backoff path when a recycle close comes before the socket age floor', () => {
+        vi.useFakeTimers()
+        // An earlier rejected handshake suppresses reconnects for 5 minutes.
+        vi.setSystemTime(Date.now() + 60 * 60 * 1000)
+        render(<DashboardSocketHarness />)
+
+        const ws = MockWebSocket.instances[0]
+        if (!ws) {
+            throw new Error('WebSocket instance was not created')
+        }
+
+        act(() => {
+            ws.onopen?.()
+            ws.close(4000, 'Connection max age reached')
+        })
+        expect(MockWebSocket.instances).toHaveLength(1)
+
+        act(() => {
+            vi.advanceTimersByTime(999)
+        })
+        expect(MockWebSocket.instances).toHaveLength(1)
+
+        act(() => {
+            vi.advanceTimersByTime(1)
+        })
+        expect(MockWebSocket.instances).toHaveLength(2)
     })
 
     it('does not treat a recycle code before the socket opened as a recycle', () => {

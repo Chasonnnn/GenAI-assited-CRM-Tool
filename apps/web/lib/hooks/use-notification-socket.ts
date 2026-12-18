@@ -17,7 +17,11 @@ import { useAuth } from '@/lib/auth-context'
 import { getWebSocketUrl } from '@/lib/websocket-url'
 import type { NotificationCounts, NotificationTier } from '@/lib/api/notifications'
 import { notificationKeys } from '@/lib/hooks/use-notifications'
-import { AUTH_CLOSE_CODES, SERVER_RECYCLE_CLOSE_CODE } from '@/lib/realtime-close-codes'
+import {
+    AUTH_CLOSE_CODES,
+    MIN_RECYCLE_SOCKET_AGE_MS,
+    SERVER_RECYCLE_CLOSE_CODE,
+} from '@/lib/realtime-close-codes'
 
 export interface NotificationSocketMessage {
     type: 'notification' | 'count_update'
@@ -119,10 +123,12 @@ export function useNotificationSocket(options: UseNotificationSocketOptions = {}
             try {
                 const ws = new WebSocket(wsUrl)
                 let hasOpened = false
+                let openedAt = 0
                 wsRef.current = ws
 
                 ws.onopen = () => {
                     hasOpened = true
+                    openedAt = Date.now()
                     handshakeRetrySuppressedUntil = 0
                     if (!isActiveRef.current || !enabled || !user) {
                         ws.close(1000, 'Inactive')
@@ -170,7 +176,9 @@ export function useNotificationSocket(options: UseNotificationSocketOptions = {}
                 }
 
                 ws.onclose = (event) => {
-                    const isServerRecycle = hasOpened && event.code === SERVER_RECYCLE_CLOSE_CODE
+                    const isServerRecycle = hasOpened
+                        && event.code === SERVER_RECYCLE_CLOSE_CODE
+                        && Date.now() - openedAt >= MIN_RECYCLE_SOCKET_AGE_MS
                     // A recycle reconnects at once; keep the connected state so polling fallbacks stay off.
                     if (!isServerRecycle) {
                         dispatch({ type: 'disconnected' })

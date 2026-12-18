@@ -11,7 +11,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { surrogateKeys } from './use-surrogates';
 import { useAuth } from '@/lib/auth-context';
 import { getWebSocketUrl } from '@/lib/websocket-url';
-import { AUTH_CLOSE_CODES, SERVER_RECYCLE_CLOSE_CODE } from '@/lib/realtime-close-codes';
+import {
+    AUTH_CLOSE_CODES,
+    MIN_RECYCLE_SOCKET_AGE_MS,
+    SERVER_RECYCLE_CLOSE_CODE,
+} from '@/lib/realtime-close-codes';
 
 const MAX_RECONNECT_DELAY = 30000; // 30 seconds max
 const INITIAL_RECONNECT_DELAY = 1000; // Start with 1 second
@@ -76,9 +80,11 @@ export function useDashboardSocket(enabled: boolean = true) {
             try {
                 const ws = new WebSocket(getWebSocketUrl('/ws/notifications'));
                 let hasOpened = false;
+                let openedAt = 0;
 
                 ws.onopen = () => {
                     hasOpened = true;
+                    openedAt = Date.now();
                     handshakeRetrySuppressedUntil = 0;
                     if (!isActiveRef.current || !enabled || !user) {
                         ws.close(1000, "Inactive");
@@ -141,7 +147,9 @@ export function useDashboardSocket(enabled: boolean = true) {
                 };
 
                 ws.onclose = (event) => {
-                    const isServerRecycle = hasOpened && event.code === SERVER_RECYCLE_CLOSE_CODE;
+                    const isServerRecycle = hasOpened
+                        && event.code === SERVER_RECYCLE_CLOSE_CODE
+                        && Date.now() - openedAt >= MIN_RECYCLE_SOCKET_AGE_MS;
                     if (!isServerRecycle) {
                         setIsConnected(false);
                     }
