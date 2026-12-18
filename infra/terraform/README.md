@@ -295,11 +295,37 @@ Cloud Armor (needs `enable_load_balancer=true`): `cloud_armor_enabled` (default 
 (`/.env*`, `/.git/*`, `/.aws/*`, `*.php`, `/wp-*`, `/actuator/*`, `credentials.json`,
 `secrets.json`) with 404 and throttles one source IP above
 `cloud_armor_rate_limit_requests_per_minute` (default 1200) with 429.
-`cloud_armor_preview` (default true) records matches without blocking. To review a preview, set
-`lb_request_logging_enabled = true` for a few days and read the `previewSecurityPolicy` field of
-`resource.type="http_load_balancer"` logs; then set `lb_request_logging_enabled = false` and
-`cloud_armor_preview = false` to enforce. Load balancer logs store full request URLs; unsubscribe
-URLs are excluded. Run `apps/api/tests/test_terraform_log_audit_config.py` after any change to the
+`cloud_armor_preview` (default true) runs the deny rules in preview: matches are recorded and no
+request is blocked. `cloud_armor_rate_limit_preview` (default true) does the same for the throttle
+alone. To review a preview, set `lb_request_logging_enabled = true` for a few days and read the
+`previewSecurityPolicy` field of `resource.type="http_load_balancer"` logs; then set
+`lb_request_logging_enabled = false` and `cloud_armor_preview = false` to enforce the deny rules.
+Load balancer logs store full request URLs; unsubscribe URLs are excluded. When
+`lb_request_logging_enabled = false`, the backends have no `log_config` block, which is the
+configuration before the log audit.
+
+Throttle and crm-web: the Next.js server of crm-web calls `api.<domain>` through this load
+balancer (`proxy.ts` route and domain lookups, server-rendered detail pages, print pages,
+unsubscribe and preference pages). The throttle key is the connecting IP, so these calls arrive
+from the crm-web egress IPs and the server-side calls of all users and all organizations share a
+few keys. Forwarded `X-Forwarded-For` headers do not change the key. Before you set
+`cloud_armor_rate_limit_preview = false`:
+1. With request logging on, find the crm-web egress IPs: the `httpRequest.remoteIp` values of
+   `http_load_balancer` entries for the api backend with path `/public/org-by-domain`. Only the
+   crm-web server (`proxy.ts`) calls that path.
+2. For each of those IPs, count requests per minute over at least one busy week day. Use the
+   preview matches of rule 2000 (`previewSecurityPolicy.priority = 2000`) and the peak per-minute
+   count.
+3. Enforce only when the peak of each IP stays well below
+   `cloud_armor_rate_limit_requests_per_minute`. Otherwise keep the throttle in preview and use one
+   of these:
+   - Exempt the crm-web egress range with an allow rule ahead of priority 2000. This needs a stable
+     range: crm-web has no VPC connector and no static egress today, so its egress IPs come from a
+     shared Google pool. Direct VPC egress with Cloud NAT and a reserved address gives a stable
+     range.
+   - Key the throttle on another attribute: `XFF_IP` (first `X-Forwarded-For` address; a client
+     can set it, so the limit becomes advisory for direct callers) or `HTTP_COOKIE` with the
+     session cookie name (only signed-in traffic gets its own key). Run `apps/api/tests/test_terraform_log_audit_config.py` after any change to the
 patterns in `cloud-armor.tf`: it proves that no application route matches a deny rule.
 The policy only covers traffic through the load balancer. While `ingress` is
 `INGRESS_TRAFFIC_ALL`, the `run.app` URLs of crm-api and crm-web accept direct traffic.

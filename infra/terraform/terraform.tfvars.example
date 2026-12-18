@@ -112,6 +112,9 @@ enable_domain_mapping = true
 # Cloud Armor on the load balancer (preview records matches; false enforces)
 # cloud_armor_enabled = true
 # cloud_armor_preview = true
+# Throttle preview, separate from the deny rules: read the per-IP rates of the
+# crm-web egress IPs before you set it to false (see README).
+# cloud_armor_rate_limit_preview = true
 # cloud_armor_rate_limit_requests_per_minute = 1200
 # lb_request_logging_enabled = false
 

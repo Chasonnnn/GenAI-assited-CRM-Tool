@@ -357,7 +357,14 @@ def test_cloud_armor_policy_is_attached_in_preview_with_rate_limit() -> None:
     policy = _block(armor, 'resource "google_compute_security_policy" "edge" {')
 
     assert re.search(r"count\s+= local\.cloud_armor_enabled \? 1 : 0", policy)
-    assert policy.count("preview     = var.cloud_armor_preview") == 3
+    # The deny rules and the throttle have separate preview switches: crm-web
+    # server-side calls share its egress IPs as one throttle key.
+    assert policy.count("preview     = var.cloud_armor_preview") == 2
+    throttle = policy[policy.index("priority    = 2000") :]
+    throttle = throttle[: throttle.index("rate_limit_options")]
+    assert 'action      = "throttle"' in throttle
+    assert "preview     = var.cloud_armor_rate_limit_preview" in throttle
+    assert policy.count("preview     = var.cloud_armor_rate_limit_preview") == 1
     assert 'action      = "deny(404)"' in policy
     assert 'action      = "throttle"' in policy
     assert 'exceed_action  = "deny(429)"' in policy
@@ -366,6 +373,7 @@ def test_cloud_armor_policy_is_attached_in_preview_with_rate_limit() -> None:
     assert "priority    = 2147483647" in policy
     assert _variable_default("cloud_armor_enabled") == "true"
     assert _variable_default("cloud_armor_preview") == "true"
+    assert _variable_default("cloud_armor_rate_limit_preview") == "true"
     assert int(_variable_default("cloud_armor_rate_limit_requests_per_minute")) >= 600
     for backend in ("web_backend", "api_backend"):
         block = _block(lb, f'resource "google_compute_backend_service" "{backend}" {{')
@@ -382,7 +390,13 @@ def test_load_balancer_request_logs_stay_off_by_default_and_drop_unsubscribe_url
     assert _variable_default("lb_request_logging_enabled") == "false"
     for backend in ("web_backend", "api_backend"):
         block = _block(lb, f'resource "google_compute_backend_service" "{backend}" {{')
-        assert "enable      = var.lb_request_logging_enabled" in block
+        # Off means no log_config block, the configuration before the audit, so
+        # a plan with logging off shows no log_config change.
+        assert 'dynamic "log_config" {' in block
+        assert "for_each = var.lb_request_logging_enabled ? [1] : []" in block
+        assert "enable      = true" in block
+        assert "sample_rate = 1.0" in block
+        assert "null" not in block.split('dynamic "log_config" {')[1].split("backend {")[0]
     exclusion = _block(
         logging,
         'resource "google_logging_project_exclusion" "unsubscribe_lb_request_urls" {',
@@ -432,6 +446,7 @@ NEW_VARIABLES = (
     "database_maintenance_update_track",
     "cloud_armor_enabled",
     "cloud_armor_preview",
+    "cloud_armor_rate_limit_preview",
     "cloud_armor_rate_limit_requests_per_minute",
     "lb_request_logging_enabled",
     "api_db_pool_size",

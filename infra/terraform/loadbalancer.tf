@@ -38,10 +38,16 @@ resource "google_compute_backend_service" "web_backend" {
 
   # Load balancer request logs show Cloud Armor preview matches
   # (previewSecurityPolicy). They store full request URLs, so keep them off
-  # except while reviewing a preview.
-  log_config {
-    enable      = var.lb_request_logging_enabled
-    sample_rate = var.lb_request_logging_enabled ? 1.0 : null
+  # except while reviewing a preview. When off, the block is absent, as it was
+  # before the log audit: sample_rate is Optional and not Computed in provider
+  # 5.45.2, and an explicit enable = false block would depend on how the API
+  # reads back an unset sample rate.
+  dynamic "log_config" {
+    for_each = var.lb_request_logging_enabled ? [1] : []
+    content {
+      enable      = true
+      sample_rate = 1.0
+    }
   }
 
   backend {
@@ -56,9 +62,12 @@ resource "google_compute_backend_service" "api_backend" {
   load_balancing_scheme = "EXTERNAL_MANAGED"
   security_policy       = local.cloud_armor_enabled ? google_compute_security_policy.edge[0].id : null
 
-  log_config {
-    enable      = var.lb_request_logging_enabled
-    sample_rate = var.lb_request_logging_enabled ? 1.0 : null
+  dynamic "log_config" {
+    for_each = var.lb_request_logging_enabled ? [1] : []
+    content {
+      enable      = true
+      sample_rate = 1.0
+    }
   }
 
   backend {

@@ -12,8 +12,12 @@
 # apps/api/tests/test_terraform_log_audit_config.py proves that no route of
 # apps/web or apps/api matches a deny pattern. Run it after any change here.
 #
-# All rules start in preview (cloud_armor_preview = true): Cloud Armor records
-# the match and does not act. Set cloud_armor_preview = false to enforce.
+# All rules start in preview: Cloud Armor records the match and does not act.
+# cloud_armor_preview controls the deny rules. cloud_armor_rate_limit_preview
+# controls the throttle separately: crm-web calls api.<domain> through this load
+# balancer from its server, so the server-side calls of all users share the few
+# crm-web egress IPs as one throttle key. Measure those IPs before enforcing the
+# throttle (infra/terraform/README.md).
 # Note: only traffic through the load balancer passes this policy. The Cloud Run
 # run.app URLs accept direct traffic while ingress is INGRESS_TRAFFIC_ALL.
 
@@ -55,7 +59,7 @@ resource "google_compute_security_policy" "edge" {
     priority    = 2000
     description = "Throttle a single source IP above the per-minute limit"
     action      = "throttle"
-    preview     = var.cloud_armor_preview
+    preview     = var.cloud_armor_rate_limit_preview
     match {
       versioned_expr = "SRC_IPS_V1"
       config {

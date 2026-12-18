@@ -719,7 +719,13 @@ variable "cloud_armor_enabled" {
 }
 
 variable "cloud_armor_preview" {
-  description = "Run every Cloud Armor rule in preview: matches are recorded, no request is blocked. Set false to enforce after a preview review."
+  description = "Run the Cloud Armor deny rules (scanner paths) in preview: matches are recorded, no request is blocked. Set false to enforce after a preview review."
+  type        = bool
+  default     = true
+}
+
+variable "cloud_armor_rate_limit_preview" {
+  description = "Run the Cloud Armor per-IP throttle in preview. crm-web calls the API through the load balancer, so its egress IPs carry the server-side calls of all users. Set false only after the per-IP rates of those IPs stay below the limit."
   type        = bool
   default     = true
 }
