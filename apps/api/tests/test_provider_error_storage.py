@@ -557,7 +557,8 @@ async def test_meta_form_sync_stores_the_sentence_on_page_and_connection(
     result = await meta_sync_service.sync_forms(db, test_org.id, page_id="page_marker")
 
     assert result["forms_synced"] == 0
-    assert URL_MARKER in str(meta_graph_error.seen[0].url)
+    assert URL_MARKER in meta_graph_error.seen[0].headers["Authorization"]
+    assert URL_MARKER not in str(meta_graph_error.seen[0].url)
     db.refresh(page)
     db.refresh(connection)
     _assert_safe(page.last_error, Category.AUTHORIZATION)

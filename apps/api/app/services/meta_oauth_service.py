@@ -20,8 +20,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.encryption import decrypt_token, encrypt_token
+from app.core.safe_errors import provider_response_message
 from app.db.models import MetaOAuthConnection
-from app.services.meta_api import compute_appsecret_proof
+from app.services.meta_api import compute_appsecret_proof, graph_auth_headers
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +100,33 @@ def get_oauth_url(state: str) -> str:
 # =============================================================================
 
 
+class MetaOAuthProviderError(RuntimeError):
+    """A Meta OAuth call returned an error status.
+
+    The text is a fixed sentence. It never holds the request URL, whose query carries
+    the app secret, the authorization code or a user token on the calls that use it.
+    """
+
+    def __init__(self, status_code: int, code: str | None = None):
+        self.status_code = status_code
+        self.code = code
+        super().__init__(provider_response_message(status_code, code))
+
+
+def _raise_for_meta_status(response: httpx.Response) -> None:
+    """Raise MetaOAuthProviderError instead of httpx.HTTPStatusError, whose text has the URL."""
+    if response.is_success:
+        return
+    code = None
+    try:
+        error = response.json().get("error")
+    except ValueError:
+        error = None
+    if isinstance(error, dict) and isinstance(error.get("code"), int):
+        code = str(error["code"])
+    raise MetaOAuthProviderError(response.status_code, code)
+
+
 async def exchange_code_for_token(code: str) -> dict:
     """
     Exchange authorization code for short-lived access token.
@@ -110,7 +138,7 @@ async def exchange_code_for_token(code: str) -> dict:
         Token response containing access_token, token_type, expires_in
 
     Raises:
-        httpx.HTTPStatusError: If token exchange fails
+        MetaOAuthProviderError: If token exchange fails (the text holds no URL)
     """
     params = {
         "client_id": settings.META_APP_ID,
@@ -121,7 +149,7 @@ async def exchange_code_for_token(code: str) -> dict:
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
         response = await client.get(META_TOKEN_URL, params=params)
-        response.raise_for_status()
+        _raise_for_meta_status(response)
         return response.json()
 
 
@@ -136,7 +164,7 @@ async def exchange_for_long_lived_token(short_token: str) -> dict:
         Token response containing access_token, token_type, expires_in
 
     Raises:
-        httpx.HTTPStatusError: If token exchange fails
+        MetaOAuthProviderError: If token exchange fails (the text holds no URL)
     """
     params = {
         "grant_type": "fb_exchange_token",
@@ -147,7 +175,7 @@ async def exchange_for_long_lived_token(short_token: str) -> dict:
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
         response = await client.get(META_TOKEN_URL, params=params)
-        response.raise_for_status()
+        _raise_for_meta_status(response)
         return response.json()
 
 
@@ -169,13 +197,12 @@ async def get_user_info(token: str) -> dict:
     proof = compute_appsecret_proof(token)
     url = f"{_graph_base()}/me"
     params = {
-        "access_token": token,
         "appsecret_proof": proof,
         "fields": "id,name",
     }
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.get(url, params=params)
+        response = await client.get(url, params=params, headers=graph_auth_headers(token))
         response.raise_for_status()
         return response.json()
 
@@ -191,14 +218,15 @@ async def debug_token(token: str) -> list[str]:
         List of granted scope strings
     """
     url = f"{_graph_base()}/debug_token"
-    params = {
-        "input_token": token,
-        "access_token": f"{settings.META_APP_ID}|{settings.META_APP_SECRET.get_secret_value()}",
-    }
+    # Meta documents input_token only as a query parameter of this GET:
+    # https://developers.facebook.com/docs/graph-api/reference/debug_token
+    # The app token (app id|app secret) authenticates the call in the header.
+    params = {"input_token": token}
+    app_token = f"{settings.META_APP_ID}|{settings.META_APP_SECRET.get_secret_value()}"
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.get(url, params=params)
-        response.raise_for_status()
+        response = await client.get(url, params=params, headers=graph_auth_headers(app_token))
+        _raise_for_meta_status(response)
         data = response.json()
         return data.get("data", {}).get("scopes", [])
 
@@ -242,7 +270,6 @@ async def fetch_user_ad_accounts(token: str, cursor: str | None = None) -> Pagin
     proof = compute_appsecret_proof(token)
     url = f"{_graph_base()}/me/adaccounts"
     params = {
-        "access_token": token,
         "appsecret_proof": proof,
         "fields": "id,name,account_status,business_name",
         "limit": 100,
@@ -251,7 +278,7 @@ async def fetch_user_ad_accounts(token: str, cursor: str | None = None) -> Pagin
         params["after"] = cursor
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.get(url, params=params)
+        response = await client.get(url, params=params, headers=graph_auth_headers(token))
         response.raise_for_status()
         data = response.json()
 
@@ -282,7 +309,6 @@ async def fetch_user_pages(token: str, cursor: str | None = None) -> PaginatedRe
     proof = compute_appsecret_proof(token)
     url = f"{_graph_base()}/me/accounts"
     params = {
-        "access_token": token,
         "appsecret_proof": proof,
         "fields": "id,name,access_token,tasks",
         "limit": 100,
@@ -291,7 +317,7 @@ async def fetch_user_pages(token: str, cursor: str | None = None) -> PaginatedRe
         params["after"] = cursor
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.get(url, params=params)
+        response = await client.get(url, params=params, headers=graph_auth_headers(token))
         response.raise_for_status()
         data = response.json()
 
@@ -330,14 +356,13 @@ async def subscribe_page_to_leadgen(page_token: str, page_id: str) -> bool:
     """
     proof = compute_appsecret_proof(page_token)
     url = f"{_graph_base()}/{page_id}/subscribed_apps"
-    params = {
-        "access_token": page_token,
+    data = {
         "appsecret_proof": proof,
         "subscribed_fields": "leadgen",
     }
 
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.post(url, params=params)
+        response = await client.post(url, data=data, headers=graph_auth_headers(page_token))
 
         # Handle already-subscribed case (returns success)
         if response.status_code == 200:

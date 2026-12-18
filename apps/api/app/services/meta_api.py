@@ -10,6 +10,7 @@ Handles:
 import hashlib
 import hmac
 from datetime import UTC, datetime
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
@@ -117,6 +118,29 @@ def compute_appsecret_proof(access_token: str) -> str:
     ).hexdigest()
 
 
+def graph_auth_headers(access_token: str) -> dict[str, str]:
+    """Return the Authorization header that carries a Graph API access token.
+
+    Graph API requests send the token in this header so that no request URL
+    (logged by HTTP clients, proxies, or exception text) carries it.
+    Meta documents the header: include your token in an authorization request
+    header, preceded by Bearer
+    (https://developers.facebook.com/documentation/business-messaging/whatsapp/access-tokens).
+    """
+    return {"Authorization": f"Bearer {access_token}"}
+
+
+def strip_access_token(url: str) -> str:
+    """Remove access_token from a Graph paging URL; the header carries the token."""
+    parts = urlsplit(url)
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        if key != "access_token"
+    ]
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
+
 async def fetch_lead_details(
     leadgen_id: str,
     access_token: str,
@@ -140,14 +164,13 @@ async def fetch_lead_details(
     proof = compute_appsecret_proof(access_token)
     url = f"{_graph_base()}/{leadgen_id}"
     params = {
-        "access_token": access_token,
         "appsecret_proof": proof,
         "fields": ("id,created_time,field_data,form_id,page_id,ad_id,custom_disclaimer_responses"),
     }
 
     try:
         async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-            resp = await client.get(url, params=params)
+            resp = await client.get(url, params=params, headers=graph_auth_headers(access_token))
 
             if resp.status_code != 200:
                 return None, _meta_error_message(resp)
@@ -298,7 +321,6 @@ async def fetch_ad_account_insights(
     proof = compute_appsecret_proof(access_token)
     url = f"{_graph_base()}/{ad_account_id}/insights"
     params = {
-        "access_token": access_token,
         "appsecret_proof": proof,
         "fields": fields or "campaign_id,campaign_name,spend,impressions,reach,clicks,actions",
         "level": level,
@@ -310,34 +332,7 @@ async def fetch_ad_account_insights(
     if breakdowns:
         params["breakdowns"] = ",".join(breakdowns)
 
-    all_data = []
-    pages_fetched = 0
-
-    try:
-        async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-            while url and pages_fetched < max_pages:
-                resp = await client.get(url, params=params if pages_fetched == 0 else None)
-
-                if resp.status_code != 200:
-                    return None, _meta_error_message(resp)
-
-                data = resp.json()
-                all_data.extend(data.get("data", []))
-                pages_fetched += 1
-
-                # Check for next page
-                paging = data.get("paging", {})
-                url = paging.get("next")
-                params = None  # Next page URL includes all params
-
-            return all_data, None
-
-    except httpx.TimeoutException:
-        return None, "Meta API timeout"
-    except httpx.ConnectError:
-        return None, "Meta API connection failed"
-    except Exception as e:
-        return None, f"Meta API error: {provider_error_message(e)}"
+    return await _fetch_paginated(url, params, max_pages, access_token)
 
 
 def _mock_insights_data(
@@ -458,7 +453,6 @@ async def fetch_campaigns(
     proof = compute_appsecret_proof(access_token)
     url = f"{_graph_base()}/{ad_account_id}/campaigns"
     params = {
-        "access_token": access_token,
         "appsecret_proof": proof,
         "fields": fields,
         "limit": 100,
@@ -470,7 +464,7 @@ async def fetch_campaigns(
             f'"value":"{int(updated_since.timestamp())}"}}]'
         )
 
-    return await _fetch_paginated(url, params, max_pages)
+    return await _fetch_paginated(url, params, max_pages, access_token)
 
 
 async def fetch_adsets(
@@ -505,7 +499,6 @@ async def fetch_adsets(
     proof = compute_appsecret_proof(access_token)
     url = f"{_graph_base()}/{ad_account_id}/adsets"
     params = {
-        "access_token": access_token,
         "appsecret_proof": proof,
         "fields": fields,
         "limit": 100,
@@ -516,7 +509,7 @@ async def fetch_adsets(
             f'"value":"{int(updated_since.timestamp())}"}}]'
         )
 
-    return await _fetch_paginated(url, params, max_pages)
+    return await _fetch_paginated(url, params, max_pages, access_token)
 
 
 async def fetch_ads(
@@ -551,7 +544,6 @@ async def fetch_ads(
     proof = compute_appsecret_proof(access_token)
     url = f"{_graph_base()}/{ad_account_id}/ads"
     params = {
-        "access_token": access_token,
         "appsecret_proof": proof,
         "fields": fields,
         "limit": 100,
@@ -562,7 +554,7 @@ async def fetch_ads(
             f'"value":"{int(updated_since.timestamp())}"}}]'
         )
 
-    return await _fetch_paginated(url, params, max_pages)
+    return await _fetch_paginated(url, params, max_pages, access_token)
 
 
 async def fetch_page_leadgen_forms(
@@ -598,28 +590,31 @@ async def fetch_page_leadgen_forms(
     proof = compute_appsecret_proof(access_token)
     url = f"{_graph_base()}/{page_id}/leadgen_forms"
     params = {
-        "access_token": access_token,
         "appsecret_proof": proof,
         "fields": fields,
         "limit": 50,
     }
 
-    return await _fetch_paginated(url, params, max_pages)
+    return await _fetch_paginated(url, params, max_pages, access_token)
 
 
 async def _fetch_paginated(
     url: str,
     params: dict,
     max_pages: int,
+    access_token: str,
 ) -> tuple[list[JsonObject] | None, str | None]:
-    """Generic paginated fetch helper."""
+    """Generic paginated fetch helper; the token travels only in the Authorization header."""
     all_data = []
     pages_fetched = 0
+    headers = graph_auth_headers(access_token)
 
     try:
         async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
             while url and pages_fetched < max_pages:
-                resp = await client.get(url, params=params if pages_fetched == 0 else None)
+                resp = await client.get(
+                    url, params=params if pages_fetched == 0 else None, headers=headers
+                )
 
                 if resp.status_code != 200:
                     return None, _meta_error_message(resp)
@@ -628,10 +623,11 @@ async def _fetch_paginated(
                 all_data.extend(data.get("data", []))
                 pages_fetched += 1
 
-                # Check for next page
+                # The next page URL repeats every query parameter; drop any token copy.
                 paging = data.get("paging", {})
-                url = paging.get("next")
-                params = None  # Next page URL includes all params
+                next_url = paging.get("next")
+                url = strip_access_token(next_url) if next_url else None
+                params = None
 
             return all_data, None
 

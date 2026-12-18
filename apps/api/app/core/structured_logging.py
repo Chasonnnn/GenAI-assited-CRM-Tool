@@ -1,6 +1,5 @@
 """Structured logging helpers (PHI-safe)."""
 
-import hashlib
 import logging
 import uuid
 from typing import Any
@@ -44,6 +43,7 @@ _STATIC_ERROR_CODES = {
         "reconnect_the_appointment_owner_s_google_calendar"
     ),
     "Cannot cancel appointment with status cancelled": "cannot_cancel_appointment_with_status_cancelled",
+    "Session invalid for this domain": "session_invalid_for_domain",
 }
 
 
@@ -54,12 +54,28 @@ def static_error_code(message: object) -> str | None:
     return _STATIC_ERROR_CODES.get(message)
 
 
+LOG_EMAIL_HASH_PURPOSE = "log-email"
+LOG_EMAIL_HASH_LENGTH = 16
+
+
 def hash_email_for_log(email: str | None) -> str | None:
-    """Return a deterministic hash for email identity in operational logs."""
+    """Return a keyed token for an email address in operational logs.
+
+    Log an internal id (user, invite, email_log, surrogate) instead whenever one
+    exists. Use this only when no id identifies the person. The token is an
+    HMAC-SHA256 under PII_HASH_KEY with a log-only purpose, so it cannot be
+    confirmed against a candidate list without the server key and never equals
+    the database lookup hash. Without the key it returns None.
+    """
     normalized = (email or "").strip().lower()
     if not normalized:
         return None
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    from app.core.encryption import hash_pii
+
+    try:
+        return hash_pii(normalized, purpose=LOG_EMAIL_HASH_PURPOSE)[:LOG_EMAIL_HASH_LENGTH]
+    except RuntimeError:
+        return None
 
 
 def extract_request_id(request: Any) -> str:
@@ -110,7 +126,6 @@ def get_route_template(request: Any) -> str | None:
 def build_log_context(
     *,
     user_id: str | None = None,
-    user_email_hash: str | None = None,
     org_id: str | None = None,
     org_slug: str | None = None,
     role: str | None = None,
@@ -130,8 +145,6 @@ def build_log_context(
     context: dict[str, Any] = {}
     if _has_value(user_id):
         context["user_id"] = user_id
-    if _has_value(user_email_hash):
-        context["user_email_hash"] = user_email_hash
     if _has_value(org_id):
         context["org_id"] = org_id
     if _has_value(org_slug):
@@ -183,7 +196,6 @@ def build_request_log_context(
     state = getattr(request, "state", None)
     return build_log_context(
         user_id=str(session.user_id) if session else None,
-        user_email_hash=hash_email_for_log(getattr(session, "email", None)) if session else None,
         org_id=str(session.org_id) if session else None,
         org_slug=getattr(state, "org_slug", None),
         role=str(role_value) if role_value else None,

@@ -1,15 +1,19 @@
 """Job service - business logic for background job scheduling and processing."""
 
+import logging
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.db.enums import JobScope, JobStatus, JobType
 from app.db.models import Job
+
+logger = logging.getLogger(__name__)
 
 
 class JobClaimLost(RuntimeError):
@@ -49,8 +53,8 @@ def enqueue_job(
     Enqueue a new background job.
 
     If run_at is None, the job runs immediately.
-    If idempotency_key is provided, duplicate jobs with same key will fail
-    with IntegrityError (caller should catch and handle).
+    If idempotency_key is provided, a duplicate key fails with IntegrityError.
+    Callers that expect duplicates use enqueue_job_if_absent instead.
     """
     job = Job(
         job_scope=JobScope.ORGANIZATION.value,
@@ -68,6 +72,61 @@ def enqueue_job(
     else:
         db.flush()
     return job
+
+
+def enqueue_job_if_absent(
+    db: Session,
+    org_id: UUID,
+    job_type: JobType,
+    payload: dict,
+    *,
+    idempotency_key: str,
+    run_at: datetime | None = None,
+    commit: bool = True,
+) -> Job | None:
+    """Enqueue an organization job unless a job with the same idempotency key exists.
+
+    Uses INSERT ... ON CONFLICT DO NOTHING on the partial unique index
+    uq_job_idempotency, so a duplicate raises no database error and needs no
+    savepoint. Returns the new job, or None when the key already exists.
+    The index is global, so a key held by another scope is reported as a warning
+    and still creates nothing; keys must carry their own scope.
+    """
+    if not idempotency_key:
+        raise ValueError("enqueue_job_if_absent requires an idempotency key")
+    statement = (
+        pg_insert(Job)
+        .values(
+            job_scope=JobScope.ORGANIZATION.value,
+            organization_id=org_id,
+            job_type=job_type.value,
+            payload=payload,
+            run_at=run_at or datetime.now(UTC),
+            status=JobStatus.PENDING.value,
+            idempotency_key=idempotency_key,
+        )
+        .on_conflict_do_nothing(
+            index_elements=[Job.idempotency_key],
+            index_where=Job.idempotency_key.is_not(None),
+        )
+        .returning(Job.id)
+    )
+    job_id = db.execute(statement).scalar_one_or_none()
+    if job_id is None:
+        holder_org_id = db.execute(
+            select(Job.organization_id).where(Job.idempotency_key == idempotency_key)
+        ).scalar_one_or_none()
+        if holder_org_id is not None and holder_org_id != org_id:
+            logger.warning(
+                "Job idempotency key is held by another scope; nothing enqueued job_type=%s",
+                job_type.value,
+            )
+        if commit:
+            db.commit()
+        return None
+    if commit:
+        db.commit()
+    return db.get(Job, job_id)
 
 
 def enqueue_platform_job(

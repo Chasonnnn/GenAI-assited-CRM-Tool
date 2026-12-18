@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from fastapi.concurrency import run_in_threadpool
 from pypdf import PdfReader, PdfWriter
 from sqlalchemy.orm import Session
 
@@ -2021,8 +2022,9 @@ async def export_analytics_pdf_async(
     """
     from app.services import analytics_meta_service, analytics_service
 
-    # Get export data using existing service
-    export_data = analytics_service.get_pdf_export_data(
+    # The analytics aggregates are synchronous queries; run them off the event loop.
+    export_data = await run_in_threadpool(
+        analytics_service.get_pdf_export_data,
         db=db,
         organization_id=organization_id,
         start_dt=start_dt,

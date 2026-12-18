@@ -7,7 +7,6 @@ import logging
 
 from fastapi import HTTPException, Request
 from fastapi.responses import PlainTextResponse
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -110,21 +109,20 @@ class MetaWebhookHandler:
                 # Idempotent job creation via DB unique constraint
                 job_key = f"meta_lead_fetch:{page_id}:{leadgen_id}"
 
-                try:
-                    job_service.schedule_job(
-                        db=db,
-                        org_id=mapping.organization_id,
-                        job_type=JobType.META_LEAD_FETCH,
-                        payload={
-                            "leadgen_id": leadgen_id,
-                            "page_id": page_id,
-                        },
-                        idempotency_key=job_key,
-                    )
+                job = job_service.enqueue_job_if_absent(
+                    db,
+                    org_id=mapping.organization_id,
+                    job_type=JobType.META_LEAD_FETCH,
+                    payload={
+                        "leadgen_id": leadgen_id,
+                        "page_id": page_id,
+                    },
+                    idempotency_key=job_key,
+                )
+                if job is not None:
                     jobs_created += 1
                     logger.info("Meta webhook: enqueued job for leadgen_id=%s", leadgen_id)
-                except IntegrityError:
-                    db.rollback()
+                else:
                     jobs_skipped += 1
                     logger.info("Meta webhook: duplicate job skipped for leadgen_id=%s", leadgen_id)
 
@@ -165,25 +163,22 @@ async def simulate_meta_webhook(request: Request, db: Session) -> dict:
     # Enqueue the job
     job_key = f"meta_lead_fetch:{page_id}:{mock_leadgen_id}"
 
-    try:
-        job = job_service.schedule_job(
-            db=db,
-            org_id=org_id,
-            job_type=JobType.META_LEAD_FETCH,
-            payload={
-                "leadgen_id": mock_leadgen_id,
-                "page_id": page_id,
-            },
-            idempotency_key=job_key,
-        )
-
-        return {
-            "status": "ok",
-            "job_id": str(job.id),
+    job = job_service.enqueue_job_if_absent(
+        db,
+        org_id=org_id,
+        job_type=JobType.META_LEAD_FETCH,
+        payload={
             "leadgen_id": mock_leadgen_id,
             "page_id": page_id,
-            "message": "Job enqueued. Run worker to process.",
-        }
-    except IntegrityError:
-        db.rollback()
+        },
+        idempotency_key=job_key,
+    )
+    if job is None:
         return {"status": "ok", "message": "Duplicate job already exists"}
+    return {
+        "status": "ok",
+        "job_id": str(job.id),
+        "leadgen_id": mock_leadgen_id,
+        "page_id": page_id,
+        "message": "Job enqueued. Run worker to process.",
+    }

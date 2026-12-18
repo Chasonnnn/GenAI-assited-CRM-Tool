@@ -1661,8 +1661,8 @@ def _queue_workflow_resume_job(
     """Queue a workflow resume job with idempotency."""
     from sqlalchemy.exc import IntegrityError
 
-    from app.db.enums import JobStatus, JobType
-    from app.db.models import Job
+    from app.db.enums import JobType
+    from app.services import job_service
 
     resume_job = WorkflowResumeJob(
         idempotency_key=idempotency_key,
@@ -1680,23 +1680,19 @@ def _queue_workflow_resume_job(
         logger.info(f"Resume job already exists for key {idempotency_key}")
         return None
 
-    job = Job(
-        organization_id=org_id,
-        job_type=JobType.WORKFLOW_RESUME.value,
+    job = job_service.enqueue_job_if_absent(
+        db,
+        org_id=org_id,
+        job_type=JobType.WORKFLOW_RESUME,
         payload={
             "execution_id": str(execution_id),
             "task_id": str(task_id),
             "idempotency_key": idempotency_key,
         },
-        run_at=datetime.now(UTC),
-        status=JobStatus.PENDING.value,
         idempotency_key=idempotency_key,
+        commit=False,
     )
-    try:
-        with db.begin_nested():
-            db.add(job)
-            db.flush()
-    except IntegrityError:
+    if job is None:
         logger.info(f"Resume job already scheduled for key {idempotency_key}")
 
     logger.info(f"Queued resume job for execution {execution_id}")

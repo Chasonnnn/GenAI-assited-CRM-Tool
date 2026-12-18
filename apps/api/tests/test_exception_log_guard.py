@@ -54,7 +54,7 @@ BASELINE = {
     "services/attachment_service.py": 2,
     "services/auth_service.py": 4,
     "services/dashboard_service.py": 2,
-    "services/google_calendar_sync_service.py": 3,
+    "services/google_calendar_sync_service.py": 1,
     "services/google_tasks_sync_service.py": 5,
     "services/ip_service.py": 2,
     "services/meta_crm_dataset_monitor_service.py": 2,

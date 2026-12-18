@@ -15,7 +15,6 @@ from app.core.structured_logging import (
 def test_build_log_context_includes_only_provided_fields():
     context = build_log_context(
         user_id="user-1",
-        user_email_hash="email-hash",
         org_id="org-1",
         org_slug="org-slug",
         role="case_manager",
@@ -31,7 +30,6 @@ def test_build_log_context_includes_only_provided_fields():
 
     assert context == {
         "user_id": "user-1",
-        "user_email_hash": "email-hash",
         "org_id": "org-1",
         "org_slug": "org-slug",
         "role": "case_manager",
@@ -56,14 +54,35 @@ def test_build_log_context_ignores_empty_fields():
     assert context == {"request_id": "req-1"}
 
 
-def test_hash_email_for_log_is_deterministic_and_has_no_raw_email():
+def test_hash_email_for_log_is_keyed_deterministic_and_has_no_email_part():
+    import hashlib
+
+    from app.core.encryption import hash_email
+
     first = hash_email_for_log("Niki.Torres@Example.COM ")
     second = hash_email_for_log("niki.torres@example.com")
 
     assert first == second
-    assert len(first) == 64
-    assert "niki" not in first.lower()
+    assert len(first) == 16
+    assert "nik" not in first.lower()
     assert "example" not in first.lower()
+    unkeyed = hashlib.sha256(b"niki.torres@example.com").hexdigest()
+    assert first not in unkeyed
+    assert first not in hash_email("niki.torres@example.com")
+    assert hash_email_for_log(None) is None
+    assert hash_email_for_log("  ") is None
+
+
+def test_hash_email_for_log_changes_with_the_server_key(monkeypatch):
+    from pydantic import SecretStr
+
+    from app.core.config import settings
+
+    first = hash_email_for_log("niki.torres@example.com")
+    monkeypatch.setattr(settings, "PII_HASH_KEY", SecretStr("another-key-0123456789abcdef"))
+    assert hash_email_for_log("niki.torres@example.com") != first
+    monkeypatch.setattr(settings, "PII_HASH_KEY", SecretStr(""))
+    assert hash_email_for_log("niki.torres@example.com") is None
 
 
 def test_extract_trace_id_from_cloud_trace_and_traceparent():
@@ -101,7 +120,7 @@ def test_log_structured_event_adds_cloud_logging_json_fields(caplog):
             user_id="user-1",
             org_id="org-1",
             surrogate_id="surrogate-1",
-            recipient_email_hash="email-hash",
+            email_log_id="email-log-1",
         )
 
     record = next(
@@ -117,5 +136,5 @@ def test_log_structured_event_adds_cloud_logging_json_fields(caplog):
         "user_id": "user-1",
         "org_id": "org-1",
         "surrogate_id": "surrogate-1",
-        "recipient_email_hash": "email-hash",
+        "email_log_id": "email-log-1",
     }

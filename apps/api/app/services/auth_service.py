@@ -290,10 +290,9 @@ def _refresh_email_for_existing_google_member(
     old_email = _normalized_email(user.email)
     new_email = _normalized_email(google_user.email)
     logger.warning(
-        "Refreshing Google identity email for active member: user=%s old_email=%s new_email=%s",
+        "Refreshing Google identity email for active member: user=%s identity=%s",
         user.id,
-        audit_service.hash_email(old_email),
-        audit_service.hash_email(new_email),
+        identity.id,
     )
 
     user.email = new_email
@@ -518,14 +517,10 @@ def resolve_user_and_create_session(
                 invite = get_valid_invite(db, google_user.email)
             if invite and identity:
                 try:
-                    from app.services.audit_service import hash_email
-
                     logger.warning(
-                        "Transferring reused Google identity from user=%s email=%s "
-                        "to invited email=%s invite=%s",
+                        "Transferring reused Google identity from user=%s identity=%s to invite=%s",
                         user.id,
-                        hash_email(user.email),
-                        hash_email(google_user.email),
+                        identity.id,
                         invite.id,
                     )
                     invited_user, invited_membership = _transfer_identity_to_invited_user(

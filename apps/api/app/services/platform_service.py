@@ -1001,7 +1001,6 @@ def reset_member_mfa(
                 "org_id": str(org_id),
                 "member_id": str(member_id),
                 "target_user_id": str(user.id),
-                "target_email": user.email,
                 "duo_user_id": duo_result.duo_user_id,
                 "duo_actions": duo_result.actions,
                 "duo_deleted_user": duo_result.deleted_user,
@@ -1014,7 +1013,6 @@ def reset_member_mfa(
                 "org_id": str(org_id),
                 "member_id": str(member_id),
                 "target_user_id": str(user.id),
-                "target_email": user.email,
                 "duo_user_id": user.duo_user_id,
                 "duo_step": getattr(exc, "step", None),
                 "http_status": getattr(exc, "status_code", None),
@@ -1032,7 +1030,6 @@ def reset_member_mfa(
             details={
                 "member_id": str(member_id),
                 "target_user_id": str(user.id),
-                "target_email": user.email,
                 "duo_user_id": user.duo_user_id,
                 "step": getattr(exc, "step", None),
                 "duo_code": getattr(exc, "duo_code", None),

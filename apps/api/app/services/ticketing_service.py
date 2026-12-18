@@ -19,7 +19,6 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy import Text, and_, cast, func, or_, text
 from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.async_utils import run_async
@@ -257,26 +256,15 @@ def _enqueue_mailbox_job(
     idempotency_key = _mailbox_sync_job_key(mailbox_id, job_type)
     if dedupe_suffix:
         idempotency_key = f"{idempotency_key}:{dedupe_suffix}"
-    try:
-        job = job_service.enqueue_job(
-            db=db,
-            org_id=org_id,
-            job_type=job_type,
-            payload=payload,
-            idempotency_key=idempotency_key,
-            commit=False,
-        )
-        return job.id
-    except IntegrityError:
-        db.rollback()
-        if _has_active_mailbox_job(
-            db,
-            org_id=org_id,
-            mailbox_id=mailbox_id,
-            job_type=job_type,
-        ):
-            return None
-        return None
+    job = job_service.enqueue_job_if_absent(
+        db,
+        org_id=org_id,
+        job_type=job_type,
+        payload=payload,
+        idempotency_key=idempotency_key,
+        commit=False,
+    )
+    return job.id if job is not None else None
 
 
 def _ensure_mailbox_belongs_to_org(db: Session, org_id: UUID, mailbox_id: UUID) -> Mailbox:
@@ -1242,25 +1230,27 @@ def _create_ticket_outbound_job(
         org_id=org_id,
         outbound_idempotency_key=outbound_idempotency_key,
     )
-    try:
-        return job_service.enqueue_job(
-            db=db,
-            org_id=org_id,
-            job_type=JobType.TICKET_OUTBOUND_SEND,
-            payload=payload,
-            idempotency_key=dedupe_key,
-            commit=False,
-        )
-    except IntegrityError:
-        db.rollback()
-        existing = job_service.get_job_by_idempotency_key(
-            db,
-            org_id=org_id,
-            idempotency_key=dedupe_key,
-        )
-        if existing:
-            return existing
-        raise
+    job = job_service.enqueue_job_if_absent(
+        db,
+        org_id=org_id,
+        job_type=JobType.TICKET_OUTBOUND_SEND,
+        payload=payload,
+        idempotency_key=dedupe_key,
+        commit=False,
+    )
+    if job is not None:
+        return job
+    # A concurrent request queued this send first: discard this request's duplicate
+    # message rows and return the job that won.
+    db.rollback()
+    existing = job_service.get_job_by_idempotency_key(
+        db,
+        org_id=org_id,
+        idempotency_key=dedupe_key,
+    )
+    if existing is None:
+        raise RuntimeError("Ticket outbound job key is held by another organization")
+    return existing
 
 
 def _set_outbound_message_sent_state(
