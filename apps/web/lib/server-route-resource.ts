@@ -1,6 +1,6 @@
 import { headers } from "next/headers"
 
-import { buildServerApiHeaders } from "@/lib/server-api-headers"
+import { buildServerSessionApiHeaders } from "@/lib/server-api-headers"
 
 export type ServerRouteResourceStatus = "ok" | "not_found" | "pass_through"
 
@@ -23,19 +23,9 @@ export class ServerRouteResourceError extends Error {
 async function requestServerRouteResource(path: string) {
     const requestHeaders = await headers()
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
-    const upstreamHeaders = buildServerApiHeaders(requestHeaders)
-    const forwardedHeaders = ["cookie", "x-org-id", "x-org-slug", "x-org-name"]
-
-    for (const headerName of forwardedHeaders) {
-        const value = requestHeaders.get(headerName)
-        if (value) {
-            upstreamHeaders.set(headerName, value)
-        }
-    }
-
     return fetch(`${apiBase}${path}`, {
         cache: "no-store",
-        headers: upstreamHeaders,
+        headers: buildServerSessionApiHeaders(requestHeaders),
     })
 }
 
