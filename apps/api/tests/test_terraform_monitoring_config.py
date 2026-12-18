@@ -111,7 +111,8 @@ def test_database_pool_and_scaling_defaults_leave_rollout_headroom() -> None:
     variables = _read("infra/terraform/variables.tf")
     dockerfile = _read("apps/api/Dockerfile")
     command = json.loads(re.search(r"^CMD (.+)$", dockerfile, re.MULTILINE).group(1))
-    processes = int(command[command.index("--workers") + 1])
+    # uvicorn runs one process unless --workers says otherwise.
+    processes = int(command[command.index("--workers") + 1]) if "--workers" in command else 1
     config = Settings(
         _env_file=None, ENV="test", DATABASE_URL="postgresql+psycopg://localhost/test"
     )
@@ -120,6 +121,7 @@ def test_database_pool_and_scaling_defaults_leave_rollout_headroom() -> None:
         ("api_max_instances", "_API_MAX_INSTANCES"),
         ("worker_max_instances", "_WORKER_MAX_INSTANCES"),
         ("db_pool_size", "_DB_POOL_SIZE"),
+        ("api_db_pool_size", "_API_DB_POOL_SIZE"),
         ("db_max_overflow", "_DB_MAX_OVERFLOW"),
     ):
         block = variables.split(f'variable "{variable}" {{', 1)[1].split('variable "', 1)[0]
@@ -127,11 +129,21 @@ def test_database_pool_and_scaling_defaults_leave_rollout_headroom() -> None:
         assert default == int(build[substitution])
         assert f"tostring(var.{variable})" in _read("infra/terraform/cloudbuild.tf")
 
+    # The worker and jobs use the application default; the API gets its own pool.
     assert config.DB_POOL_SIZE == int(build["_DB_POOL_SIZE"])
     assert config.DB_MAX_OVERFLOW == int(build["_DB_MAX_OVERFLOW"])
-    per_process = config.DB_POOL_SIZE + config.DB_MAX_OVERFLOW
-    api_connections = int(build["_API_MAX_INSTANCES"]) * processes * (per_process + 1)
-    worker_connections = int(build["_WORKER_MAX_INSTANCES"]) * per_process
+    assert "DB_POOL_SIZE=$_API_DB_POOL_SIZE" in _read("cloudbuild/api.yaml")
+    assert re.search(
+        r"DB_POOL_SIZE\s*=\s*tostring\(var\.api_db_pool_size\)", _read("infra/terraform/locals.tf")
+    )
+    api_per_process = int(build["_API_DB_POOL_SIZE"]) + config.DB_MAX_OVERFLOW
+    worker_per_process = config.DB_POOL_SIZE + config.DB_MAX_OVERFLOW
+    # Each process adds one metrics connection.
+    api_connections = int(build["_API_MAX_INSTANCES"]) * processes * (api_per_process + 1)
+    worker_connections = int(build["_WORKER_MAX_INSTANCES"]) * worker_per_process
+    # An API instance keeps at least the request capacity of the former two
+    # processes with two connections each.
+    assert processes * api_per_process >= 4
     # Two revisions may overlap. Reserve connections for jobs and administration
     # under the documented 50-connection default of db-g1-small.
     assert 2 * (api_connections + worker_connections) + 10 <= 50

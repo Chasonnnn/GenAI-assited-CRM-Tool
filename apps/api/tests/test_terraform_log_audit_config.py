@@ -429,6 +429,7 @@ NEW_VARIABLES = (
     "cloud_armor_preview",
     "cloud_armor_rate_limit_requests_per_minute",
     "lb_request_logging_enabled",
+    "api_db_pool_size",
 )
 
 

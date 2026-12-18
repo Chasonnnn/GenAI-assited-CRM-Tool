@@ -267,6 +267,11 @@ API CPU: `api_cpu_idle = false` keeps CPU allocated between requests and `api_st
 adds CPU during cold starts. This moves crm-api to instance-based billing. `run_cpu_idle` now applies
 to the web service only; the worker keeps `worker_cpu_idle`.
 
+API database pool: the API runs one process per instance. `api_db_pool_size` (default 5) sets its
+request connections and overrides `db_pool_size` (default 2, worker and jobs) for the API only.
+Cloud Build sets the same value through `_API_DB_POOL_SIZE` on every release. Keep both in line
+with the connection budget in `deployment.md`.
+
 API request timeout: `api_request_timeout_seconds` (default 300) is the Cloud Run request limit for
 crm-api and also caps each WebSocket. The API closes each socket itself with code 4000 at a random
 point between 90 % and 100 % of the API setting `WEBSOCKET_MAX_CONNECTION_AGE_SECONDS` (default

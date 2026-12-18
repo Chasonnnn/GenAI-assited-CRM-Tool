@@ -509,19 +509,30 @@ variable "run_max_instances" {
 }
 
 variable "api_max_instances" {
-  description = "Maximum API instances; budget two processes and their database pools per instance."
+  description = "Maximum API instances. Each instance runs one process with api_db_pool_size request connections plus one metrics connection; budget them against Cloud SQL max_connections."
   type        = number
   default     = 2
 }
 
 variable "db_pool_size" {
-  description = "Database connections retained per process; excludes the API metrics connection."
+  description = "Database connections retained per process of the worker and jobs; the API uses api_db_pool_size."
   type        = number
   default     = 2
 
   validation {
     condition     = var.db_pool_size >= 1 && floor(var.db_pool_size) == var.db_pool_size
     error_message = "db_pool_size must be a positive integer."
+  }
+}
+
+variable "api_db_pool_size" {
+  description = "Database connections retained by the API process (one process per instance); excludes the metrics connection. Overrides db_pool_size for the API only."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.api_db_pool_size >= 1 && floor(var.api_db_pool_size) == var.api_db_pool_size
+    error_message = "api_db_pool_size must be a positive integer."
   }
 }
 
