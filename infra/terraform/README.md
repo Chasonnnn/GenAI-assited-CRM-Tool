@@ -268,8 +268,11 @@ adds CPU during cold starts. This moves crm-api to instance-based billing. `run_
 to the web service only; the worker keeps `worker_cpu_idle`.
 
 API request timeout: `api_request_timeout_seconds` (default 300) is the Cloud Run request limit for
-crm-api and also caps each WebSocket. The API closes each socket itself before this limit, so its
-socket lifetime setting must stay below this value. Change both together.
+crm-api and also caps each WebSocket. The API closes each socket itself with code 4000 at a random
+point between 90 % and 100 % of the API setting `WEBSOCKET_MAX_CONNECTION_AGE_SECONDS` (default
+270 s, minimum 30 s; Terraform does not set it). The timeout must stay above that value: a validation
+rejects values of 270 or less. If you raise `WEBSOCKET_MAX_CONNECTION_AGE_SECONDS`, raise this
+timeout first.
 
 Cloud SQL maintenance: `database_maintenance_day` (default 7, Sunday), `database_maintenance_hour`
 (default 8, UTC) and `database_maintenance_update_track` (default `stable`, 15-21 days after the

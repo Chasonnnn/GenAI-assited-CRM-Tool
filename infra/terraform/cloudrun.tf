@@ -16,9 +16,10 @@ resource "google_cloud_run_v2_service" "api" {
 
   template {
     service_account = google_service_account.api.email
-    # WebSockets (/ws/notifications) are requests too. The API ends each socket
-    # with a clean close before this limit, so its socket lifetime setting must
-    # stay below this value.
+    # WebSockets (/ws/notifications) are requests too. The API closes each socket
+    # itself with code 4000 at a random point between 90 % and 100 % of the app
+    # setting WEBSOCKET_MAX_CONNECTION_AGE_SECONDS (default 270 s, not set here).
+    # This timeout must stay above that value; variables.tf enforces > 270.
     timeout = "${var.api_request_timeout_seconds}s"
 
     scaling {

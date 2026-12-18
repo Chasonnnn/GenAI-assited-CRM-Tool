@@ -486,13 +486,13 @@ variable "api_startup_cpu_boost" {
 }
 
 variable "api_request_timeout_seconds" {
-  description = "Cloud Run request timeout for the API service, in seconds. It also caps WebSocket lifetime; the API's own socket lifetime must stay below it."
+  description = "Cloud Run request timeout for the API service, in seconds. It also caps WebSocket lifetime: it must stay above the API setting WEBSOCKET_MAX_CONNECTION_AGE_SECONDS (default 270), after which the API closes each socket itself with code 4000."
   type        = number
   default     = 300
 
   validation {
-    condition     = var.api_request_timeout_seconds >= 60 && var.api_request_timeout_seconds <= 3600 && floor(var.api_request_timeout_seconds) == var.api_request_timeout_seconds
-    error_message = "api_request_timeout_seconds must be an integer from 60 to 3600."
+    condition     = var.api_request_timeout_seconds > 270 && var.api_request_timeout_seconds <= 3600 && floor(var.api_request_timeout_seconds) == var.api_request_timeout_seconds
+    error_message = "api_request_timeout_seconds must be an integer above 270 (the default WEBSOCKET_MAX_CONNECTION_AGE_SECONDS) and at most 3600."
   }
 }
 

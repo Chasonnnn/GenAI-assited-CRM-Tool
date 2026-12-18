@@ -394,6 +394,11 @@ def test_api_request_timeout_is_a_variable_kept_at_300_seconds() -> None:
 
     assert 'timeout = "${var.api_request_timeout_seconds}s"' in api
     assert _variable_default("api_request_timeout_seconds") == "300"
+    timeout = _block(_read("variables.tf"), 'variable "api_request_timeout_seconds" {')
+    # The API closes each WebSocket before WEBSOCKET_MAX_CONNECTION_AGE_SECONDS
+    # (default 270 s); the platform limit must stay above it.
+    assert "var.api_request_timeout_seconds > 270" in timeout
+    assert "WEBSOCKET_MAX_CONNECTION_AGE_SECONDS" in api
 
 
 # I8: Cloud Build owns the migration entry point ------------------------------

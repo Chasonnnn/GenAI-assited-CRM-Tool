@@ -336,11 +336,11 @@ resource "google_monitoring_alert_policy" "websocket_publish_failures" {
   }
 }
 
-# Input: websocket_client_disconnect, which the API logs for abnormal closes only
-# (close codes other than 1000/1001), plus websockets ConnectionClosedError
-# tracebacks. The server ends each socket itself with a clean close before the
-# Cloud Run request timeout (api_request_timeout_seconds), so the platform cut
-# at the timeout is not counted. More than 10 abnormal closes in 5 minutes means
+# Input: websocket_client_disconnect, which the API logs for abnormal closes only,
+# plus websockets ConnectionClosedError tracebacks. The API closes each socket
+# itself with code 4000 before WEBSOCKET_MAX_CONNECTION_AGE_SECONDS (270 s) and
+# below the Cloud Run request timeout (api_request_timeout_seconds), so neither
+# that close nor a platform cut at the timeout is counted. More than 10 abnormal closes in 5 minutes means
 # clients are dropping, not one device going to sleep.
 resource "google_monitoring_alert_policy" "websocket_client_disconnects" {
   count = local.alerting_enabled ? 1 : 0
