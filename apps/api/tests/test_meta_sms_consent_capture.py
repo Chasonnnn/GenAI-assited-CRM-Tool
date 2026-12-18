@@ -40,8 +40,8 @@ class _CapturingClient:
     async def __aexit__(self, exc_type, exc, tb):
         return False
 
-    async def get(self, url, params=None):
-        self._calls.append(SimpleNamespace(url=url, params=params))
+    async def get(self, url, params=None, headers=None):
+        self._calls.append(SimpleNamespace(url=url, params=params, headers=headers))
         return _Response(self._payload)
 
 
@@ -70,6 +70,8 @@ async def test_meta_lead_fetch_requests_disclaimer_responses(monkeypatch):
     assert data is not None
     assert data["custom_disclaimer_responses"][0]["is_checked"] is True
     assert "custom_disclaimer_responses" in calls[0].params["fields"].split(",")
+    assert calls[0].headers == {"Authorization": "Bearer token"}
+    assert "access_token" not in calls[0].params
 
 
 @pytest.mark.asyncio
@@ -88,6 +90,8 @@ async def test_meta_form_fetch_requests_legal_content_separately_from_questions(
     assert forms == []
     requested_fields = set(calls[0].params["fields"].split(","))
     assert {"questions", "legal_content", "privacy_policy_url"} <= requested_fields
+    assert calls[0].headers == {"Authorization": "Bearer token"}
+    assert "access_token" not in calls[0].params
 
 
 def test_meta_legal_copy_has_an_independent_immutable_snapshot(db, test_org):
