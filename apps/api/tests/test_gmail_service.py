@@ -394,3 +394,113 @@ async def test_send_email_logged_attachment_idempotency_reuses_existing_log(
     )
     assert len(links) == 1
     assert links[0].attachment_id == attachment.id
+
+
+@pytest.mark.asyncio
+async def test_send_email_logged_keeps_blocking_work_off_the_event_loop(
+    db, test_org, test_user, monkeypatch
+):
+    """Attachment reads, MIME encoding and EmailLog queries must not stall the API loop."""
+    import threading
+
+    from app.services import attachment_service, email_service, surrogate_service
+
+    surrogate = surrogate_service.create_surrogate(
+        db=db,
+        org_id=test_org.id,
+        user_id=test_user.id,
+        data=SurrogateCreate(
+            full_name="Gmail Thread Test",
+            email="gmail-thread@test.com",
+            source=SurrogateSource.MANUAL,
+        ),
+    )
+    payload = b"%PDF-1.4 thread-content"
+    attachment = attachment_service.upload_attachment(
+        db=db,
+        org_id=test_org.id,
+        user_id=test_user.id,
+        filename="thread.pdf",
+        content_type="application/pdf",
+        file=BytesIO(payload),
+        file_size=len(payload),
+        surrogate_id=surrogate.id,
+    )
+    attachment.scan_status = "clean"
+    attachment.quarantined = False
+    db.commit()
+
+    loop_thread = threading.get_ident()
+    threads: dict[str, int] = {}
+
+    def probe(name, fn):
+        def wrapper(*args, **kwargs):
+            threads[name] = threading.get_ident()
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    monkeypatch.setattr(
+        email_service,
+        "is_email_suppressed",
+        probe("suppression", email_service.is_email_suppressed),
+    )
+    monkeypatch.setattr(
+        email_service,
+        "load_email_log_provider_attachments",
+        probe("attachments", email_service.load_email_log_provider_attachments),
+    )
+    monkeypatch.setattr(
+        gmail_service, "_build_raw_message", probe("mime", gmail_service._build_raw_message)
+    )
+    real_log_event = gmail_service.log_structured_event
+
+    def log_event(name, **fields):
+        threads[name] = threading.get_ident()
+        return real_log_event(name, **fields)
+
+    monkeypatch.setattr(gmail_service, "log_structured_event", log_event)
+
+    async def token(*_args):
+        return "synthetic-access-token"
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(gmail_service.oauth_service, "get_access_token_async", token)
+    monkeypatch.setattr(
+        gmail_service.oauth_service,
+        "get_user_integration",
+        lambda *args: SimpleNamespace(account_email="sender@example.test"),
+    )
+    monkeypatch.setattr(
+        gmail_service.httpx,
+        "AsyncClient",
+        lambda: client(
+            transport=httpx.MockTransport(lambda _request: httpx.Response(200, json={"id": "m1"}))
+        ),
+    )
+
+    result = await gmail_service.send_email_logged(
+        db=db,
+        org_id=test_org.id,
+        user_id=str(test_user.id),
+        to="gmail-thread@test.com",
+        subject="Thread Subject",
+        body="<p>Thread Body</p>",
+        html=True,
+        surrogate_id=surrogate.id,
+        attachment_ids=[attachment.id],
+        idempotency_key=f"thread-{uuid4()}",
+    )
+
+    assert result["success"] is True
+    assert set(threads) == {
+        "suppression",
+        "attachments",
+        "mime",
+        "email_send_attempt",
+        "email_send_success",
+    }
+    assert loop_thread not in threads.values()
+    email_log = db.get(EmailLog, UUID(str(result["email_log_id"])))
+    assert email_log.status == EmailStatus.SENT.value
+    assert email_log.external_id == "m1"

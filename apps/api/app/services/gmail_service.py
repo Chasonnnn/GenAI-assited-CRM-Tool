@@ -6,6 +6,7 @@ Uses Gmail API to send emails via user's connected account.
 import base64
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from email import encoders
 from email.mime.base import MIMEBase
@@ -14,6 +15,7 @@ from email.mime.text import MIMEText
 from uuid import UUID
 
 import httpx
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -122,6 +124,62 @@ def _email_log_event_context(
     }
 
 
+def _build_raw_message(
+    *,
+    to: str,
+    sender_email: str,
+    subject: str,
+    body: str,
+    html: bool,
+    headers: dict[str, str] | None,
+    attachments: list[dict[str, object]] | None,
+) -> str:
+    """Build the base64url MIME message. CPU-bound for large attachments."""
+    # Build email message
+    if attachments:
+        msg = MIMEMultipart("mixed")
+        if html:
+            alt_part = MIMEMultipart("alternative")
+            alt_part.attach(MIMEText(body, "html"))
+            msg.attach(alt_part)
+        else:
+            msg.attach(MIMEText(body))
+    else:
+        if html:
+            msg = MIMEMultipart("alternative")
+            msg.attach(MIMEText(body, "html"))
+        else:
+            msg = MIMEText(body)
+
+    msg["To"] = to
+    msg["From"] = sender_email
+    msg["Subject"] = subject
+    if headers:
+        for key, value in headers.items():
+            if key and value:
+                msg[key] = value
+
+    if attachments:
+        for attachment in attachments:
+            filename = str(attachment.get("filename") or "attachment")
+            content_type = str(attachment.get("content_type") or "application/octet-stream")
+            content_bytes = bytes(attachment.get("content_bytes") or b"")
+
+            maintype, subtype = "application", "octet-stream"
+            if "/" in content_type:
+                maintype, subtype = content_type.split("/", 1)
+
+            part = MIMEBase(maintype, subtype)
+            part.set_payload(content_bytes)
+            encoders.encode_base64(part)
+            part.add_header("Content-Disposition", "attachment", filename=filename)
+            part.add_header("Content-Type", content_type, name=filename)
+            msg.attach(part)
+
+    # Encode message
+    return base64.urlsafe_b64encode(msg.as_bytes()).decode()
+
+
 async def send_email(
     db: Session,
     user_id: str,
@@ -170,49 +228,17 @@ async def send_email(
         }
 
     try:
-        # Build email message
-        if attachments:
-            msg = MIMEMultipart("mixed")
-            if html:
-                alt_part = MIMEMultipart("alternative")
-                alt_part.attach(MIMEText(body, "html"))
-                msg.attach(alt_part)
-            else:
-                msg.attach(MIMEText(body))
-        else:
-            if html:
-                msg = MIMEMultipart("alternative")
-                msg.attach(MIMEText(body, "html"))
-            else:
-                msg = MIMEText(body)
-
-        msg["To"] = to
-        msg["From"] = sender_email
-        msg["Subject"] = subject
-        if headers:
-            for key, value in headers.items():
-                if key and value:
-                    msg[key] = value
-
-        if attachments:
-            for attachment in attachments:
-                filename = str(attachment.get("filename") or "attachment")
-                content_type = str(attachment.get("content_type") or "application/octet-stream")
-                content_bytes = bytes(attachment.get("content_bytes") or b"")
-
-                maintype, subtype = "application", "octet-stream"
-                if "/" in content_type:
-                    maintype, subtype = content_type.split("/", 1)
-
-                part = MIMEBase(maintype, subtype)
-                part.set_payload(content_bytes)
-                encoders.encode_base64(part)
-                part.add_header("Content-Disposition", "attachment", filename=filename)
-                part.add_header("Content-Type", content_type, name=filename)
-                msg.attach(part)
-
-        # Encode message
-        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+        # MIME assembly and base64 of up to 18 MB of attachments run off the event loop.
+        raw = await run_in_threadpool(
+            _build_raw_message,
+            to=to,
+            sender_email=sender_email,
+            subject=subject,
+            body=body,
+            html=html,
+            headers=headers,
+            attachments=attachments,
+        )
 
         # Send via Gmail API (with retries)
         async with httpx.AsyncClient() as client:
@@ -294,23 +320,35 @@ async def send_email(
         }
 
 
-async def send_email_logged(
+@dataclass
+class _PreparedLoggedSend:
+    email_log: EmailLog
+    headers: dict[str, str] | None
+    provider_attachments: list[dict[str, object]] | None
+    attachment_count: int
+
+
+def _prepare_logged_send(
     db: Session,
+    *,
     org_id: uuid.UUID,
     user_id: str,
     to: str,
     subject: str,
     body: str,
-    html: bool = False,
-    template_id: uuid.UUID | None = None,
-    surrogate_id: uuid.UUID | None = None,
-    idempotency_key: str | None = None,
-    headers: dict[str, str] | None = None,
-    ignore_opt_out: bool = False,
-    attachment_ids: list[uuid.UUID] | None = None,
-    attachments: list[dict[str, object]] | None = None,
-) -> JsonObject:
-    """Send a Gmail email with EmailLog tracking + idempotency."""
+    template_id: uuid.UUID | None,
+    surrogate_id: uuid.UUID | None,
+    idempotency_key: str | None,
+    headers: dict[str, str] | None,
+    ignore_opt_out: bool,
+    attachment_ids: list[uuid.UUID] | None,
+    attachments: list[dict[str, object]] | None,
+) -> JsonObject | _PreparedLoggedSend:
+    """Run the database and storage work before a Gmail send.
+
+    Returns a final result (idempotent replay, missing surrogate, suppression) or the
+    pending EmailLog with the loaded attachments and headers. Runs in a worker thread.
+    """
     from app.services import email_service, unsubscribe_service
 
     if idempotency_key:
@@ -434,18 +472,24 @@ async def send_email_logged(
             attachment_count=attachment_count,
         ),
     )
-
-    result = await send_email(
-        db=db,
-        user_id=user_id,
-        to=to,
-        subject=subject,
-        body=body,
-        html=html,
+    return _PreparedLoggedSend(
+        email_log=email_log,
         headers=headers,
-        attachments=provider_attachments,
+        provider_attachments=provider_attachments,
+        attachment_count=attachment_count,
     )
 
+
+def _record_logged_send_result(
+    db: Session,
+    *,
+    prepared: _PreparedLoggedSend,
+    org_id: uuid.UUID,
+    user_id: str,
+    result: JsonObject,
+) -> JsonObject:
+    """Store the Gmail outcome on the EmailLog. Runs in a worker thread."""
+    email_log = prepared.email_log
     if result.get("success"):
         email_log.status = EmailStatus.SENT.value
         email_log.external_id = result.get("message_id")
@@ -460,7 +504,7 @@ async def send_email_logged(
         email_log=email_log,
         org_id=org_id,
         user_id=user_id,
-        attachment_count=attachment_count,
+        attachment_count=prepared.attachment_count,
         provider_status_code=result.get("provider_status_code"),
         provider_error_reason=result.get("provider_error_reason"),
     )
@@ -472,6 +516,66 @@ async def send_email_logged(
         **result,
         "email_log_id": email_log.id,
     }
+
+
+async def send_email_logged(
+    db: Session,
+    org_id: uuid.UUID,
+    user_id: str,
+    to: str,
+    subject: str,
+    body: str,
+    html: bool = False,
+    template_id: uuid.UUID | None = None,
+    surrogate_id: uuid.UUID | None = None,
+    idempotency_key: str | None = None,
+    headers: dict[str, str] | None = None,
+    ignore_opt_out: bool = False,
+    attachment_ids: list[uuid.UUID] | None = None,
+    attachments: list[dict[str, object]] | None = None,
+) -> JsonObject:
+    """Send a Gmail email with EmailLog tracking + idempotency.
+
+    The Session work and the attachment reads run in a worker thread, one step at a
+    time, so the event loop never waits on them and never shares the Session.
+    """
+    prepared = await run_in_threadpool(
+        _prepare_logged_send,
+        db,
+        org_id=org_id,
+        user_id=user_id,
+        to=to,
+        subject=subject,
+        body=body,
+        template_id=template_id,
+        surrogate_id=surrogate_id,
+        idempotency_key=idempotency_key,
+        headers=headers,
+        ignore_opt_out=ignore_opt_out,
+        attachment_ids=attachment_ids,
+        attachments=attachments,
+    )
+    if not isinstance(prepared, _PreparedLoggedSend):
+        return prepared
+
+    result = await send_email(
+        db=db,
+        user_id=user_id,
+        to=to,
+        subject=subject,
+        body=body,
+        html=html,
+        headers=prepared.headers,
+        attachments=prepared.provider_attachments,
+    )
+    return await run_in_threadpool(
+        _record_logged_send_result,
+        db,
+        prepared=prepared,
+        org_id=org_id,
+        user_id=user_id,
+        result=result,
+    )
 
 
 class GmailEmailSender:
