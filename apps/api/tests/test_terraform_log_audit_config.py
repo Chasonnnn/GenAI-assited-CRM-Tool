@@ -108,7 +108,7 @@ def test_cloud_sql_has_low_traffic_maintenance_window_on_stable_track() -> None:
 # I3: log retention -----------------------------------------------------------
 
 
-def test_default_log_bucket_retention_is_thirty_days() -> None:
+def test_default_log_bucket_retention_keeps_ninety_days_and_documents_deletion() -> None:
     bucket = _block(
         _read("logging.tf"),
         'resource "google_logging_project_bucket_config" "default_retention" {',
@@ -116,9 +116,14 @@ def test_default_log_bucket_retention_is_thirty_days() -> None:
 
     assert 'bucket_id      = "_Default"' in bucket
     assert "retention_days = var.logging_retention_days" in bucket
-    assert _variable_default("logging_retention_days") == "30"
+    # A lower value deletes entries; the number is the owner's decision.
+    assert _variable_default("logging_retention_days") == "90"
     example = _read("terraform.tfvars.example")
-    assert re.search(r"^logging_retention_days = 30$", example, re.MULTILINE)
+    assert re.search(r"^logging_retention_days = 90$", example, re.MULTILINE)
+    readme = _read("README.md")
+    for text in (readme, example):
+        assert "data-access audit logs" in text
+        assert "7-day grace period" in text
 
 
 # I4: alerts ------------------------------------------------------------------

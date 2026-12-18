@@ -63,7 +63,7 @@ export_s3_bucket   = "..."
 # Optional
 allowed_email_domains = ""
 secret_replication_location = "us-central1"
-logging_retention_days = 30
+logging_retention_days = 90
 enable_cloudbuild_triggers = true
 enable_public_invoker = true
 enable_domain_mapping = true
@@ -283,9 +283,12 @@ Cloud SQL maintenance: `database_maintenance_day` (default 7, Sunday), `database
 (default 8, UTC) and `database_maintenance_update_track` (default `stable`, 15-21 days after the
 maintenance notice) place Google maintenance restarts in a low-traffic hour. The update is in place.
 
-Log retention: `logging_retention_days` (default 30) sets the `_Default` log bucket retention.
-When you lower it, entries older than the new period stop being readable at once and are deleted
-after a 7-day grace period. Raising the value again within those 7 days restores them.
+Log retention: `logging_retention_days` (default 90) sets the `_Default` log bucket retention.
+The same bucket holds the Cloud SQL and Cloud Storage data-access audit logs (`audit-logs.tf`), so a
+lower value shortens them too. Lowering the value deletes entries: entries older than the new period
+stop being readable at once and are deleted after a 7-day grace period. Raising the value again
+within those 7 days restores them; after that they are gone. Export entries you must keep before
+you lower it. 30 days is the Cloud Logging default and has no retention charge.
 
 Cloud Armor (needs `enable_load_balancer=true`): `cloud_armor_enabled` (default true) attaches the
 `crm-edge-policy` security policy to both load balancer backends. It denies scanner paths

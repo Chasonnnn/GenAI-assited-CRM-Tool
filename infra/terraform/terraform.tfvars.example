@@ -17,7 +17,9 @@ allowed_email_domains = ""
 database_version = "POSTGRES_18"
 database_deletion_protection = true
 secret_replication_location = "us-central1"
-logging_retention_days = 30
+# Lowering this deletes log entries older than the new value (7-day grace period),
+# including the Cloud SQL and Cloud Storage data-access audit logs in _Default.
+logging_retention_days = 90
 enable_cloudbuild_triggers = true
 enable_public_invoker = true
 enable_domain_mapping = true

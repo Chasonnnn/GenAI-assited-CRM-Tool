@@ -690,9 +690,9 @@ variable "rate_limit_public_read" {
 }
 
 variable "logging_retention_days" {
-  description = "Cloud Logging retention in days for the _Default bucket. 30 is the Cloud Logging default and has no retention charge. When the value goes down, entries older than the new period become unreadable at once and are deleted after a 7-day grace period."
+  description = "Cloud Logging retention in days for the _Default bucket, which also holds the Cloud SQL and Cloud Storage data-access audit logs. Lowering the value deletes entries: entries older than the new period become unreadable at once and are deleted after a 7-day grace period. 30 is the Cloud Logging default and has no retention charge."
   type        = number
-  default     = 30
+  default     = 90
 
   validation {
     condition     = var.logging_retention_days >= 1 && var.logging_retention_days <= 3650 && floor(var.logging_retention_days) == var.logging_retention_days
