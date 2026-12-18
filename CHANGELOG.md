@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.91.93](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/compare/surrogacy-crm-platform-v0.91.92...surrogacy-crm-platform-v0.91.93) (2026-12-18)
+
+
+### Bug Fixes
+
+* put service flags before --container in the API deploy step ([#888](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/888)) ([6d35a56](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/6d35a56fe0eaecb6ebe046ace64a8b2113222df7))
+
 ## [0.91.92](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/compare/surrogacy-crm-platform-v0.91.91...surrogacy-crm-platform-v0.91.92) (2026-12-18)
 
 
