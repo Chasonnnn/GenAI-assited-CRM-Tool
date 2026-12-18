@@ -325,8 +325,11 @@ few keys. Forwarded `X-Forwarded-For` headers do not change the key. Before you 
      range.
    - Key the throttle on another attribute: `XFF_IP` (first `X-Forwarded-For` address; a client
      can set it, so the limit becomes advisory for direct callers) or `HTTP_COOKIE` with the
-     session cookie name (only signed-in traffic gets its own key). Run `apps/api/tests/test_terraform_log_audit_config.py` after any change to the
-patterns in `cloud-armor.tf`: it proves that no application route matches a deny rule.
+     session cookie name (only signed-in traffic gets its own key).
+
+Run `apps/api/tests/test_terraform_log_audit_config.py` after any change to the patterns in
+`cloud-armor.tf`: it proves that no application route matches a deny rule.
+
 The policy only covers traffic through the load balancer. While `ingress` is
 `INGRESS_TRAFFIC_ALL`, the `run.app` URLs of crm-api and crm-web accept direct traffic.
 
