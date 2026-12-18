@@ -927,7 +927,7 @@ async def test_meta_crm_dataset_worker_keeps_transient_failures_retryable(
             async def __aexit__(self, exc_type, exc, tb):
                 return False
 
-            async def post(self, url, json):
+            async def post(self, url, json, headers=None):
                 raise RuntimeError("transient provider failure")
 
         monkeypatch.setattr(
@@ -1010,9 +1010,10 @@ async def test_meta_crm_dataset_job_handler_posts_queued_surrogate_submission(
         async def __aexit__(self, exc_type, exc, tb):
             return False
 
-        async def post(self, url, json):
+        async def post(self, url, json, headers=None):
             captured["url"] = url
             captured["json"] = json
+            captured["headers"] = headers
             return SimpleNamespace(status_code=200, json=lambda: {"events_received": 1}, text="ok")
 
     monkeypatch.setattr("app.services.meta_crm_dataset_service.httpx.AsyncClient", FakeClient)
@@ -1051,9 +1052,10 @@ async def test_meta_crm_dataset_job_handler_posts_dataset_payload(monkeypatch, d
         async def __aexit__(self, exc_type, exc, tb):
             return False
 
-        async def post(self, url, json):
+        async def post(self, url, json, headers=None):
             captured["url"] = url
             captured["json"] = json
+            captured["headers"] = headers
             return SimpleNamespace(status_code=200, json=lambda: {"events_received": 1}, text="ok")
 
     monkeypatch.setattr("app.services.meta_crm_dataset_service.httpx.AsyncClient", FakeClient)
@@ -1100,7 +1102,9 @@ async def test_meta_crm_dataset_job_handler_posts_dataset_payload(monkeypatch, d
         f"https://graph.facebook.com/{app_settings.META_API_VERSION}/1428122951556949/events"
     )
     assert "meta-token" not in str(captured["url"])
-    assert captured["json"]["access_token"] == "meta-token"
+    assert captured["headers"] == {"Authorization": "Bearer meta-token"}
+    assert "meta-token" not in str(captured["json"])
+    assert "access_token" not in captured["json"]
     assert captured["json"]["data"][0]["user_data"]["lead_id"] == "1559954882011881"
     db.refresh(job)
     assert "access_token" not in str(job.payload)
@@ -1183,7 +1187,7 @@ def _capture_dataset_post(monkeypatch):
         async def __aexit__(self, exc_type, exc, tb):
             return False
 
-        async def post(self, url, json):
+        async def post(self, url, json, headers=None):
             captured["json"] = json
             return SimpleNamespace(status_code=200, json=lambda: {"events_received": 1}, text="ok")
 

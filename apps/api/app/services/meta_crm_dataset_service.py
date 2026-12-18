@@ -28,6 +28,7 @@ from app.services import (
     meta_outbound_service,
     zapier_settings_service,
 )
+from app.services.meta_api import graph_auth_headers
 from app.utils.presentation import humanize_identifier
 
 logger = logging.getLogger(__name__)
@@ -938,11 +939,10 @@ async def process_job(db: Session, job) -> None:
         return
 
     url = f"{META_GRAPH_BASE_URL}/{settings.META_API_VERSION}/{current_dataset_id}/events"
-    # The Conversions API takes access_token as a request body field
-    # (https://developers.facebook.com/docs/marketing-api/conversions-api/using-the-api/),
-    # so no URL carries it. The stored job payload never holds the token.
+    # The token travels in the Authorization header, as for the other Graph calls, so
+    # neither the URL nor the body carries it. The stored job payload never holds it.
     async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
-        response = await client.post(url, json={**body, "access_token": access_token})
+        response = await client.post(url, json=body, headers=graph_auth_headers(access_token))
     try:
         provider_payload = response.json()
     except Exception:
