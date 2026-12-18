@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { pollingInterval } from '@/lib/query-polling'
 import { Check, Loader2, LogOut } from 'lucide-react'
 
 import api from '@/lib/api'
@@ -29,7 +30,7 @@ export default function OpsCliPage() {
         queryKey: ['platform', 'cli-tokens'],
         queryFn: () => api.get<CliSession[]>('/platform/cli/tokens'),
         // Approval precedes the terminal's exchange; refresh while it finishes signing in.
-        refetchInterval: approve.isSuccess ? 3000 : false,
+        refetchInterval: pollingInterval(approve.isSuccess ? 3000 : false),
     })
     const revoke = useMutation({
         mutationFn: (id: string) => api.delete<void>(`/platform/cli/tokens/${id}`),

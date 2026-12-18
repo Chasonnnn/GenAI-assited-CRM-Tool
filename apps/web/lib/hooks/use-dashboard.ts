@@ -3,6 +3,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query'
+import { pollingInterval } from '@/lib/query-polling'
 import {
     getUpcoming,
     getAttention,
@@ -41,7 +42,7 @@ export function useUpcoming(params: GetUpcomingParams = {}) {
         queryKey: dashboardKeys.upcoming(params),
         queryFn: () => getUpcoming(params),
         staleTime: 60 * 1000, // 1 minute
-        refetchInterval: 5 * 60 * 1000, // Refetch every 5 minutes
+        refetchInterval: pollingInterval(5 * 60 * 1000), // Refetch every 5 minutes
     })
 }
 
@@ -53,7 +54,7 @@ export function useAttention(params: GetAttentionParams = {}) {
         queryKey: dashboardKeys.attention(params),
         queryFn: () => getAttention(params),
         staleTime: 60 * 1000, // 1 minute
-        refetchInterval: 60 * 1000, // Refetch every minute
+        refetchInterval: pollingInterval(60 * 1000), // Refetch every minute
     })
 }
 

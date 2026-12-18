@@ -1,6 +1,7 @@
 /** React Query hooks for organization-scoped Twilio configuration. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { pollingInterval } from "@/lib/query-polling"
 
 import * as twilioApi from "@/lib/api/twilio"
 import type {
@@ -51,7 +52,7 @@ export function useTwilioReadiness(enabled = true, awaitingCheckSince: string | 
         queryFn: twilioApi.getTwilioReadiness,
         enabled,
         staleTime: 30 * 1000,
-        refetchInterval: (query) => readinessPollInterval(query.state.data, awaitingCheckSince),
+        refetchInterval: pollingInterval((query) => readinessPollInterval(query.state.data, awaitingCheckSince)),
     })
 }
 

@@ -3,6 +3,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
+import { pollingInterval } from '@/lib/query-polling';
 import * as analyticsApi from '../api/analytics';
 import type { DateRangeParams, TrendParams, StatusParams, PerformanceByUserParams, DonorAnalyticsParams } from '../api/analytics';
 
@@ -40,7 +41,7 @@ export function useSurrogatesByStatus(params: StatusParams = {}) {
         queryKey: analyticsKeys.byStatus(params),
         queryFn: () => analyticsApi.getSurrogatesByStatus(params),
         staleTime: 60 * 1000,
-        refetchInterval: 60 * 1000, // Auto-refresh every 60 seconds
+        refetchInterval: pollingInterval(60 * 1000), // Auto-refresh every 60 seconds
     });
 }
 
@@ -64,7 +65,7 @@ export function useSurrogatesTrend(params: TrendParams = {}) {
         queryKey: analyticsKeys.trend(params),
         queryFn: () => analyticsApi.getSurrogatesTrend(params),
         staleTime: 60 * 1000,
-        refetchInterval: 60 * 1000, // Auto-refresh every 60 seconds
+        refetchInterval: pollingInterval(60 * 1000), // Auto-refresh every 60 seconds
     });
 }
 
@@ -92,7 +93,7 @@ export function useDonorsByStatus(
             : analyticsApi.getDonorsByStatus(params),
         enabled: options.enabled ?? true,
         staleTime: 60 * 1000,
-        refetchInterval: 60 * 1000,
+        refetchInterval: pollingInterval(60 * 1000),
     });
 }
 
@@ -105,7 +106,7 @@ export function useDonorsTrend(
         queryFn: () => analyticsApi.getDonorsTrend(params),
         enabled: options.enabled ?? true,
         staleTime: 60 * 1000,
-        refetchInterval: 60 * 1000,
+        refetchInterval: pollingInterval(60 * 1000),
     });
 }
 

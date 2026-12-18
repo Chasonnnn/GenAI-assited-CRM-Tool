@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { pollingInterval } from "@/lib/query-polling"
 
 import {
     getPlatformEmailReadiness,
@@ -32,11 +33,11 @@ export function usePlatformEmailReadiness({
         queryFn: getPlatformEmailReadiness,
         enabled,
         staleTime: 30_000,
-        refetchInterval: (query) => {
+        refetchInterval: pollingInterval((query) => {
             const status = query.state.data?.check_status
             if (status === "queued" || status === "running") return 5_000
             return status === "stalled" ? 30_000 : false
-        },
+        }),
         refetchIntervalInBackground: false,
     })
 }
