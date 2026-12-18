@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from uuid import UUID
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.enums import JobStatus, JobType, OwnerType
@@ -113,18 +112,21 @@ def _enqueue_validated_remote_deletion(
         "google_task_id": google_task_id,
         "google_task_list_id": google_task_list_id,
     }
-    try:
-        with db.begin_nested():
-            return job_service.enqueue_job(
-                db=db,
-                org_id=org_id,
-                job_type=JobType.GOOGLE_TASK_REMOTE_DELETE,
-                payload=payload,
-                idempotency_key=idempotency_key,
-                commit=False,
-            )
-    except IntegrityError:
-        return db.query(Job).filter(Job.idempotency_key == idempotency_key).one()
+    job = job_service.enqueue_job_if_absent(
+        db,
+        org_id=org_id,
+        job_type=JobType.GOOGLE_TASK_REMOTE_DELETE,
+        payload=payload,
+        idempotency_key=idempotency_key,
+        commit=False,
+    )
+    if job is not None:
+        return job
+    # Another writer queued the same tombstone after the pre-check above.
+    existing = db.query(Job).filter(Job.idempotency_key == idempotency_key).one()
+    if existing.organization_id != org_id:
+        raise ValueError("Google task cleanup job is outside the organization")
+    return existing
 
 
 def enqueue_remote_deletion(

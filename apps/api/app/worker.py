@@ -385,8 +385,6 @@ def maybe_schedule_workflow_sweep_jobs(
     if last_run_at and now < (last_run_at + timedelta(seconds=interval_seconds)):
         return last_run_at
 
-    from sqlalchemy.exc import IntegrityError
-
     from app.services import org_service, workflow_triggers
 
     bucket = now.astimezone(UTC).strftime("%Y%m%dT%H%MZ")
@@ -402,31 +400,30 @@ def maybe_schedule_workflow_sweep_jobs(
         ):
             continue
         idempotency_key = f"workflow-sweep:scheduled:{org_id}:{bucket}"
-        try:
-            existing = job_service.get_job_by_idempotency_key(
-                db,
-                org_id=org_id,
-                idempotency_key=idempotency_key,
-            )
-            if existing is not None:
-                duplicates_skipped += 1
-                continue
-            job_service.schedule_job(
-                db=db,
-                org_id=org_id,
-                job_type=JobType.WORKFLOW_SWEEP,
-                payload={
-                    "org_id": str(org_id),
-                    "sweep_type": "scheduled",
-                    "evaluated_at": now.isoformat(),
-                },
-                run_at=now,
-                idempotency_key=idempotency_key,
-            )
-            jobs_created += 1
-        except IntegrityError:
-            db.rollback()
+        existing = job_service.get_job_by_idempotency_key(
+            db,
+            org_id=org_id,
+            idempotency_key=idempotency_key,
+        )
+        if existing is not None:
             duplicates_skipped += 1
+            continue
+        job = job_service.enqueue_job_if_absent(
+            db,
+            org_id=org_id,
+            job_type=JobType.WORKFLOW_SWEEP,
+            payload={
+                "org_id": str(org_id),
+                "sweep_type": "scheduled",
+                "evaluated_at": now.isoformat(),
+            },
+            run_at=now,
+            idempotency_key=idempotency_key,
+        )
+        if job is None:
+            duplicates_skipped += 1
+        else:
+            jobs_created += 1
 
     logger.info(
         "Workflow sweep fallback scheduled (organizations=%s jobs=%s duplicates=%s)",
@@ -477,8 +474,6 @@ def maybe_schedule_workflow_maintenance_jobs(
     if last_run_at and now < (last_run_at + timedelta(seconds=interval_seconds)):
         return last_run_at
 
-    from sqlalchemy.exc import IntegrityError
-
     from app.services import org_service, workflow_triggers
 
     utc_now = now.astimezone(UTC)
@@ -497,27 +492,26 @@ def maybe_schedule_workflow_maintenance_jobs(
                 continue
             bucket = hourly_bucket if sweep_type in hourly_sweep_types else daily_bucket
             idempotency_key = f"workflow-sweep:{sweep_type}:{org_id}:{bucket}"
-            try:
-                existing = job_service.get_job_by_idempotency_key(
-                    db,
-                    org_id=org_id,
-                    idempotency_key=idempotency_key,
-                )
-                if existing is not None:
-                    duplicates_skipped += 1
-                    continue
-                job_service.schedule_job(
-                    db=db,
-                    org_id=org_id,
-                    job_type=JobType.WORKFLOW_SWEEP,
-                    payload={"org_id": str(org_id), "sweep_type": sweep_type},
-                    run_at=now,
-                    idempotency_key=idempotency_key,
-                )
-                jobs_created += 1
-            except IntegrityError:
-                db.rollback()
+            existing = job_service.get_job_by_idempotency_key(
+                db,
+                org_id=org_id,
+                idempotency_key=idempotency_key,
+            )
+            if existing is not None:
                 duplicates_skipped += 1
+                continue
+            job = job_service.enqueue_job_if_absent(
+                db,
+                org_id=org_id,
+                job_type=JobType.WORKFLOW_SWEEP,
+                payload={"org_id": str(org_id), "sweep_type": sweep_type},
+                run_at=now,
+                idempotency_key=idempotency_key,
+            )
+            if job is None:
+                duplicates_skipped += 1
+            else:
+                jobs_created += 1
 
     logger.info(
         "Workflow maintenance fallback scheduled (organizations=%s jobs=%s duplicates=%s)",
@@ -564,8 +558,6 @@ def maybe_schedule_workflow_approval_expiry_jobs(
     if last_run_at and now < (last_run_at + timedelta(seconds=interval_seconds)):
         return last_run_at
 
-    from sqlalchemy.exc import IntegrityError
-
     from app.db.enums import TaskStatus, TaskType
     from app.db.models import Task
     from app.services import org_service
@@ -597,27 +589,26 @@ def maybe_schedule_workflow_approval_expiry_jobs(
             continue
 
         idempotency_key = f"workflow-approval-expiry:{org_id}:{bucket}"
-        try:
-            existing = job_service.get_job_by_idempotency_key(
-                db,
-                org_id=org_id,
-                idempotency_key=idempotency_key,
-            )
-            if existing is not None:
-                duplicates_skipped += 1
-                continue
-            job_service.schedule_job(
-                db=db,
-                org_id=org_id,
-                job_type=JobType.WORKFLOW_APPROVAL_EXPIRY,
-                payload={"org_id": str(org_id)},
-                run_at=now,
-                idempotency_key=idempotency_key,
-            )
-            jobs_created += 1
-        except IntegrityError:
-            db.rollback()
+        existing = job_service.get_job_by_idempotency_key(
+            db,
+            org_id=org_id,
+            idempotency_key=idempotency_key,
+        )
+        if existing is not None:
             duplicates_skipped += 1
+            continue
+        job = job_service.enqueue_job_if_absent(
+            db,
+            org_id=org_id,
+            job_type=JobType.WORKFLOW_APPROVAL_EXPIRY,
+            payload={"org_id": str(org_id)},
+            run_at=now,
+            idempotency_key=idempotency_key,
+        )
+        if job is None:
+            duplicates_skipped += 1
+        else:
+            jobs_created += 1
 
     logger.info(
         "Workflow approval expiry fallback scheduled (organizations=%s jobs=%s duplicates=%s)",

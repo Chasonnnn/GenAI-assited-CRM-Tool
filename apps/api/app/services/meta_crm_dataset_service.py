@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import httpx
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, load_only
 
 from app.core.config import settings
@@ -403,52 +402,40 @@ def enqueue_website_lead_event(
         ) | {"idempotency_key": idempotency_key}
 
     try:
-        job = job_service.enqueue_job(
-            db=db,
+        job = job_service.enqueue_job_if_absent(
+            db,
             org_id=organization_id,
             job_type=JobType.META_CRM_DATASET_EVENT,
             payload=job_payload,
             idempotency_key=idempotency_key,
             commit=False,
         )
-        meta_crm_dataset_monitor_service.record_queued_event(
-            db=db,
-            org_id=organization_id,
-            job_id=job.id,
-            source=source,
-            event_id=event_id,
-            event_name="Lead",
-            lead_id=lead_id,
-            form_submission_id=submission_id,
-            intake_lead_id=intake_lead_id,
-            stage_key="form_submitted",
-            stage_slug="form_submitted",
-            stage_label="Form Submitted",
-            surrogate_id=None,
-            commit=False,
-        )
-        db.commit()
-        return {
-            "queued": True,
-            "reason": None,
-            "event_name": "Lead",
-            "event_id": event_id,
-            "lead_id": lead_id,
-            "idempotency_key": idempotency_key,
-        }
-    except IntegrityError:
-        db.rollback()
-        logger.info("Skipping duplicate website Meta CRM dataset event for key=%s", idempotency_key)
-        return _skip_website_lead_event(
-            db,
-            org_id=organization_id,
-            source=source,
-            reason="duplicate",
-            event_id=event_id,
-            submission_id=submission_id,
-            intake_lead_id=intake_lead_id,
-            lead_id=lead_id,
-        ) | {"idempotency_key": idempotency_key}
+        if job is not None:
+            meta_crm_dataset_monitor_service.record_queued_event(
+                db=db,
+                org_id=organization_id,
+                job_id=job.id,
+                source=source,
+                event_id=event_id,
+                event_name="Lead",
+                lead_id=lead_id,
+                form_submission_id=submission_id,
+                intake_lead_id=intake_lead_id,
+                stage_key="form_submitted",
+                stage_slug="form_submitted",
+                stage_label="Form Submitted",
+                surrogate_id=None,
+                commit=False,
+            )
+            db.commit()
+            return {
+                "queued": True,
+                "reason": None,
+                "event_name": "Lead",
+                "event_id": event_id,
+                "lead_id": lead_id,
+                "idempotency_key": idempotency_key,
+            }
     except Exception as exc:
         db.rollback()
         logger.warning("Failed to enqueue website Meta CRM dataset event: %s", exc)
@@ -462,6 +449,19 @@ def enqueue_website_lead_event(
             intake_lead_id=intake_lead_id,
             lead_id=lead_id,
         ) | {"idempotency_key": idempotency_key}
+    # Duplicate key: another writer queued this event. ON CONFLICT left the
+    # transaction usable, so nothing needs a rollback.
+    logger.info("Skipping duplicate website Meta CRM dataset event for key=%s", idempotency_key)
+    return _skip_website_lead_event(
+        db,
+        org_id=organization_id,
+        source=source,
+        reason="duplicate",
+        event_id=event_id,
+        submission_id=submission_id,
+        intake_lead_id=intake_lead_id,
+        lead_id=lead_id,
+    ) | {"idempotency_key": idempotency_key}
 
 
 def link_website_lead_event_to_intake_lead(
@@ -674,49 +674,35 @@ def enqueue_stage_event(
         ) | {"idempotency_key": idempotency_key}
 
     try:
-        job = job_service.schedule_job(
-            db=db,
+        job = job_service.enqueue_job_if_absent(
+            db,
             org_id=surrogate.organization_id,
             job_type=JobType.META_CRM_DATASET_EVENT,
             payload=job_payload,
             idempotency_key=idempotency_key,
         )
-        meta_crm_dataset_monitor_service.record_queued_event(
-            db=db,
-            org_id=surrogate.organization_id,
-            job_id=job.id,
-            source=source,
-            event_id=event_id,
-            event_name=event_name,
-            lead_id=meta_lead.meta_lead_id,
-            stage_key=stage_key,
-            stage_slug=stage_slug,
-            stage_label=stage_label,
-            surrogate_id=surrogate.id,
-        )
-        return {
-            "queued": True,
-            "reason": None,
-            "event_name": event_name,
-            "event_id": event_id,
-            "lead_id": meta_lead.meta_lead_id,
-            "idempotency_key": idempotency_key,
-        }
-    except IntegrityError:
-        db.rollback()
-        logger.info("Skipping duplicate Meta CRM dataset event for key=%s", idempotency_key)
-        return _skip_event(
-            db,
-            surrogate=surrogate,
-            source=source,
-            reason="duplicate",
-            stage_key=stage_key,
-            stage_slug=stage_slug,
-            stage_label=stage_label,
-            event_id=event_id,
-            event_name=event_name,
-            lead_id=meta_lead.meta_lead_id,
-        ) | {"idempotency_key": idempotency_key}
+        if job is not None:
+            meta_crm_dataset_monitor_service.record_queued_event(
+                db=db,
+                org_id=surrogate.organization_id,
+                job_id=job.id,
+                source=source,
+                event_id=event_id,
+                event_name=event_name,
+                lead_id=meta_lead.meta_lead_id,
+                stage_key=stage_key,
+                stage_slug=stage_slug,
+                stage_label=stage_label,
+                surrogate_id=surrogate.id,
+            )
+            return {
+                "queued": True,
+                "reason": None,
+                "event_name": event_name,
+                "event_id": event_id,
+                "lead_id": meta_lead.meta_lead_id,
+                "idempotency_key": idempotency_key,
+            }
     except Exception as exc:
         db.rollback()
         logger.warning("Failed to enqueue Meta CRM dataset event: %s", exc)
@@ -732,6 +718,20 @@ def enqueue_stage_event(
             event_name=event_name,
             lead_id=meta_lead.meta_lead_id,
         ) | {"idempotency_key": idempotency_key}
+    # Duplicate key: another writer queued this event; the job helper already committed.
+    logger.info("Skipping duplicate Meta CRM dataset event for key=%s", idempotency_key)
+    return _skip_event(
+        db,
+        surrogate=surrogate,
+        source=source,
+        reason="duplicate",
+        stage_key=stage_key,
+        stage_slug=stage_slug,
+        stage_label=stage_label,
+        event_id=event_id,
+        event_name=event_name,
+        lead_id=meta_lead.meta_lead_id,
+    ) | {"idempotency_key": idempotency_key}
 
 
 def enqueue_test_event(

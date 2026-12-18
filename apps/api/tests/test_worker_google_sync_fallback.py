@@ -370,12 +370,13 @@ def test_workflow_sweep_scheduler_snapshots_org_ids_before_job_commits(monkeypat
         lambda db, org_id, idempotency_key: None,
     )
 
-    def schedule_job(**kwargs):
+    def enqueue_job_if_absent(db, **kwargs):
         nonlocal expired
         scheduled_org_ids.append(kwargs["org_id"])
         expired = True
+        return object()
 
-    monkeypatch.setattr(job_service, "schedule_job", schedule_job)
+    monkeypatch.setattr(job_service, "enqueue_job_if_absent", enqueue_job_if_absent)
 
     now = datetime(2026, 7, 26, 9, 1, 37, tzinfo=UTC)
     assert worker.maybe_schedule_workflow_sweep_jobs(object(), now=now, last_run_at=None) == now
