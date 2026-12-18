@@ -217,3 +217,43 @@ def test_scheduler_keeps_binding_jobs_in_their_own_organization(db, binding, mon
     }
     assert (first["jobs_created"], first["watch_jobs_created"]) == (2, 2)
     assert (rerun["duplicates_skipped"], rerun["watch_duplicates_skipped"]) == (2, 2)
+
+
+def test_mailbox_scheduler_keeps_earlier_jobs_when_a_later_mailbox_is_a_duplicate(
+    db, test_org, monkeypatch
+):
+    """A duplicate key used to roll back the whole pass, dropping jobs queued before it."""
+    from app.db.enums import JobStatus
+
+    fixed_now = datetime(2026, 9, 22, 15, 0, 0, 123456, tzinfo=UTC)
+    monkeypatch.setattr(ticketing_service, "_now_utc", lambda: fixed_now)
+    monkeypatch.setattr(settings, "GMAIL_PUSH_TOPIC", "")
+    first = _make_mailbox(db, org_id=test_org.id, email_address="first-pass@example.com")
+    second = _make_mailbox(db, org_id=test_org.id, email_address="second-pass@example.com")
+    # A finished job already holds the second mailbox's key for this instant.
+    db.add(
+        Job(
+            organization_id=test_org.id,
+            job_type=JobType.MAILBOX_HISTORY_SYNC.value,
+            payload={"mailbox_id": str(second.id)},
+            status=JobStatus.COMPLETED.value,
+            idempotency_key=ticketing_service._mailbox_sync_job_key(
+                second.id, JobType.MAILBOX_HISTORY_SYNC
+            ),
+        )
+    )
+    db.commit()
+
+    counts = ticketing_service.schedule_incremental_sync_jobs(db)
+
+    queued = {
+        job.payload["mailbox_id"]
+        for job in db.query(Job).filter(
+            Job.organization_id == test_org.id,
+            Job.job_type == JobType.MAILBOX_HISTORY_SYNC.value,
+            Job.status == JobStatus.PENDING.value,
+        )
+    }
+    assert str(first.id) in queued
+    assert str(second.id) not in queued
+    assert counts["duplicates_skipped"] >= 1
