@@ -44,7 +44,8 @@ async def test_api_request_completed_log_has_user_context_without_raw_email(
     assert record.request_id == "request-123"
     assert record.trace_id == "4bf92f3577b34da6a3ce929d0e0e4736"
     assert record.user_id == str(test_user.id)
-    assert record.user_email_hash
+    assert not hasattr(record, "user_email_hash")
+    assert test_user.email not in str(record.__dict__)
     assert record.org_id == str(test_org.id)
     assert record.org_slug == test_org.slug
     assert record.role == Role.DEVELOPER.value
@@ -125,7 +126,7 @@ async def test_permission_denied_log_includes_missing_permission_and_request_con
     denied = denied_logs[-1]
     assert denied.request_id == "request-denied"
     assert denied.user_id == str(user.id)
-    assert denied.user_email_hash
+    assert not hasattr(denied, "user_email_hash")
     assert denied.org_id == str(test_org.id)
     assert denied.org_slug == test_org.slug
     assert denied.role == Role.INTAKE_SPECIALIST.value

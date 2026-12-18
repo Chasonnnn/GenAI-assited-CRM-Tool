@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.safe_errors import provider_response_message
-from app.core.structured_logging import hash_email_for_log, log_structured_event
+from app.core.structured_logging import log_structured_event
 from app.db.enums import EmailStatus
 from app.db.models import Attachment, EmailLog
 from app.services import oauth_service
@@ -105,7 +105,6 @@ def _email_log_event_context(
     email_log: EmailLog,
     org_id: uuid.UUID,
     user_id: str,
-    recipient_email: str,
     attachment_count: int,
     provider_status_code: int | None = None,
     provider_error_reason: str | None = None,
@@ -120,7 +119,6 @@ def _email_log_event_context(
         "surrogate_id": str(email_log.surrogate_id) if email_log.surrogate_id else None,
         "template_id": str(email_log.template_id) if email_log.template_id else None,
         "attachment_count": attachment_count,
-        "recipient_email_hash": hash_email_for_log(recipient_email),
     }
 
 
@@ -361,7 +359,6 @@ async def send_email_logged(
             email_log=email_log,
             org_id=org_id,
             user_id=user_id,
-            recipient_email=to,
             attachment_count=len(resolved_attachments or provider_attachments or []),
             provider_error_reason="suppressed",
         )
@@ -434,7 +431,6 @@ async def send_email_logged(
             email_log=email_log,
             org_id=org_id,
             user_id=user_id,
-            recipient_email=to,
             attachment_count=attachment_count,
         ),
     )
@@ -464,7 +460,6 @@ async def send_email_logged(
         email_log=email_log,
         org_id=org_id,
         user_id=user_id,
-        recipient_email=to,
         attachment_count=attachment_count,
         provider_status_code=result.get("provider_status_code"),
         provider_error_reason=result.get("provider_error_reason"),

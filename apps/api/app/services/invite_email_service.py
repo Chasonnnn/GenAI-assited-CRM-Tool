@@ -199,12 +199,10 @@ async def send_invite_email(
     integration_key = "resend_platform"
 
     if result.get("success"):
-        from app.services import audit_service
-
         logger.info(
-            "Sent invite email to %s for org %s",
-            audit_service.hash_email(invite.email),
-            org_name,
+            "Sent invite email for invite=%s org=%s",
+            invite.id,
+            invite.organization_id,
         )
     else:
         logger.error(f"Failed to send invite email: {result.get('error')}")

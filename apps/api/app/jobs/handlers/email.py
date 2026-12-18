@@ -7,7 +7,6 @@ from uuid import UUID
 
 from app.core.safe_errors import safe_error_text
 from app.db.models import EmailLog
-from app.jobs.utils import mask_email
 from app.services import email_service
 
 logger = logging.getLogger(__name__)
@@ -375,9 +374,9 @@ async def process_workflow_email(db, job) -> None:
             purpose="transactional",
         )
         logger.info(
-            "Workflow email suppressed for org=%s recipient=%s",
+            "Workflow email suppressed for org=%s job=%s",
             job.organization_id,
-            mask_email(recipient_email),
+            job.id,
         )
         return
 
@@ -491,16 +490,16 @@ async def process_workflow_email(db, job) -> None:
 
         if queued.delivery is None:
             logger.info(
-                "Workflow email suppressed for org=%s recipient=%s",
+                "Workflow email suppressed for org=%s job=%s email_log=%s",
                 job.organization_id,
-                mask_email(recipient_email),
+                job.id,
+                queued.email_log.id,
             )
             return
 
         logger.info(
-            "Workflow email queued via Resend for case=%s recipient=%s email_log=%s",
+            "Workflow email queued via Resend for case=%s email_log=%s",
             surrogate_id,
-            mask_email(recipient_email),
             queued.email_log.id,
         )
         return
@@ -562,9 +561,9 @@ async def process_workflow_email(db, job) -> None:
         )
 
         logger.info(
-            "Workflow email sent via Gmail for case=%s recipient=%s",
+            "Workflow email sent via Gmail for case=%s email_log=%s",
             surrogate_id,
-            mask_email(recipient_email),
+            email_log.id,
         )
 
     except Exception as e:

@@ -17,8 +17,8 @@ from app.core.security import (
     parse_oauth_state_payload,
     verify_oauth_state,
 )
+from app.core.structured_logging import hash_email_for_log
 from app.services import org_service
-from app.services.audit_service import hash_email
 from app.services.auth_service import resolve_user_and_create_session
 from app.services.google_oauth import (
     exchange_code_for_tokens,
@@ -183,8 +183,8 @@ async def handle_google_callback(
         validate_email_domain(google_user.email)
     except ValueError:
         logger.warning(
-            "Google OAuth callback rejected: reason=domain_not_allowed selected_email=%s",
-            hash_email(google_user.email),
+            "Google OAuth callback rejected: reason=domain_not_allowed selected_email_hash=%s",
+            hash_email_for_log(google_user.email),
         )
         return _error_response(
             "domain_not_allowed",
@@ -201,9 +201,9 @@ async def handle_google_callback(
     )
     if error_code:
         logger.warning(
-            "Google OAuth callback rejected: reason=%s selected_email=%s",
+            "Google OAuth callback rejected: reason=%s selected_email_hash=%s",
             error_code,
-            hash_email(google_user.email),
+            hash_email_for_log(google_user.email),
         )
         return _error_response(
             error_code,

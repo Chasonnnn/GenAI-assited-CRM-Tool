@@ -264,7 +264,7 @@ async def test_send_email_logged_emits_safe_attempt_and_success_logs(
     assert attempt.org_id == str(test_org.id)
     assert attempt.user_id == str(test_user.id)
     assert attempt.attachment_count == 1
-    assert attempt.recipient_email_hash
+    assert not hasattr(attempt, "recipient_email_hash")
     assert success.email_log_id == str(result["email_log_id"])
     assert success.provider_status_code == 200
 
@@ -310,7 +310,7 @@ async def test_send_email_logged_emits_safe_failure_log(
     assert failure.provider == "gmail"
     assert failure.provider_status_code == 403
     assert failure.provider_error_reason == "insufficientPermissions"
-    assert failure.recipient_email_hash
+    assert not hasattr(failure, "recipient_email_hash")
 
     rendered_record = str(failure.__dict__)
     assert "niki.failure@example.com" not in rendered_record
