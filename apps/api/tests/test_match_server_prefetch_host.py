@@ -3,7 +3,7 @@
 The browser calls the shared API host with Origin set to its tenant page. The Next.js server
 prefetch sent the session cookie with no Origin, so get_current_session ->
 _validate_request_host answered 403 "Session invalid for this domain". The web server now sends
-the tenant page Origin (apps/web/lib/server-api-headers.ts, buildServerSessionApiHeaders).
+the tenant page Origin (web helper buildServerSessionApiHeaders).
 """
 
 import uuid

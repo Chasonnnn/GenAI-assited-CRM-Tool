@@ -30,6 +30,7 @@ BACKEND_READS_FROM_WEB = (
     "apps/web/pnpm-workspace.yaml",
     "apps/web/next.config.js",
     "apps/web/lib/constants/stages.generated.ts",
+    "apps/web/lib/realtime-close-codes.ts",
     "apps/web/lib/types/surrogate.generated.ts",
     "apps/web/public/**",
     "apps/web/tests/public-field-validation.test.ts",
