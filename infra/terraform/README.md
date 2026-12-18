@@ -260,6 +260,39 @@ Set the `BILLING_SLACK_WEBHOOK_URL` secret out-of-band and enable Cloud Billing 
 2. Select the dataset `billing_export` (or your configured `billing_export_dataset`).
 3. Wait for `gcp_billing_export_v1_<billing_account>` table to appear.
 
+## Runtime settings from the log audit
+All variables below have safe defaults; set them in `terraform.tfvars` only to override.
+
+API CPU: `api_cpu_idle = false` keeps CPU allocated between requests and `api_startup_cpu_boost = true`
+adds CPU during cold starts. This moves crm-api to instance-based billing. `run_cpu_idle` now applies
+to the web service only; the worker keeps `worker_cpu_idle`.
+
+API request timeout: `api_request_timeout_seconds` (default 300) is the Cloud Run request limit for
+crm-api and also caps each WebSocket. The API closes each socket itself before this limit, so its
+socket lifetime setting must stay below this value. Change both together.
+
+Cloud SQL maintenance: `database_maintenance_day` (default 7, Sunday), `database_maintenance_hour`
+(default 8, UTC) and `database_maintenance_update_track` (default `stable`, 15-21 days after the
+maintenance notice) place Google maintenance restarts in a low-traffic hour. The update is in place.
+
+Log retention: `logging_retention_days` (default 30) sets the `_Default` log bucket retention.
+When you lower it, entries older than the new period stop being readable at once and are deleted
+after a 7-day grace period. Raising the value again within those 7 days restores them.
+
+Cloud Armor (needs `enable_load_balancer=true`): `cloud_armor_enabled` (default true) attaches the
+`crm-edge-policy` security policy to both load balancer backends. It denies scanner paths
+(`/.env*`, `/.git/*`, `/.aws/*`, `*.php`, `/wp-*`, `/actuator/*`, `credentials.json`,
+`secrets.json`) with 404 and throttles one source IP above
+`cloud_armor_rate_limit_requests_per_minute` (default 1200) with 429.
+`cloud_armor_preview` (default true) records matches without blocking. To review a preview, set
+`lb_request_logging_enabled = true` for a few days and read the `previewSecurityPolicy` field of
+`resource.type="http_load_balancer"` logs; then set `lb_request_logging_enabled = false` and
+`cloud_armor_preview = false` to enforce. Load balancer logs store full request URLs; unsubscribe
+URLs are excluded. Run `apps/api/tests/test_terraform_log_audit_config.py` after any change to the
+patterns in `cloud-armor.tf`: it proves that no application route matches a deny rule.
+The policy only covers traffic through the load balancer. While `ingress` is
+`INGRESS_TRAFFIC_ALL`, the `run.app` URLs of crm-api and crm-web accept direct traffic.
+
 ## GCS instead of AWS S3 (optional)
 To stay fully on GCP, use GCS with S3 interoperability.
 1. Create two GCS buckets (attachments + exports).

@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -410,3 +411,23 @@ def test_migrate_job_does_not_revert_cloud_build_entry_point() -> None:
     ignored = _ignore_changes(job)
     for field in ("image", "command", "args"):
         assert f"template[0].template[0].containers[0].{field}," in ignored
+
+
+NEW_VARIABLES = (
+    "api_cpu_idle",
+    "api_startup_cpu_boost",
+    "api_request_timeout_seconds",
+    "database_maintenance_day",
+    "database_maintenance_hour",
+    "database_maintenance_update_track",
+    "cloud_armor_enabled",
+    "cloud_armor_preview",
+    "cloud_armor_rate_limit_requests_per_minute",
+    "lb_request_logging_enabled",
+)
+
+
+@pytest.mark.parametrize("name", NEW_VARIABLES)
+def test_new_variables_are_documented(name: str) -> None:
+    assert name in _read("README.md")
+    assert name in _read("terraform.tfvars.example")
