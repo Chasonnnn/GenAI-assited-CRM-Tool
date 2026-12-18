@@ -8,9 +8,10 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 from websockets.asyncio.client import connect
-from websockets.exceptions import InvalidStatus
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from app.core.websocket import manager
+from app.core import websocket as websocket_core
+from app.core.websocket import MAX_AGE_CLOSE_CODE, MAX_AGE_CLOSE_REASON, manager
 from app.routers import websocket as websocket_router
 
 
@@ -133,3 +134,70 @@ async def test_client_drop_logs_one_info_event_and_no_error(test_auth, monkeypat
         assert events == []
     assert [r.getMessage() for r in collector.records if r.levelno >= logging.WARNING] == []
     assert [r for r in collector.records if r.exc_info] == []
+
+
+@pytest.mark.asyncio
+async def test_server_closes_socket_at_max_age_with_recycle_code_and_logs_no_disconnect(
+    test_auth, monkeypatch
+):
+    """The server ends each socket before the platform request timeout cuts it (seen as 1005)."""
+    monkeypatch.setattr(
+        websocket_router, "_authorize_websocket_session", lambda *args: test_auth.org.id
+    )
+    monkeypatch.setattr(websocket_router, "connection_close_after_seconds", lambda: 0.3)
+    collector = _Collector()
+    root = logging.getLogger()
+    root.addHandler(collector)
+    level = root.level
+    root.setLevel(logging.DEBUG)
+    try:
+        async with _serve(_app()) as url:
+            async with connect(
+                url,
+                origin="http://localhost:3000",
+                additional_headers={"Cookie": f"{test_auth.cookie_name}={test_auth.token}"},
+            ) as client:
+                await client.send("ping")
+                assert await asyncio.wait_for(client.recv(), timeout=5) == "pong"
+                with pytest.raises(ConnectionClosed):
+                    await asyncio.wait_for(client.recv(), timeout=5)
+                assert client.close_code == MAX_AGE_CLOSE_CODE
+                assert client.close_reason == MAX_AGE_CLOSE_REASON
+            for _ in range(500):
+                if test_auth.user.id not in manager._connections:
+                    break
+                await asyncio.sleep(0.01)
+    finally:
+        root.removeHandler(collector)
+        root.setLevel(level)
+
+    assert test_auth.user.id not in manager._connections
+    assert [r for r in collector.records if r.getMessage() == "websocket_client_disconnect"] == []
+    assert [r.getMessage() for r in collector.records if r.levelno >= logging.WARNING] == []
+
+
+def test_max_connection_age_contract(monkeypatch):
+    # Frozen contract shared with apps/web/lib/realtime-close-codes.ts and the Cloud Run timeout.
+    assert MAX_AGE_CLOSE_CODE == 4000
+    assert MAX_AGE_CLOSE_REASON == "Connection max age reached"
+    assert websocket_core.MAX_CONNECTION_AGE_ENV == "WEBSOCKET_MAX_CONNECTION_AGE_SECONDS"
+
+    monkeypatch.delenv("WEBSOCKET_MAX_CONNECTION_AGE_SECONDS", raising=False)
+    assert websocket_core.max_connection_age_seconds() == 270
+
+    monkeypatch.setenv("WEBSOCKET_MAX_CONNECTION_AGE_SECONDS", "3300")
+    assert websocket_core.max_connection_age_seconds() == 3300
+
+    monkeypatch.setenv("WEBSOCKET_MAX_CONNECTION_AGE_SECONDS", "5")
+    assert websocket_core.max_connection_age_seconds() == 30
+
+    monkeypatch.setenv("WEBSOCKET_MAX_CONNECTION_AGE_SECONDS", "five minutes")
+    assert websocket_core.max_connection_age_seconds() == 270
+
+
+def test_close_age_is_jittered_within_the_last_tenth_of_the_limit(monkeypatch):
+    monkeypatch.setenv("WEBSOCKET_MAX_CONNECTION_AGE_SECONDS", "200")
+    ages = [websocket_core.connection_close_after_seconds() for _ in range(200)]
+
+    assert all(180 <= age <= 200 for age in ages)
+    assert len(set(ages)) > 1

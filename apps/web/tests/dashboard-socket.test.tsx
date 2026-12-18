@@ -10,8 +10,11 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
 import { useDashboardSocket } from '@/lib/hooks/use-dashboard-socket'
 import { getWebSocketUrl } from '@/lib/websocket-url'
 
+// A stable user keeps the connect effect from re-running on every render.
+const authState = vi.hoisted(() => ({ user: { id: 'user-1' } }))
+
 vi.mock('@/lib/auth-context', () => ({
-    useAuth: () => ({ user: { id: 'user-1' } }),
+    useAuth: () => authState,
 }))
 
 vi.mock('@/lib/websocket-url', () => ({
@@ -155,5 +158,57 @@ describe('useDashboardSocket', () => {
         })
 
         expect(MockWebSocket.instances).toHaveLength(1)
+    })
+
+    it('reconnects at once when the server recycles the socket and refetches visible stats', () => {
+        vi.useFakeTimers()
+        // An earlier rejected handshake suppresses reconnects for 5 minutes.
+        vi.setSystemTime(Date.now() + 60 * 60 * 1000)
+        render(<DashboardSocketHarness />)
+
+        const first = MockWebSocket.instances[0]
+        if (!first) {
+            throw new Error('WebSocket instance was not created')
+        }
+
+        act(() => {
+            first.onopen?.()
+        })
+        expect(invalidateQueries).not.toHaveBeenCalled()
+
+        act(() => {
+            first.close(4000, 'Connection max age reached')
+        })
+        expect(MockWebSocket.instances).toHaveLength(2)
+
+        act(() => {
+            MockWebSocket.instances[1]?.onopen?.()
+        })
+        expect(invalidateQueries).toHaveBeenCalledWith({
+            queryKey: ['surrogates', 'stats'],
+            refetchType: 'active',
+        })
+    })
+
+    it('does not treat a recycle code before the socket opened as a recycle', () => {
+        vi.useFakeTimers()
+        // An earlier rejected handshake suppresses reconnects for 5 minutes.
+        vi.setSystemTime(Date.now() + 60 * 60 * 1000)
+        render(<DashboardSocketHarness />)
+
+        const ws = MockWebSocket.instances[0]
+        if (!ws) {
+            throw new Error('WebSocket instance was not created')
+        }
+
+        act(() => {
+            ws.close(4000, 'Connection max age reached')
+        })
+        expect(MockWebSocket.instances).toHaveLength(1)
+
+        act(() => {
+            vi.advanceTimersByTime(1000)
+        })
+        expect(MockWebSocket.instances).toHaveLength(2)
     })
 })

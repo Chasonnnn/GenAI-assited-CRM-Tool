@@ -6,7 +6,7 @@
  * 
  * The hook automatically:
  * - Connects when user is authenticated
- * - Reconnects on disconnect with exponential backoff
+ * - Reconnects at once when the server recycles the socket, else with exponential backoff
  * - Sends periodic pings to keep connection alive
  * - Invalidates notification queries on new messages and writes pushed counts to the count query
  */
@@ -17,6 +17,7 @@ import { useAuth } from '@/lib/auth-context'
 import { getWebSocketUrl } from '@/lib/websocket-url'
 import type { NotificationCounts, NotificationTier } from '@/lib/api/notifications'
 import { notificationKeys } from '@/lib/hooks/use-notifications'
+import { AUTH_CLOSE_CODES, SERVER_RECYCLE_CLOSE_CODE } from '@/lib/realtime-close-codes'
 
 export interface NotificationSocketMessage {
     type: 'notification' | 'count_update'
@@ -73,7 +74,6 @@ function reconnectRequestReducer(request: number): number {
     return request + 1
 }
 
-const AUTH_CLOSE_CODES = new Set([4001, 4003])
 const ABNORMAL_CLOSE_CODE = 1006
 const HANDSHAKE_RETRY_SUPPRESSION_MS = 5 * 60 * 1000
 
@@ -101,6 +101,7 @@ export function useNotificationSocket(options: UseNotificationSocketOptions = {}
     const reconnectAttempts = useRef(0)
     const reconnectTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
     const pingInterval = useRef<ReturnType<typeof setInterval> | null>(null)
+    const hasConnectedRef = useRef(false)
 
     // Connect on mount / when user changes
     useEffect(() => {
@@ -129,6 +130,11 @@ export function useNotificationSocket(options: UseNotificationSocketOptions = {}
                     }
                     dispatch({ type: 'connected' })
                     reconnectAttempts.current = 0
+                    // Pushes sent while no socket was open are lost; reload what they would have changed.
+                    if (hasConnectedRef.current) {
+                        void queryClient.invalidateQueries({ queryKey: notificationKeys.all })
+                    }
+                    hasConnectedRef.current = true
 
                     // Start ping interval (every 30s)
                     pingInterval.current = setInterval(() => {
@@ -164,7 +170,11 @@ export function useNotificationSocket(options: UseNotificationSocketOptions = {}
                 }
 
                 ws.onclose = (event) => {
-                    dispatch({ type: 'disconnected' })
+                    const isServerRecycle = hasOpened && event.code === SERVER_RECYCLE_CLOSE_CODE
+                    // A recycle reconnects at once; keep the connected state so polling fallbacks stay off.
+                    if (!isServerRecycle) {
+                        dispatch({ type: 'disconnected' })
+                    }
                     if (pingInterval.current) {
                         clearInterval(pingInterval.current)
                         pingInterval.current = null
@@ -172,6 +182,13 @@ export function useNotificationSocket(options: UseNotificationSocketOptions = {}
                     wsRef.current = null
 
                     if (!isActiveRef.current || !enabled || !user) {
+                        if (isServerRecycle) dispatch({ type: 'disconnected' })
+                        return
+                    }
+
+                    if (isServerRecycle) {
+                        reconnectAttempts.current = 0
+                        connectSocket()
                         return
                     }
 
