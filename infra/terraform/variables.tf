@@ -485,6 +485,17 @@ variable "api_startup_cpu_boost" {
   default     = true
 }
 
+variable "api_request_timeout_seconds" {
+  description = "Cloud Run request timeout for the API service, in seconds. It also caps WebSocket lifetime; the API's own socket lifetime must stay below it."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.api_request_timeout_seconds >= 60 && var.api_request_timeout_seconds <= 3600 && floor(var.api_request_timeout_seconds) == var.api_request_timeout_seconds
+    error_message = "api_request_timeout_seconds must be an integer from 60 to 3600."
+  }
+}
+
 variable "run_min_instances" {
   description = "Minimum number of Cloud Run instances."
   type        = number

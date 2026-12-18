@@ -381,3 +381,13 @@ def test_load_balancer_request_logs_stay_off_by_default_and_drop_unsubscribe_url
     )
     assert 'resource.type="http_load_balancer"' in exclusion
     assert 'httpRequest.requestUrl =~ "/email/unsubscribe/"' in exclusion
+
+
+# I6: API request timeout -----------------------------------------------------
+
+
+def test_api_request_timeout_is_a_variable_kept_at_300_seconds() -> None:
+    api = _api_service()
+
+    assert 'timeout = "${var.api_request_timeout_seconds}s"' in api
+    assert _variable_default("api_request_timeout_seconds") == "300"
