@@ -31,6 +31,7 @@ from app.core.security import (
     generate_oauth_nonce,
     generate_oauth_state,
 )
+from app.routers.upload_size import upload_file_size
 from app.schemas.auth import MeResponse, SessionResponse, UserSession
 from app.services import (
     auth_callback_service,
@@ -42,7 +43,7 @@ from app.services import (
     storage_url_service,
     user_service,
 )
-from app.utils.file_upload import content_length_exceeds_limit, get_upload_file_size
+from app.utils.file_upload import content_length_exceeds_limit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -402,7 +403,7 @@ class AvatarResponse(BaseModel):
     response_model=AvatarResponse,
     dependencies=[Depends(require_csrf_header)],
 )
-async def upload_avatar(
+def upload_avatar(
     background_tasks: BackgroundTasks,
     request: Request,
     file: Annotated[UploadFile, "fastapi_param"] = File(),
@@ -432,7 +433,7 @@ async def upload_avatar(
             detail=f"File too large. Maximum size: {AVATAR_MAX_SIZE // 1024 // 1024}MB",
         )
 
-    file_size = await get_upload_file_size(file)
+    file_size = upload_file_size(file)
     if file_size > AVATAR_MAX_SIZE:
         raise HTTPException(
             status_code=400,
@@ -440,7 +441,7 @@ async def upload_avatar(
         )
 
     # Read after size validation
-    content = await file.read()
+    content = file.file.read()
 
     # Resize image
     try:
@@ -811,7 +812,7 @@ def _delete_old_signature_photo(photo_url: str):
     response_model=SignaturePhotoResponse,
     dependencies=[Depends(require_csrf_header)],
 )
-async def upload_signature_photo(
+def upload_signature_photo(
     background_tasks: BackgroundTasks,
     request: Request,
     file: Annotated[UploadFile, "fastapi_param"] = File(),
@@ -842,7 +843,7 @@ async def upload_signature_photo(
             detail=f"File too large. Maximum size: {AVATAR_MAX_SIZE // 1024 // 1024}MB",
         )
 
-    file_size = await get_upload_file_size(file)
+    file_size = upload_file_size(file)
     if file_size > AVATAR_MAX_SIZE:
         raise HTTPException(
             status_code=400,
@@ -850,7 +851,7 @@ async def upload_signature_photo(
         )
 
     # Read after size validation
-    content = await file.read()
+    content = file.file.read()
 
     # Resize image (re-use avatar resize logic)
     try:

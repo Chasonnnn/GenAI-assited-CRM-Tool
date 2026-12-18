@@ -44,7 +44,7 @@ def _require_donor_import_access(db: Session, session: UserSession) -> None:
 
 @router.post("/all")
 @limiter.limit(ADMIN_IMPORT_LIMIT)
-async def import_all(
+def import_all(
     request: Request,
     config_zip: Annotated[UploadFile, "fastapi_param"] = File(
         description="Organization config ZIP"
@@ -68,9 +68,9 @@ async def import_all(
     if not donors_csv.filename or not donors_csv.filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="donors_csv must be a .csv file")
 
-    config_content = await config_zip.read()
-    surrogates_content = await surrogates_csv.read()
-    donors_content = await donors_csv.read()
+    config_content = config_zip.file.read()
+    surrogates_content = surrogates_csv.file.read()
+    donors_content = donors_csv.file.read()
 
     try:
         config_counts = admin_import_service.import_org_config_zip(
@@ -121,7 +121,7 @@ async def import_all(
 
 @router.post("/config")
 @limiter.limit(ADMIN_IMPORT_LIMIT)
-async def import_config(
+def import_config(
     request: Request,
     config_zip: Annotated[UploadFile, "fastapi_param"] = File(
         description="Organization config ZIP"
@@ -138,7 +138,7 @@ async def import_config(
     if not config_zip.filename or not config_zip.filename.endswith(".zip"):
         raise HTTPException(status_code=400, detail="config_zip must be a .zip file")
 
-    config_content = await config_zip.read()
+    config_content = config_zip.file.read()
 
     try:
         config_counts = admin_import_service.import_org_config_zip(
@@ -165,7 +165,7 @@ async def import_config(
 
 @router.post("/surrogates")
 @limiter.limit(ADMIN_IMPORT_LIMIT)
-async def import_surrogates(
+def import_surrogates(
     request: Request,
     surrogates_csv: Annotated[UploadFile, "fastapi_param"] = File(description="Surrogates CSV"),
     session: Annotated[UserSession, "fastapi_param"] = Depends(
@@ -180,7 +180,7 @@ async def import_surrogates(
     if not surrogates_csv.filename or not surrogates_csv.filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="surrogates_csv must be a .csv file")
 
-    surrogates_content = await surrogates_csv.read()
+    surrogates_content = surrogates_csv.file.read()
 
     try:
         surrogates_count = admin_import_service.import_surrogates_csv(
@@ -207,7 +207,7 @@ async def import_surrogates(
 
 @router.post("/donors")
 @limiter.limit(ADMIN_IMPORT_LIMIT)
-async def import_donors(
+def import_donors(
     request: Request,
     donors_csv: Annotated[UploadFile, "fastapi_param"] = File(description="Donors CSV"),
     session: Annotated[UserSession, "fastapi_param"] = Depends(
@@ -227,7 +227,7 @@ async def import_donors(
         donors_count = admin_import_service.import_donors_csv(
             db,
             session.org_id,
-            await donors_csv.read(),
+            donors_csv.file.read(),
             actor_user_id=session.user_id,
         )
     except ValueError as exc:

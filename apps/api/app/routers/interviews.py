@@ -39,6 +39,7 @@ from app.core.permissions import PermissionKey as P
 from app.core.safe_errors import provider_error_message
 from app.core.surrogate_access import can_modify_surrogate, check_surrogate_access
 from app.db.enums import Role
+from app.routers.upload_size import upload_file_size
 from app.schemas.auth import UserSession
 from app.schemas.interview import (
     AllInterviewsSummaryResponse,
@@ -67,7 +68,7 @@ from app.services import (
     pdf_export_service,
     surrogate_service,
 )
-from app.utils.file_upload import content_length_exceeds_limit, get_upload_file_size
+from app.utils.file_upload import content_length_exceeds_limit
 from app.utils.sse import STREAM_HEADERS, format_sse, sse_preamble
 
 router = APIRouter(tags=["interviews"])
@@ -513,7 +514,7 @@ def list_attachments(
     status_code=201,
     dependencies=[Depends(require_csrf_header)],
 )
-async def upload_attachment(
+def upload_attachment(
     interview_id: UUID,
     request: Request,
     file: Annotated[UploadFile, "fastapi_param"] = File(),
@@ -531,7 +532,7 @@ async def upload_attachment(
         max_mb = attachment_service.MAX_FILE_SIZE_BYTES / (1024 * 1024)
         raise HTTPException(status_code=400, detail=f"File size exceeds {max_mb:.0f} MB limit")
 
-    file_size = await get_upload_file_size(file)
+    file_size = upload_file_size(file)
     if file_size > attachment_service.MAX_FILE_SIZE_BYTES:
         max_mb = attachment_service.MAX_FILE_SIZE_BYTES / (1024 * 1024)
         raise HTTPException(status_code=400, detail=f"File size exceeds {max_mb:.0f} MB limit")

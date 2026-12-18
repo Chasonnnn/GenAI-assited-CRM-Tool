@@ -23,7 +23,6 @@ from fastapi import (
 from PIL import Image
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.core.deps import (
     get_current_session,
@@ -32,6 +31,7 @@ from app.core.deps import (
     require_permission,
 )
 from app.core.policies import POLICIES
+from app.routers.upload_size import upload_file_size
 from app.schemas.auth import UserSession
 from app.services import (
     intelligent_suggestions_service,
@@ -40,7 +40,7 @@ from app.services import (
     org_service,
     signature_template_service,
 )
-from app.utils.file_upload import content_length_exceeds_limit, get_upload_file_size
+from app.utils.file_upload import content_length_exceeds_limit
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -751,7 +751,7 @@ class OrganizationLogoUploadResponse(BaseModel):
     response_model=OrganizationLogoUploadResponse,
     dependencies=[Depends(require_csrf_header)],
 )
-async def upload_organization_logo(
+def upload_organization_logo(
     request: Request,
     background_tasks: BackgroundTasks,
     file: Annotated[UploadFile, File()],
@@ -762,13 +762,12 @@ async def upload_organization_logo(
         content_length_exceeds_limit(
             request.headers.get("content-length"), max_size_bytes=MAX_LOGO_UPLOAD_BYTES
         )
-        or await get_upload_file_size(file) > MAX_LOGO_UPLOAD_BYTES
+        or upload_file_size(file) > MAX_LOGO_UPLOAD_BYTES
     ):
         raise HTTPException(status_code=400, detail="File too large (max 1MB)")
-    content = await file.read(MAX_LOGO_UPLOAD_BYTES + 1)
+    content = file.file.read(MAX_LOGO_UPLOAD_BYTES + 1)
     try:
-        new_url, old_url = await run_in_threadpool(
-            org_logo_service.upload_square_logo,
+        new_url, old_url = org_logo_service.upload_square_logo(
             db,
             session.org_id,
             session.user_id,
@@ -778,7 +777,7 @@ async def upload_organization_logo(
         )
         if old_url:
             background_tasks.add_task(org_logo_service.cleanup_logo, old_url)
-        signed_url = await run_in_threadpool(media_service.get_signed_media_url, new_url)
+        signed_url = media_service.get_signed_media_url(new_url)
         if not signed_url:
             raise HTTPException(status_code=503, detail="Logo storage unavailable")
         return OrganizationLogoUploadResponse(logo_url=signed_url)
@@ -845,7 +844,7 @@ def get_org_logo_local(
     response_model=LogoUploadResponse,
     dependencies=[Depends(require_csrf_header)],
 )
-async def upload_org_logo(
+def upload_org_logo(
     request: Request,
     background_tasks: BackgroundTasks,
     file: Annotated[UploadFile, "fastapi_param"] = File(),
@@ -885,12 +884,12 @@ async def upload_org_logo(
     ):
         raise HTTPException(status_code=400, detail="File too large (max 1MB)")
 
-    file_size = await get_upload_file_size(file)
+    file_size = upload_file_size(file)
     if file_size > MAX_LOGO_UPLOAD_BYTES:
         raise HTTPException(status_code=400, detail="File too large (max 1MB)")
 
     # Read and validate file after size checks
-    content = await file.read()
+    content = file.file.read()
 
     try:
         # Open with PIL and process

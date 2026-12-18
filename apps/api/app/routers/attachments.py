@@ -17,6 +17,7 @@ from app.core.deps import (
 )
 from app.core.policies import POLICIES
 from app.db.enums import Role
+from app.routers.upload_size import upload_file_size
 from app.schemas.auth import UserSession
 from app.services import (
     activity_service,
@@ -26,7 +27,7 @@ from app.services import (
     match_work_service,
     record_access_service,
 )
-from app.utils.file_upload import content_length_exceeds_limit, get_upload_file_size
+from app.utils.file_upload import content_length_exceeds_limit
 
 csrf_header_dependency = require_csrf_header
 
@@ -83,7 +84,7 @@ def _get_surrogate_with_access(
 
 
 @router.post("/surrogates/{surrogate_id}/attachments", response_model=AttachmentRead)
-async def upload_attachment(
+def upload_attachment(
     surrogate_id: UUID,
     file: Annotated[UploadFile, File()],
     request: Request,
@@ -107,7 +108,7 @@ async def upload_attachment(
         max_mb = attachment_service.MAX_FILE_SIZE_BYTES / (1024 * 1024)
         raise HTTPException(status_code=400, detail=f"File size exceeds {max_mb:.0f} MB limit")
 
-    file_size = await get_upload_file_size(file)
+    file_size = upload_file_size(file)
     if file_size > attachment_service.MAX_FILE_SIZE_BYTES:
         max_mb = attachment_service.MAX_FILE_SIZE_BYTES / (1024 * 1024)
         raise HTTPException(status_code=400, detail=f"File size exceeds {max_mb:.0f} MB limit")
@@ -274,7 +275,7 @@ def _attachment_read(attachment) -> AttachmentRead:
     )
 
 
-async def _upload_donor_file(
+def _upload_donor_file(
     *,
     donor,
     file: UploadFile,
@@ -290,7 +291,7 @@ async def _upload_donor_file(
         max_mb = attachment_service.MAX_FILE_SIZE_BYTES / (1024 * 1024)
         raise HTTPException(status_code=400, detail=f"File size exceeds {max_mb:.0f} MB limit")
 
-    file_size = await get_upload_file_size(file)
+    file_size = upload_file_size(file)
     if file_size > attachment_service.MAX_FILE_SIZE_BYTES:
         max_mb = attachment_service.MAX_FILE_SIZE_BYTES / (1024 * 1024)
         raise HTTPException(status_code=400, detail=f"File size exceeds {max_mb:.0f} MB limit")
@@ -373,7 +374,7 @@ def list_donor_attachments(
 
 
 @router.post("/donors/{donor_id}/attachments", response_model=AttachmentRead)
-async def upload_donor_attachment(
+def upload_donor_attachment(
     donor_id: UUID,
     file: Annotated[UploadFile, File()],
     request: Request,
@@ -385,7 +386,7 @@ async def upload_donor_attachment(
 ):
     """Upload a donor attachment."""
     donor = _get_donor_with_access(db, donor_id, session, require_write=True)
-    return await _upload_donor_file(
+    return _upload_donor_file(
         donor=donor,
         file=file,
         request=request,
@@ -396,7 +397,7 @@ async def upload_donor_attachment(
 
 
 @router.post("/donors/{donor_id}/profile-photo", response_model=AttachmentRead)
-async def upload_donor_profile_photo(
+def upload_donor_profile_photo(
     donor_id: UUID,
     file: Annotated[UploadFile, File()],
     request: Request,
@@ -408,7 +409,7 @@ async def upload_donor_profile_photo(
 ):
     """Upload and designate a donor profile image."""
     donor = _get_donor_with_access(db, donor_id, session, require_write=True)
-    return await _upload_donor_file(
+    return _upload_donor_file(
         donor=donor,
         file=file,
         request=request,
@@ -467,7 +468,7 @@ def list_ip_attachments(
 
 
 @router.post("/intended-parents/{ip_id}/attachments", response_model=AttachmentRead)
-async def upload_ip_attachment(
+def upload_ip_attachment(
     ip_id: UUID,
     file: Annotated[UploadFile, File()],
     request: Request,
@@ -487,7 +488,7 @@ async def upload_ip_attachment(
         max_mb = attachment_service.MAX_FILE_SIZE_BYTES / (1024 * 1024)
         raise HTTPException(status_code=400, detail=f"File size exceeds {max_mb:.0f} MB limit")
 
-    file_size = await get_upload_file_size(file)
+    file_size = upload_file_size(file)
     if file_size > attachment_service.MAX_FILE_SIZE_BYTES:
         max_mb = attachment_service.MAX_FILE_SIZE_BYTES / (1024 * 1024)
         raise HTTPException(status_code=400, detail=f"File size exceeds {max_mb:.0f} MB limit")
