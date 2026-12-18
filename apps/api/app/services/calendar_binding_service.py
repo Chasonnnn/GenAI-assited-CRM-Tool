@@ -14,7 +14,6 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, or_
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -499,19 +498,12 @@ def queue_user_binding_sync(db: Session, *, org_id: UUID, user_id: UUID) -> int:
         ]
         for binding_id in targets:
             key = _binding_sync_key(org_id, binding_id, now)
-            try:
-                with db.begin_nested():
-                    enqueue_binding_sync(
-                        db, binding_id=binding_id, org_id=org_id, commit=False, now=now
-                    )
+            job = enqueue_binding_sync(
+                db, binding_id=binding_id, org_id=org_id, commit=False, now=now
+            )
+            if job is not None:
                 queued += 1
-            except IntegrityError as exc:
-                if (
-                    getattr(exc.orig, "sqlstate", None) != "23505"
-                    or getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
-                    != "uq_job_idempotency"
-                ):
-                    raise
+            else:
                 existing = job_service.get_job_by_idempotency_key(
                     db, org_id=org_id, idempotency_key=key
                 )
@@ -520,7 +512,9 @@ def queue_user_binding_sync(db: Session, *, org_id: UUID, user_id: UUID) -> int:
                     or existing.job_type != JobType.GOOGLE_CALENDAR_SYNC.value
                     or (existing.payload or {}).get("binding_id") != str(binding_id)
                 ):
-                    raise
+                    raise CalendarBindingError(
+                        "Google Calendar synchronization key is held by another job"
+                    )
                 if existing.status not in {
                     JobStatus.PENDING.value,
                     JobStatus.RUNNING.value,
@@ -544,11 +538,14 @@ def enqueue_binding_sync(
     commit: bool = True,
     now: datetime | None = None,
 ):
-    """Queue a binding-scoped reconciliation with no ambiguous user/org routing."""
+    """Queue a binding-scoped reconciliation with no ambiguous user/org routing.
+
+    Returns None when this binding's five-minute window is already queued.
+    """
     from app.db.enums import JobType
     from app.services import job_service
 
-    return job_service.enqueue_job(
+    return job_service.enqueue_job_if_absent(
         db,
         org_id=org_id,
         job_type=JobType.GOOGLE_CALENDAR_SYNC,
@@ -566,12 +563,15 @@ def enqueue_binding_watch_refresh(
     commit: bool = True,
     now: datetime | None = None,
 ):
-    """Queue hourly watch renewal for one explicit external calendar binding."""
+    """Queue hourly watch renewal for one explicit external calendar binding.
+
+    Returns None when this binding's hour is already queued.
+    """
     from app.db.enums import JobType
     from app.services import job_service
 
     bucket = int((now or datetime.now(UTC)).timestamp()) // (60 * 60)
-    return job_service.enqueue_job(
+    return job_service.enqueue_job_if_absent(
         db,
         org_id=org_id,
         job_type=JobType.GOOGLE_CALENDAR_WATCH_REFRESH,

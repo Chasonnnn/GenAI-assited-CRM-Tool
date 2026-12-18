@@ -115,3 +115,105 @@ def test_v2_scheduler_queues_explicit_binding_sync_and_retains_tasks(db, binding
     assert duplicate_counts["watch_duplicates_skipped"] == 1
     assert duplicate_counts["task_jobs_created"] == 0
     assert duplicate_counts["task_duplicates_skipped"] == 1
+
+
+def test_scheduler_rerun_in_same_window_raises_no_database_error(db, binding):
+    """Regression: a rerun inside the same buckets inserted duplicates and Postgres logged
+    uq_job_idempotency errors for every binding."""
+    from sqlalchemy import event
+
+    from app.services import google_calendar_sync_service
+
+    now = datetime(2026, 9, 22, 12, 7, tzinfo=UTC)
+    first = google_calendar_sync_service.schedule_google_calendar_sync_jobs(db, now=now)
+    engine = db.connection().engine
+    errors: list[str] = []
+
+    def _record(context):
+        errors.append(str(context.original_exception))
+
+    event.listen(engine, "handle_error", _record)
+    try:
+        rerun = google_calendar_sync_service.schedule_google_calendar_sync_jobs(
+            db, now=now + timedelta(minutes=2)
+        )
+    finally:
+        event.remove(engine, "handle_error", _record)
+
+    assert errors == []
+    assert (first["jobs_created"], first["watch_jobs_created"], first["task_jobs_created"]) == (
+        1,
+        1,
+        1,
+    )
+    assert rerun["jobs_created"] == rerun["watch_jobs_created"] == rerun["task_jobs_created"] == 0
+    assert rerun["duplicates_skipped"] == rerun["watch_duplicates_skipped"] == 1
+    assert rerun["task_duplicates_skipped"] == 1
+
+
+def test_scheduler_keeps_binding_jobs_in_their_own_organization(db, binding, monkeypatch):
+    from app.db.models import Membership, Organization, User
+    from app.services import google_calendar_sync_service
+
+    other_org = Organization(name="Second scheduler org", slug=f"second-{binding.id.hex[:8]}")
+    other_user = User(
+        email=f"second-{binding.id.hex[:8]}@example.com",
+        display_name="Second scheduler user",
+        token_version=1,
+        is_active=True,
+    )
+    db.add_all([other_org, other_user])
+    db.flush()
+    db.add(
+        Membership(
+            user_id=other_user.id,
+            organization_id=other_org.id,
+            role="admin",
+            is_active=True,
+        )
+    )
+    other_integration = UserIntegration(
+        user_id=other_user.id,
+        integration_type="google_calendar",
+        access_token_encrypted="test-token",
+        account_email="second-scheduler@example.com",
+    )
+    db.add(other_integration)
+    db.flush()
+    other_binding = CalendarBinding(
+        organization_id=other_org.id,
+        user_id=other_user.id,
+        integration_id=other_integration.id,
+        account_email=other_integration.account_email,
+        calendar_id="second-calendar",
+        display_name="Second Calendar",
+        access_role="owner",
+        check_busy=True,
+        show_events=True,
+        write_bookings=True,
+        is_active=True,
+    )
+    db.add(other_binding)
+    db.commit()
+
+    now = datetime(2026, 9, 22, 13, tzinfo=UTC)
+    first = google_calendar_sync_service.schedule_google_calendar_sync_jobs(db, now=now)
+    rerun = google_calendar_sync_service.schedule_google_calendar_sync_jobs(db, now=now)
+
+    binding_jobs = {
+        (job.payload.get("binding_id"), job.job_type): job.organization_id
+        for job in db.query(Job).filter(
+            Job.organization_id.in_([binding.organization_id, other_org.id]),
+            Job.job_type.in_(
+                [JobType.GOOGLE_CALENDAR_SYNC.value, JobType.GOOGLE_CALENDAR_WATCH_REFRESH.value]
+            ),
+        )
+    }
+    assert binding_jobs == {
+        (str(binding.id), JobType.GOOGLE_CALENDAR_SYNC.value): binding.organization_id,
+        (str(binding.id), JobType.GOOGLE_CALENDAR_WATCH_REFRESH.value): binding.organization_id,
+        (str(other_binding.id), JobType.GOOGLE_CALENDAR_SYNC.value): other_org.id,
+        (str(other_binding.id), JobType.GOOGLE_CALENDAR_WATCH_REFRESH.value): other_org.id,
+    }
+    assert (first["jobs_created"], first["watch_jobs_created"]) == (2, 2)
+    assert (rerun["duplicates_skipped"], rerun["watch_duplicates_skipped"]) == (2, 2)

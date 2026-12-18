@@ -6,7 +6,6 @@ import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.safe_errors import safe_error_text
@@ -227,8 +226,8 @@ def _maybe_send_capi_event(
         return
 
     try:
-        job_service.schedule_job(
-            db=db,
+        job = job_service.enqueue_job_if_absent(
+            db,
             org_id=surrogate.organization_id,
             job_type=JobType.META_CAPI_EVENT,
             payload={
@@ -241,12 +240,10 @@ def _maybe_send_capi_event(
             },
             idempotency_key=idempotency_key,
         )
-    except IntegrityError:
-        db.rollback()
-        logger.info("Skipping duplicate Meta CAPI event for key=%s", idempotency_key)
-        return
     except Exception:
         return
+    if job is None:
+        logger.info("Skipping duplicate Meta CAPI event for key=%s", idempotency_key)
 
 
 def _maybe_send_zapier_stage_event(

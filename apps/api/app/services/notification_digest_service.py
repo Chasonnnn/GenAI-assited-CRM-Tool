@@ -15,7 +15,6 @@ from html import escape as html_escape
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.enums import JobType, NotificationTier
@@ -95,18 +94,16 @@ def schedule_due_digest_jobs(db: Session, now: datetime) -> int:
             continue
         if not _opted_in_recipients(db, org.id):
             continue
-        try:
-            job_service.schedule_job(
-                db=db,
-                org_id=org.id,
-                job_type=JobType.NOTIFICATION_DIGEST,
-                payload={"org_id": str(org.id), "digest_date": digest_date.isoformat()},
-                run_at=now,
-                idempotency_key=key,
-            )
-        except IntegrityError:
+        job = job_service.enqueue_job_if_absent(
+            db,
+            org_id=org.id,
+            job_type=JobType.NOTIFICATION_DIGEST,
+            payload={"org_id": str(org.id), "digest_date": digest_date.isoformat()},
+            run_at=now,
+            idempotency_key=key,
+        )
+        if job is None:
             # Another worker queued the same org and day.
-            db.rollback()
             continue
         scheduled += 1
     return scheduled

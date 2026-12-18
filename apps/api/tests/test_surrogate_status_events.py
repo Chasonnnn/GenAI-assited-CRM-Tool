@@ -440,13 +440,13 @@ def test_event_bus_schedules_meta_capi_job(monkeypatch, db, test_org, test_user)
 
     scheduled: dict[str, object] = {}
 
-    def fake_schedule_job(*_args, **kwargs):
+    def fake_enqueue_job_if_absent(*_args, **kwargs):
         scheduled["job_type"] = kwargs.get("job_type")
         scheduled["payload"] = kwargs.get("payload")
         return None
 
     monkeypatch.setattr(meta_capi, "should_send_capi_event", lambda *_: True)
-    monkeypatch.setattr(job_service, "schedule_job", fake_schedule_job)
+    monkeypatch.setattr(job_service, "enqueue_job_if_absent", fake_enqueue_job_if_absent)
     monkeypatch.setattr(
         notification_service, "notify_surrogate_status_changed", lambda *_args, **_kwargs: None
     )

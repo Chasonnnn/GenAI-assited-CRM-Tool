@@ -410,7 +410,7 @@ def enqueue_stage_event(
 
     try:
         if replay_event is not None:
-            job = job_service.enqueue_job(
+            job = job_service.enqueue_job_if_absent(
                 db,
                 org_id=surrogate.organization_id,
                 job_type=JobType.ZAPIER_STAGE_EVENT,
@@ -418,6 +418,10 @@ def enqueue_stage_event(
                 idempotency_key=idempotency_key,
                 commit=False,
             )
+            if job is None:
+                db.rollback()
+                logger.info("Skipping duplicate Zapier stage event for key=%s", idempotency_key)
+                return skip("duplicate", **duplicate_fields) | {"idempotency_key": idempotency_key}
             zapier_monitor_service.record_replay_result(
                 replay_event,
                 status="queued",
@@ -432,13 +436,16 @@ def enqueue_stage_event(
                 **duplicate_fields,
                 "idempotency_key": idempotency_key,
             }
-        job = job_service.schedule_job(
-            db=db,
+        job = job_service.enqueue_job_if_absent(
+            db,
             org_id=surrogate.organization_id,
             job_type=JobType.ZAPIER_STAGE_EVENT,
             payload=job_payload,
             idempotency_key=idempotency_key,
         )
+        if job is None:
+            logger.info("Skipping duplicate Zapier stage event for key=%s", idempotency_key)
+            return skip("duplicate", **duplicate_fields) | {"idempotency_key": idempotency_key}
         zapier_monitor_service.record_queued_event(
             db=db,
             org_id=surrogate.organization_id,
