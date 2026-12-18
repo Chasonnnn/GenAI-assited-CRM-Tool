@@ -373,6 +373,8 @@ skew during rollouts.
 ## Notes
 - Migrations are defined as a Cloud Run job. Run manually when needed:
   `gcloud run jobs execute crm-migrate --region us-central1`
+- Cloud Build owns the image, command and arguments of `crm-migrate` (`app.db.release_migration`).
+  Terraform ignores those fields after the job exists, so an apply does not revert the release entry point.
 - You can enable automatic migrations on API startup with `db_auto_migrate=true`.
   Readiness checks fail when migrations are pending unless `db_migration_check=false`.
 - Worker service is updated by the API build trigger.

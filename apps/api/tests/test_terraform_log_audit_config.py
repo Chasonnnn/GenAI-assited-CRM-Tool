@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[3]
 TERRAFORM = ROOT / "infra" / "terraform"
 WEB_APP = ROOT / "apps" / "web" / "app"
@@ -391,3 +393,20 @@ def test_api_request_timeout_is_a_variable_kept_at_300_seconds() -> None:
 
     assert 'timeout = "${var.api_request_timeout_seconds}s"' in api
     assert _variable_default("api_request_timeout_seconds") == "300"
+
+
+# I8: Cloud Build owns the migration entry point ------------------------------
+
+
+def test_migrate_job_does_not_revert_cloud_build_entry_point() -> None:
+    job = _block(_read("cloudrun.tf"), 'resource "google_cloud_run_v2_job" "migrate" {')
+    build = yaml.safe_load((ROOT / "cloudbuild" / "api.yaml").read_text())
+    scripts = "\n".join(step["args"][-1] for step in build["steps"] if step.get("args"))
+
+    assert "--command python" in scripts
+    assert '--args="-m,app.db.release_migration' in scripts
+    assert 'command = ["python"]' in job
+    assert 'args    = ["-m", "app.db.release_migration", "--allow-match-expansion=false"]' in job
+    ignored = _ignore_changes(job)
+    for field in ("image", "command", "args"):
+        assert f"template[0].template[0].containers[0].{field}," in ignored

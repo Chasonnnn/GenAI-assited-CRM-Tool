@@ -352,8 +352,13 @@ resource "google_cloud_run_v2_job" "migrate" {
       service_account = google_service_account.worker.email
 
       containers {
-        image   = local.api_image
-        command = ["alembic", "upgrade", "head"]
+        image = local.api_image
+        # Cloud Build (cloudbuild/api.yaml) owns the entry point: every release
+        # sets this command and the release_migration arguments, including the
+        # match expansion flag. These values only seed a new job; ignore_changes
+        # keeps an apply from reverting the release entry point.
+        command = ["python"]
+        args    = ["-m", "app.db.release_migration", "--allow-match-expansion=false"]
         volume_mounts {
           name       = "cloudsql"
           mount_path = "/cloudsql"
@@ -400,6 +405,8 @@ resource "google_cloud_run_v2_job" "migrate" {
       client,
       client_version,
       template[0].template[0].containers[0].image,
+      template[0].template[0].containers[0].command,
+      template[0].template[0].containers[0].args,
     ]
   }
 }
