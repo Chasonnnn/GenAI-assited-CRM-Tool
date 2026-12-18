@@ -276,7 +276,7 @@ async def test_meta_oauth_callback_failure_logs_no_app_secret_or_code(
     assert "error=oauth_failed" in callback.headers["location"]
     assert URL_MARKER in str(seen[0].url)  # the secret really was in the failing URL
     _assert_no_marker(caplog, URL_MARKER, BODY_MARKER)
-    assert any("HTTPStatusError status=400" in r.getMessage() for r in caplog.records)
+    assert any("MetaOAuthProviderError status=400" in r.getMessage() for r in caplog.records)
 
 
 def _client_error_with_url_marker() -> httpx.HTTPStatusError:

@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.core.config import settings
+from app.core.safe_errors import exception_summary
 from app.services import meta_api, meta_oauth_service
 
 USER_TOKEN = "EAAB-user-token-secret"
@@ -159,3 +160,38 @@ async def test_graph_http_error_text_carries_no_token(graph):
     assert USER_TOKEN not in str(raised.value)
     assert APP_SECRET not in str(raised.value)
     assert json.dumps(str(raised.value)).count("access_token") == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("call", "secrets"),
+    [
+        (
+            lambda: meta_oauth_service.exchange_code_for_token("auth-code-secret"),
+            ("auth-code-secret", APP_SECRET),
+        ),
+        (
+            lambda: meta_oauth_service.exchange_for_long_lived_token(USER_TOKEN),
+            (USER_TOKEN, APP_SECRET),
+        ),
+        (lambda: meta_oauth_service.debug_token(USER_TOKEN), (USER_TOKEN, APP_SECRET)),
+    ],
+)
+async def test_query_credential_calls_raise_errors_without_the_url(graph, call, secrets):
+    """These calls keep credentials in the query by Meta's design; their errors must not."""
+    requests, responses = graph
+    responses.append(httpx.Response(400, json={"error": {"code": 100, "message": "bad"}}))
+
+    with pytest.raises(meta_oauth_service.MetaOAuthProviderError) as raised:
+        await call()
+
+    [request] = requests
+    text = str(raised.value) + repr(raised.value)
+    for secret in secrets:
+        assert secret in str(request.url) or secret in request.headers.get("Authorization", "")
+        assert secret not in text
+    assert "graph.facebook.com" not in text
+    assert "http" not in text
+    assert raised.value.status_code == 400
+    assert raised.value.code == "100"
+    assert exception_summary(raised.value).startswith("MetaOAuthProviderError status=400 code=100")
