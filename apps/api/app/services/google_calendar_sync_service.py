@@ -100,6 +100,9 @@ def _schedule_v2_binding_jobs(
             Membership.is_active.is_(True),
             Organization.deleted_at.is_(None),
         )
+        # The tasks-sync key has no organization; a fixed order keeps a user in
+        # several organizations mapped to the same one in every pass.
+        .order_by(UserIntegration.user_id, Membership.organization_id)
         .all()
     )
     sync_bucket = int(now.timestamp()) // (5 * 60)
