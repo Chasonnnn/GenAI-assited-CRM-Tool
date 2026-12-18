@@ -690,6 +690,35 @@ variable "enable_load_balancer" {
   default     = false
 }
 
+variable "cloud_armor_enabled" {
+  description = "Attach the Cloud Armor edge policy (scanner path deny rules and a per-IP rate limit) to the load balancer backends. Needs enable_load_balancer."
+  type        = bool
+  default     = true
+}
+
+variable "cloud_armor_preview" {
+  description = "Run every Cloud Armor rule in preview: matches are recorded, no request is blocked. Set false to enforce after a preview review."
+  type        = bool
+  default     = true
+}
+
+variable "cloud_armor_rate_limit_requests_per_minute" {
+  description = "Requests per minute from one source IP before Cloud Armor answers 429. Keep it high: an agency office shares one IP for all its staff."
+  type        = number
+  default     = 1200
+
+  validation {
+    condition     = var.cloud_armor_rate_limit_requests_per_minute >= 600 && floor(var.cloud_armor_rate_limit_requests_per_minute) == var.cloud_armor_rate_limit_requests_per_minute
+    error_message = "cloud_armor_rate_limit_requests_per_minute must be an integer of at least 600."
+  }
+}
+
+variable "lb_request_logging_enabled" {
+  description = "Write load balancer request logs (needed to read Cloud Armor preview matches). They store full request URLs; keep off except during a review."
+  type        = bool
+  default     = false
+}
+
 variable "enable_public_invoker" {
   description = "Allow unauthenticated public access to Cloud Run services."
   type        = bool

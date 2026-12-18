@@ -1,6 +1,8 @@
 """Terraform settings from the December 2026 production log audit.
 
 These tests read the Terraform files as text, as the other Terraform tests do.
+The Cloud Armor test also loads the live route tables of apps/api and apps/web
+and proves that no real route matches a scanner deny pattern.
 """
 
 from __future__ import annotations
@@ -10,6 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 TERRAFORM = ROOT / "infra" / "terraform"
+WEB_APP = ROOT / "apps" / "web" / "app"
+WEB_PUBLIC = ROOT / "apps" / "web" / "public"
 
 
 def _read(name: str) -> str:
@@ -161,3 +165,219 @@ def test_alert_policy_display_names_are_unique_in_terraform() -> None:
 
     duplicates = sorted({name for name in names if names.count(name) > 1})
     assert duplicates == []
+
+
+# I5: Cloud Armor -------------------------------------------------------------
+
+PROBE_PATHS = (
+    "/xmlrpc.php",
+    "/XMLRPC.PHP",
+    "/phpinfo.php",
+    "/index.php/admin",
+    "/shell.php7",
+    "/.env",
+    "/.env.local",
+    "/.env.production",
+    "/.env_backup",
+    "/api/.env",
+    "/backend/.ENV",
+    "/.git/config",
+    "/.git/HEAD",
+    "/.git",
+    "/.aws/credentials",
+    "/credentials.json",
+    "/secrets.json",
+    "/config/secrets.json",
+    "/wp-admin/setup-config.php",
+    "/wp-content/plugins/hello/readme.txt",
+    "/wp-includes/wlwmanifest.xml",
+    "/wp-login.php",
+    "/wp-json/wp/v2/users",
+    "/blog/wp-admin/",
+    "/actuator/heapdump",
+    "/actuator",
+    "/actuator/env",
+)
+
+# Paths the edge must always pass, beyond the generated route lists.
+REQUIRED_PASS_PATHS = (
+    "/",
+    "/api/surrogates",
+    "/api/.well-known/openid-configuration",
+    "/_next/static/chunks/app/page-0a1b2c3d4e5f.js",
+    "/_next/static/css/app-layout.css",
+    "/_next/image",
+    "/_next/data/build-id/index.json",
+    "/ws/notifications",
+    "/webhooks/resend/platform",
+    "/webhooks/zapier/7b0c7c3e-1d4f-4d07-9d4b-0c7b7f2b8a11",
+    "/webhooks/meta",
+    "/webhooks/twilio/7b0c7c3e-1d4f-4d07-9d4b-0c7b7f2b8a11/inbound",
+    "/webhooks/google-gmail",
+    "/book/acme-agency",
+    "/book/self-service/7b0c7c3e/manage/tok_abc",
+    "/intake/donor-application",
+    "/embed/forms/intake-form",
+    "/embed/forms.v1.js",
+    "/robots.txt",
+    "/favicon.ico",
+    "/sitemap.xml",
+    "/health",
+    "/health/live",
+    "/.well-known/jwks.json",
+    "/.well-known/openid-configuration",
+    "/.well-known/security.txt",
+    "/environments",
+    "/settings/integrations/meta",
+    "/actuators-guide",
+    "/wp",
+    "/workflows/actuator-free",
+)
+
+PARAM_SAMPLES = (
+    "7b0c7c3e-1d4f-4d07-9d4b-0c7b7f2b8a11",
+    "sample-slug",
+    "org/ai-studio/7b0c7c3e.png",
+    "env",
+    "git",
+)
+
+
+def _cloud_armor_patterns() -> list[re.Pattern[str]]:
+    content = _read("cloud-armor.tf")
+    raw = re.findall(r"request\.path\.lower\(\)\.matches\('([^']+)'\)", content)
+    assert len(raw) == 5, raw
+    for pattern in raw:
+        # CEL string escapes differ from RE2 escapes; literal characters use classes.
+        assert "\\" not in pattern
+        assert pattern.startswith("^") and pattern.endswith("$")
+    return [re.compile(pattern) for pattern in raw]
+
+
+def _denied(path: str, patterns: list[re.Pattern[str]]) -> bool:
+    lowered = path.lower()
+    partial = any(pattern.search(lowered) for pattern in patterns)
+    full = any(pattern.fullmatch(lowered) for pattern in patterns)
+    # The patterns are anchored, so RE2 partial and full match semantics agree.
+    assert partial == full, path
+    return partial
+
+
+def _api_route_templates() -> set[str]:
+    from app.main import app
+
+    templates: set[str] = set()
+    for route in app.routes:
+        candidates = (
+            list(route.effective_route_contexts())
+            if hasattr(route, "effective_route_contexts")
+            else [route]
+        )
+        for candidate in candidates:
+            path = getattr(candidate, "path", None) or getattr(
+                getattr(candidate, "original_route", None), "path", None
+            )
+            if path:
+                templates.add(path)
+    return templates
+
+
+def _web_route_templates() -> set[str]:
+    templates: set[str] = set()
+    for path in WEB_APP.rglob("*"):
+        if not path.is_file():
+            continue
+        name = path.name
+        segments = [
+            part
+            for part in path.relative_to(WEB_APP).parts[:-1]
+            if not (part.startswith("(") and part.endswith(")"))
+            and not part.startswith("@")
+            and not part.startswith("_")
+        ]
+        prefix = "/" + "/".join(segments) if segments else ""
+        if re.fullmatch(r"(page|route)\.(tsx|ts|jsx|js)", name):
+            templates.add(prefix or "/")
+        elif name == "robots.ts":
+            templates.add(f"{prefix}/robots.txt")
+        elif name == "favicon.ico":
+            templates.add(f"{prefix}/favicon.ico")
+    for path in WEB_PUBLIC.rglob("*"):
+        if path.is_file():
+            templates.add("/" + path.relative_to(WEB_PUBLIC).as_posix())
+    return templates
+
+
+def _concrete_paths(template: str) -> list[str]:
+    placeholder = re.compile(r"\{[^}]+\}|\[\[?\.{0,3}[^\]]+\]?\]")
+    if not placeholder.search(template):
+        return [template]
+    return [placeholder.sub(sample, template) for sample in PARAM_SAMPLES]
+
+
+def test_cloud_armor_patterns_deny_audit_scanner_paths() -> None:
+    patterns = _cloud_armor_patterns()
+
+    allowed = [path for path in PROBE_PATHS if not _denied(path, patterns)]
+    assert allowed == []
+
+
+def test_no_application_route_matches_a_cloud_armor_deny_pattern() -> None:
+    patterns = _cloud_armor_patterns()
+    api_routes = _api_route_templates()
+    web_routes = _web_route_templates()
+
+    # Guard against an empty walk that would prove nothing.
+    assert len(api_routes) > 500
+    assert len(web_routes) > 100
+    assert "/ws/notifications" in api_routes
+    assert "/webhooks/resend/{webhook_id}" in api_routes
+    assert "/book/[slug]" in web_routes
+    assert "/embed/forms.v1.js" in web_routes
+
+    candidates = set(REQUIRED_PASS_PATHS)
+    for template in api_routes | web_routes:
+        candidates.update(_concrete_paths(template))
+
+    denied = sorted(path for path in candidates if _denied(path, patterns))
+    assert denied == []
+
+
+def test_cloud_armor_policy_is_attached_in_preview_with_rate_limit() -> None:
+    armor = _read("cloud-armor.tf")
+    lb = _read("loadbalancer.tf")
+    policy = _block(armor, 'resource "google_compute_security_policy" "edge" {')
+
+    assert re.search(r"count\s+= local\.cloud_armor_enabled \? 1 : 0", policy)
+    assert policy.count("preview     = var.cloud_armor_preview") == 3
+    assert 'action      = "deny(404)"' in policy
+    assert 'action      = "throttle"' in policy
+    assert 'exceed_action  = "deny(429)"' in policy
+    assert 'enforce_on_key = "IP"' in policy
+    assert "count        = var.cloud_armor_rate_limit_requests_per_minute" in policy
+    assert "priority    = 2147483647" in policy
+    assert _variable_default("cloud_armor_enabled") == "true"
+    assert _variable_default("cloud_armor_preview") == "true"
+    assert int(_variable_default("cloud_armor_rate_limit_requests_per_minute")) >= 600
+    for backend in ("web_backend", "api_backend"):
+        block = _block(lb, f'resource "google_compute_backend_service" "{backend}" {{')
+        assert (
+            "security_policy       = local.cloud_armor_enabled ? "
+            "google_compute_security_policy.edge[0].id : null"
+        ) in block
+
+
+def test_load_balancer_request_logs_stay_off_by_default_and_drop_unsubscribe_urls() -> None:
+    lb = _read("loadbalancer.tf")
+    logging = _read("logging.tf")
+
+    assert _variable_default("lb_request_logging_enabled") == "false"
+    for backend in ("web_backend", "api_backend"):
+        block = _block(lb, f'resource "google_compute_backend_service" "{backend}" {{')
+        assert "enable      = var.lb_request_logging_enabled" in block
+    exclusion = _block(
+        logging,
+        'resource "google_logging_project_exclusion" "unsubscribe_lb_request_urls" {',
+    )
+    assert 'resource.type="http_load_balancer"' in exclusion
+    assert 'httpRequest.requestUrl =~ "/email/unsubscribe/"' in exclusion

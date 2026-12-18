@@ -34,6 +34,15 @@ resource "google_compute_backend_service" "web_backend" {
   name                  = "crm-web-backend"
   protocol              = "HTTP"
   load_balancing_scheme = "EXTERNAL_MANAGED"
+  security_policy       = local.cloud_armor_enabled ? google_compute_security_policy.edge[0].id : null
+
+  # Load balancer request logs show Cloud Armor preview matches
+  # (previewSecurityPolicy). They store full request URLs, so keep them off
+  # except while reviewing a preview.
+  log_config {
+    enable      = var.lb_request_logging_enabled
+    sample_rate = var.lb_request_logging_enabled ? 1.0 : null
+  }
 
   backend {
     group = google_compute_region_network_endpoint_group.web_neg[0].id
@@ -45,6 +54,12 @@ resource "google_compute_backend_service" "api_backend" {
   name                  = "crm-api-backend"
   protocol              = "HTTP"
   load_balancing_scheme = "EXTERNAL_MANAGED"
+  security_policy       = local.cloud_armor_enabled ? google_compute_security_policy.edge[0].id : null
+
+  log_config {
+    enable      = var.lb_request_logging_enabled
+    sample_rate = var.lb_request_logging_enabled ? 1.0 : null
+  }
 
   backend {
     group = google_compute_region_network_endpoint_group.api_neg[0].id
