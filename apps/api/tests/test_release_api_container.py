@@ -53,7 +53,12 @@ def test_api_release_updates_only_the_application_container(tmp_path, container_
     assert update[update.index("--image") + 1] == "registry.example/api@sha256:validated-image"
     assert "trace-collector" not in update
     if container_name:
-        assert update[update.index("--container") + 1] == container_name
+        at = update.index("--container")
+        assert update[at + 1] == container_name
+        # gcloud reads every flag after --container as a flag of that container.
+        # It rejects a service flag there, so only container flags may follow.
+        after = {arg for arg in update[at + 2 :] if arg.startswith("--")}
+        assert after == {"--image", "--update-env-vars"}
     else:
         assert "--container" not in update
     assert "--update-env-vars" in update
