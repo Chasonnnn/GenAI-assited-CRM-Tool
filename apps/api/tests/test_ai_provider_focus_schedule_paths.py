@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
@@ -261,6 +262,25 @@ async def test_vertex_validate_key_failure(monkeypatch):
     )
     ok = await provider.validate_key()
     assert ok is False
+
+
+@pytest.mark.asyncio
+async def test_vertex_validate_key_exchanges_the_token_off_the_event_loop(monkeypatch):
+    cfg = VertexWIFConfig(
+        project_id="proj",
+        location="us-central1",
+        audience="//iam.googleapis.com/projects/1/providers/x",
+        service_account_email="svc@example.com",
+        organization_id=uuid4(),
+    )
+    provider = ai_provider.VertexWIFProvider(cfg)
+    refresh_threads: list[int] = []
+    monkeypatch.setattr(
+        provider._credentials, "refresh", lambda _req: refresh_threads.append(threading.get_ident())
+    )
+
+    assert await provider.validate_key() is True
+    assert refresh_threads and threading.get_ident() not in refresh_threads
 
 
 @pytest.mark.parametrize("provider", ["gemini", "vertex_wif", "vertex_api_key"])

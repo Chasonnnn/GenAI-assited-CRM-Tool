@@ -12,6 +12,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.db.models import Appointment, ZoomWebhookEvent
@@ -89,7 +90,13 @@ class ZoomWebhookHandler:
         - Deduplicates events via ZoomWebhookEvent table
         """
         body = await _read_body_safe(request)
+        signature = request.headers.get("x-zm-signature", "")
+        timestamp = request.headers.get("x-zm-request-timestamp", "")
+        # Event dedupe and appointment updates use the sync Session; run them in
+        # the threadpool so they do not block the event loop.
+        return await run_in_threadpool(self._handle_body, db, body, signature, timestamp)
 
+    def _handle_body(self, db: Session, body: bytes, signature: str, timestamp: str):
         # Handle URL validation challenge from Zoom
         try:
             data = json.loads(body)
@@ -117,9 +124,6 @@ class ZoomWebhookHandler:
             )
 
         # Verify signature for other events
-        signature = request.headers.get("x-zm-signature", "")
-        timestamp = request.headers.get("x-zm-request-timestamp", "")
-
         if not signature or not timestamp:
             logger.warning("Zoom webhook missing signature or timestamp")
             raise HTTPException(403, "Missing signature")

@@ -2,6 +2,7 @@
 Tests for interview endpoints and background transcription.
 """
 
+import threading
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -150,11 +151,13 @@ async def test_request_transcription_enqueues_job(
     db.add(settings)
     db.flush()
 
-    monkeypatch.setattr(
-        transcription_service,
-        "_download_file",
-        lambda *_args, **_kwargs: b"audio",
-    )
+    download_threads: list[int] = []
+
+    def _fake_download(*_args, **_kwargs):
+        download_threads.append(threading.get_ident())
+        return b"audio"
+
+    monkeypatch.setattr(transcription_service, "_download_file", _fake_download)
 
     async def _fake_transcribe_audio(*_args, **_kwargs):
         return "Transcript"
@@ -196,6 +199,8 @@ async def test_request_transcription_enqueues_job(
     assert response.status_code == 200
     payload = response.json()
     assert payload["status"] == "completed"
+    # The storage read runs in the threadpool, not on the event loop.
+    assert download_threads and threading.get_ident() not in download_threads
 
 
 @pytest.mark.asyncio

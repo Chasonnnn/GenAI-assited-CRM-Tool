@@ -9,6 +9,7 @@ from botocore.client import BaseClient
 from google.genai import types
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.safe_errors import exception_summary, safe_error_text
@@ -349,7 +350,8 @@ async def request_transcription(
 
     try:
         # Download file
-        file_bytes = _download_file(attachment.storage_key)
+        # Storage reads can take seconds for large media; keep them off the event loop.
+        file_bytes = await run_in_threadpool(_download_file, attachment.storage_key)
 
         # Transcribe
         transcription = await transcribe_audio(

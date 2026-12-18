@@ -9,6 +9,7 @@ from threading import BoundedSemaphore
 from time import perf_counter
 from uuid import UUID
 
+import anyio
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import http_exception_handler
@@ -19,6 +20,7 @@ from slowapi.errors import RateLimitExceeded
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.errors import ServerErrorMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.core import migrations as db_migrations
@@ -267,9 +269,97 @@ if settings.TRUST_PROXY_HEADERS:
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.trusted_proxy_hosts)
 
 
+class MutationAuditFallbackMiddleware:
+    """Write the fallback audit event for a mutation that emitted no explicit event.
+
+    The write runs in the threadpool, so a wait for a pool connection does not block
+    the event loop. It runs when the handler sends the last body message: the handler
+    and any streaming body are done with the request Session, and the background task
+    that closes the Session and releases the request's database slot has not started.
+    So one thread uses the Session at a time, and the request needs no second pooled
+    connection.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not _is_mutation_method(scope["method"]):
+            await self.app(scope, receive, send)
+            return
+
+        request = Request(scope)
+        context_token = start_request_audit_context()
+        status_code: int | None = None
+        emitted = False
+
+        async def emit(code: int | None) -> None:
+            nonlocal emitted
+            if emitted:
+                return
+            emitted = True
+            # The shield keeps the write when the request is cancelled.
+            # run_in_threadpool copies the context, so the audit dict is shared.
+            with anyio.CancelScope(shield=True):
+                await run_in_threadpool(_emit_mutation_fallback_audit, request, code)
+
+        async def send_with_audit(message: Message) -> None:
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = message["status"]
+            elif message["type"] == "http.response.body" and not message.get("more_body"):
+                await emit(status_code)
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_audit)
+        except HTTPException as exc:
+            status_code = status_code or exc.status_code
+            raise
+        except RateLimitExceeded:
+            status_code = status_code or status.HTTP_429_TOO_MANY_REQUESTS
+            raise
+        except Exception:
+            status_code = status_code or status.HTTP_500_INTERNAL_SERVER_ERROR
+            raise
+        finally:
+            try:
+                await emit(status_code)
+            finally:
+                reset_request_audit_context(context_token)
+
+
+# Innermost user middleware (only ProxyHeadersMiddleware, plain ASGI, sits inside it).
+# A BaseHTTPMiddleware between it and the routes would forward the last body message
+# before the handler's background tasks wait, so the Session close could race the
+# fallback write. tests/test_middleware_off_loop.py pins this position.
+app.add_middleware(MutationAuditFallbackMiddleware)
+
+
 def _route_template(request: Request) -> str:
     """Return the matched route template; raw paths can hold public tokens."""
     return getattr(request.scope.get("route"), "path", None) or "unmatched"
+
+
+async def _report_exception_off_loop(request: Request, exc: BaseException) -> None:
+    """Report an exception from the threadpool; the Error Reporting client call is a blocking RPC.
+
+    report_exception reads the exception from sys.exc_info(), so the worker thread
+    re-raises it inside an except block. The original traceback is restored so the
+    caller re-raises the exception unchanged.
+    """
+    original_traceback = exc.__traceback__
+
+    def _report() -> None:
+        try:
+            raise exc
+        except BaseException:
+            report_exception(gcp_monitoring.error_reporter, request)
+
+    try:
+        await run_in_threadpool(_report)
+    finally:
+        exc.__traceback__ = original_traceback
 
 
 # Report server errors to GCP Error Reporting when enabled.
@@ -297,7 +387,7 @@ async def gcp_error_reporting_middleware(request, call_next):
         return response
     except HTTPException as exc:
         if exc.status_code >= 500:
-            report_exception(gcp_monitoring.error_reporter, request)
+            await _report_exception_off_loop(request, exc)
             session = getattr(request.state, "user_session", None)
             context = build_log_context(
                 user_id=str(session.user_id) if session else None,
@@ -317,7 +407,7 @@ async def gcp_error_reporting_middleware(request, call_next):
     except RateLimitExceeded:
         raise
     except Exception as exc:
-        report_exception(gcp_monitoring.error_reporter, request)
+        await _report_exception_off_loop(request, exc)
         session = getattr(request.state, "user_session", None)
         context = build_log_context(
             user_id=str(session.user_id) if session else None,
@@ -504,33 +594,6 @@ async def metrics_middleware(request: Request, call_next):
     duration_ms = int((perf_counter() - start) * 1000)
     _record_metrics(request, response.status_code, duration_ms)
     return response
-
-
-@app.middleware("http")
-async def mutation_audit_fallback_middleware(request: Request, call_next):
-    if not _is_mutation_method(request.method):
-        return await call_next(request)
-
-    context_token = start_request_audit_context()
-    status_code: int | None = None
-    try:
-        response = await call_next(request)
-        status_code = response.status_code
-        return response
-    except HTTPException as exc:
-        status_code = exc.status_code
-        raise
-    except RateLimitExceeded:
-        status_code = status.HTTP_429_TOO_MANY_REQUESTS
-        raise
-    except Exception:
-        status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
-        raise
-    finally:
-        try:
-            _emit_mutation_fallback_audit(request, status_code)
-        finally:
-            reset_request_audit_context(context_token)
 
 
 # Enforce CSRF on state-changing requests when session cookie is present.

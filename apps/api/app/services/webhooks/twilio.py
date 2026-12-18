@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import hmac
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from twilio.request_validator import RequestValidator
 
 from app.core.config import settings as app_settings
@@ -51,19 +53,32 @@ def _resolve_route(db: Session, webhook_id: str) -> TwilioRoute:
     return route
 
 
-async def _validated_form(
-    request: Request,
-    *,
-    route: TwilioRoute,
-    suffix: str,
-):
+@dataclass(frozen=True)
+class _RouteSigningKey:
+    """What signature validation needs, read from the route before the form is awaited."""
+
+    webhook_id: str
+    auth_token: str
+
+
+def _resolve_signed_route(db: Session, webhook_id: str) -> tuple[TwilioRoute, _RouteSigningKey]:
+    route = _resolve_route(db, webhook_id)
     settings = route.settings
     if not settings.auth_token_encrypted:
         raise HTTPException(status_code=503, detail="Webhook verification is unavailable")
+    auth_token = twilio_settings_service.decrypt_credential(settings.auth_token_encrypted)
+    return route, _RouteSigningKey(webhook_id=route.webhook_id, auth_token=auth_token)
+
+
+async def _validated_form(
+    request: Request,
+    *,
+    route: _RouteSigningKey,
+    suffix: str,
+):
     signature = request.headers.get("X-Twilio-Signature", "")
     form = await request.form()
-    auth_token = twilio_settings_service.decrypt_credential(settings.auth_token_encrypted)
-    if not RequestValidator(auth_token).validate(
+    if not RequestValidator(route.auth_token).validate(
         _canonical_url(route.webhook_id, suffix), form, signature
     ):
         raise HTTPException(status_code=403, detail="Invalid webhook signature")
@@ -215,8 +230,14 @@ async def handle_inbound(
     webhook_id: str,
 ) -> Response:
     """Apply revocation first, then retain encrypted inbound content."""
-    route = _resolve_route(db, webhook_id)
-    form = await _validated_form(request, route=route, suffix="inbound")
+    # The request Session is used only inside the threadpool calls; the loop
+    # touches it neither between them nor while one runs.
+    route, signing_key = await run_in_threadpool(_resolve_signed_route, db, webhook_id)
+    form = await _validated_form(request, route=signing_key, suffix="inbound")
+    return await run_in_threadpool(_record_inbound, db, route, form)
+
+
+def _record_inbound(db: Session, route: TwilioRoute, form) -> Response:
     _assert_tenant_binding(route, form, inbound=True)
     account_sid = str(form.get("AccountSid") or "")
     message_sid = str(form.get("MessageSid") or form.get("SmsSid") or "")
@@ -318,8 +339,12 @@ async def handle_status(
     webhook_id: str,
 ) -> Response:
     """Append every distinct callback and advance delivery state monotonically."""
-    route = _resolve_route(db, webhook_id)
-    form = await _validated_form(request, route=route, suffix="status")
+    route, signing_key = await run_in_threadpool(_resolve_signed_route, db, webhook_id)
+    form = await _validated_form(request, route=signing_key, suffix="status")
+    return await run_in_threadpool(_record_status, db, route, form)
+
+
+def _record_status(db: Session, route: TwilioRoute, form) -> Response:
     _assert_tenant_binding(route, form, inbound=False)
     account_sid = str(form.get("AccountSid") or "")
     message_sid = str(form.get("MessageSid") or "")

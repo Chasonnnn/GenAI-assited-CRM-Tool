@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.deps import get_db
 from app.core.rate_limit import limiter
@@ -61,4 +62,4 @@ async def unsubscribe_post(
 ) -> HTMLResponse:
     """Handle List-Unsubscribe-Post one-click requests."""
     _ = await request.body()  # body not required; consumed to avoid warnings
-    return unsubscribe_get(token, db)
+    return await run_in_threadpool(unsubscribe_get, token, db)

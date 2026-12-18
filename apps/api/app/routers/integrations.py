@@ -597,6 +597,8 @@ async def sync_google_calendar_now(
                 db, org_id=session.org_id, user_id=session.user_id
             ):
                 if binding.is_active:
+                    # Returns None when this binding's five-minute window is already
+                    # queued; that binding still counts as queued.
                     calendar_binding_service.enqueue_binding_sync(
                         db,
                         binding_id=binding.id,

@@ -74,7 +74,7 @@ from app.services import (
     storage_url_service,
 )
 from app.services import platform_template_write_service as template_writes
-from app.utils.file_upload import content_length_exceeds_limit, get_upload_file_size
+from app.utils.file_upload import content_length_exceeds_limit, upload_file_size
 
 router = APIRouter(prefix="/platform", tags=["platform"])
 logger = logging.getLogger(__name__)
@@ -1062,7 +1062,7 @@ def get_platform_logo_local(
     response_model=PlatformEmailBrandingRead,
     dependencies=[Depends(require_csrf_header)],
 )
-async def upload_platform_email_branding_logo(
+def upload_platform_email_branding_logo(
     request: Request,
     background_tasks: BackgroundTasks,
     file: Annotated[UploadFile, "fastapi_param"] = File(),
@@ -1089,12 +1089,12 @@ async def upload_platform_email_branding_logo(
     ):
         raise HTTPException(status_code=400, detail="File too large (max 1MB)")
 
-    file_size = await get_upload_file_size(file)
+    file_size = upload_file_size(file)
     if file_size > PLATFORM_LOGO_UPLOAD_BYTES:
         raise HTTPException(status_code=400, detail="File too large (max 1MB)")
 
     try:
-        content = await file.read()
+        content = file.file.read()
         img = Image.open(io.BytesIO(bytes(content)))
         if img.mode in ("RGBA", "P"):
             img = img.convert("RGB")
