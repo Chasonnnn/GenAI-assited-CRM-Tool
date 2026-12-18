@@ -452,7 +452,7 @@ async def test_google_calendar_v2_status_uses_current_tenant_binding_completion(
     monkeypatch.setattr(
         calendar_binding_service,
         "enqueue_binding_sync",
-        lambda _db, *, binding_id, **_kwargs: queued_binding_ids.append(binding_id),
+        lambda _db, *, binding_id, **_kwargs: queued_binding_ids.append(binding_id) or object(),
     )
 
     status_response = await authed_client.get("/integrations/google-calendar/status")
@@ -481,6 +481,63 @@ async def test_google_calendar_v2_status_uses_current_tenant_binding_completion(
     assert queued_binding_ids == [binding.id, uninitialized_binding.id]
     db.refresh(integration)
     assert integration.updated_at == integration_updated_at
+
+
+@pytest.mark.asyncio
+async def test_google_calendar_v2_sync_counts_only_newly_queued_bindings(
+    authed_client, db, test_org, test_auth, monkeypatch
+):
+    from app.db.models import Job
+    from app.services import google_tasks_sync_service
+
+    async def sync_tasks(*_args, **_kwargs):
+        return 0
+
+    monkeypatch.setattr(google_tasks_sync_service, "sync_google_tasks_for_user_async", sync_tasks)
+    window = datetime.now(UTC)
+    enqueue = calendar_binding_service.enqueue_binding_sync
+    monkeypatch.setattr(
+        calendar_binding_service,
+        "enqueue_binding_sync",
+        lambda *args, **kwargs: enqueue(*args, **{**kwargs, "now": window}),
+    )
+    integration = UserIntegration(
+        user_id=test_auth.user.id,
+        integration_type="google_calendar",
+        account_email="owner-requeue@example.test",
+        access_token_encrypted="local-test-token",
+    )
+    db.add(integration)
+    db.flush()
+    binding = CalendarBinding(
+        organization_id=test_org.id,
+        user_id=test_auth.user.id,
+        integration_id=integration.id,
+        account_email=integration.account_email,
+        calendar_id="requeue-calendar",
+        display_name="Requeue calendar",
+        access_role="owner",
+        timezone="UTC",
+    )
+    db.add(binding)
+    db.commit()
+
+    first = await authed_client.post("/integrations/google-calendar/sync")
+    second = await authed_client.post("/integrations/google-calendar/sync")
+
+    assert first.status_code == 200, first.text
+    assert first.json()["calendars_queued"] == 1
+    assert first.json()["warnings"] == []
+    # The same five-minute window is already queued: nothing new, and no failure warning.
+    assert second.status_code == 200, second.text
+    assert second.json()["calendars_queued"] == 0
+    assert second.json()["warnings"] == []
+    jobs = (
+        db.query(Job)
+        .filter(Job.organization_id == test_org.id, Job.job_type == "google_calendar_sync")
+        .all()
+    )
+    assert [job.payload["binding_id"] for job in jobs] == [str(binding.id)]
 
 
 @pytest.mark.asyncio
