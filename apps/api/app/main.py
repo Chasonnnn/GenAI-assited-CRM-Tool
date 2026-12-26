@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -329,7 +330,15 @@ class MutationAuditFallbackMiddleware:
                 reset_request_audit_context(context_token)
 
 
-# Innermost user middleware (only ProxyHeadersMiddleware, plain ASGI, sits inside it).
+# Neither Cloud Run nor the load balancer compresses API responses. Starlette skips
+# event streams, media, and responses that already set Content-Encoding (see
+# utils/sse.py). Level 5 keeps most of the size reduction of the default level 9 for
+# less CPU on a one-vCPU instance. This stays inside the BaseHTTPMiddleware layers:
+# they turn each body into a stream, which hides its size from minimum_size.
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+
+
+# Innermost audit layer (only GZipMiddleware and ProxyHeadersMiddleware, plain ASGI, sit inside it).
 # A BaseHTTPMiddleware between it and the routes would forward the last body message
 # before the handler's background tasks wait, so the Session close could race the
 # fallback write. tests/test_middleware_off_loop.py pins this position.
