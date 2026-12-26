@@ -1,4 +1,4 @@
-"""API responses are gzip-compressed, except small bodies and event streams."""
+"""API responses are gzip-compressed, except small bodies, event streams, and file downloads."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import gzip
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 from app import main
 from app.utils.sse import STREAM_HEADERS, format_sse
@@ -15,9 +15,9 @@ from app.utils.sse import STREAM_HEADERS, format_sse
 
 def _compression_kwargs() -> dict:
     for middleware in main.app.user_middleware:
-        if middleware.cls is main.GZipMiddleware:
+        if middleware.cls is main.ResponseCompressionMiddleware:
             return middleware.kwargs
-    raise AssertionError("GZipMiddleware is not installed")
+    raise AssertionError("ResponseCompressionMiddleware is not installed")
 
 
 def _client(app) -> httpx.AsyncClient:
@@ -52,7 +52,7 @@ async def test_small_response_is_not_compressed() -> None:
 @pytest.mark.asyncio
 async def test_event_stream_passes_through_uncompressed() -> None:
     app = FastAPI()
-    app.add_middleware(main.GZipMiddleware, **_compression_kwargs())
+    app.add_middleware(main.ResponseCompressionMiddleware, **_compression_kwargs())
     event = format_sse("delta", {"text": "x" * 4096})
 
     @app.get("/stream")
@@ -61,10 +61,40 @@ async def test_event_stream_passes_through_uncompressed() -> None:
             yield event
             yield event
 
-        return StreamingResponse(events(), headers=STREAM_HEADERS)
+        return StreamingResponse(events(), media_type="text/event-stream", headers=STREAM_HEADERS)
 
     async with _client(app) as client:
         response = await client.get("/stream", headers={"Accept-Encoding": "gzip"})
 
     assert response.headers["content-encoding"] == "identity"
     assert response.text == event * 2
+
+
+@pytest.mark.asyncio
+async def test_resumed_file_download_matches_the_file(tmp_path) -> None:
+    content = b"".join(b"row %d, value\n" % row for row in range(5000))
+    path = tmp_path / "export.csv"
+    path.write_bytes(content)
+    app = FastAPI()
+    app.add_middleware(main.ResponseCompressionMiddleware, **_compression_kwargs())
+
+    @app.get("/export")
+    def export() -> FileResponse:
+        return FileResponse(path, media_type="text/csv", filename=path.name)
+
+    async with _client(app) as client:
+        first = await client.get("/export", headers={"Accept-Encoding": "gzip"})
+        half = len(content) // 2
+        rest = await client.get(
+            "/export",
+            headers={
+                "Accept-Encoding": "gzip",
+                "Range": f"bytes={half}-",
+                "If-Range": first.headers["etag"],
+            },
+        )
+
+    assert "content-encoding" not in first.headers
+    assert int(first.headers["content-length"]) == len(content)
+    assert rest.status_code == 206
+    assert first.content[:half] + rest.content == content
