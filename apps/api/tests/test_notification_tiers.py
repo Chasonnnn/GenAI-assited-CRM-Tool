@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from sqlalchemy import event
 
 from app.db.enums import NotificationTier, NotificationType, OwnerType, TaskStatus, TaskType
 from app.db.models import (
@@ -358,6 +359,25 @@ async def test_tier_endpoints_hide_retired_claim_notices_and_preserve_other_noti
     db.expire_all()
     assert db.get(Notification, claim.id).read_at is None
     assert db.get(Notification, read_claim.id).read_at is not None
+
+
+def test_counts_check_open_actions_in_where(db, test_org, test_user):
+    # In an aggregate FILTER, PostgreSQL runs the superseded-item lookup once per row:
+    # 3.6 s for 10,000 notifications. In WHERE it can use one anti-join: 24 ms.
+    statements = []
+
+    def record(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    bind = db.get_bind()
+    event.listen(bind, "before_cursor_execute", record)
+    try:
+        notification_service.get_notification_counts(db, test_user.id, test_org.id)
+    finally:
+        event.remove(bind, "before_cursor_execute", record)
+
+    [counts_sql] = [s for s in statements if "FROM notifications" in s]
+    assert "FILTER" not in counts_sql
 
 
 def test_counts_and_action_list_exclude_other_organizations(db, test_org, test_user):
