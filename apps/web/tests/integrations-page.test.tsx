@@ -846,7 +846,6 @@ describe('IntegrationsPage', () => {
         expect(within(footer).getByRole('button', { name: 'Save AI Configuration' })).toBeInTheDocument()
         expect(within(footer).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
         expect(within(dialog).getByText('gemini-3.8-flash')).toBeInTheDocument()
-        expect(within(dialog).queryByText('gemini-3-flash-preview')).not.toBeInTheDocument()
     })
 
     it('puts the email status in the header slot and email operations in the footer', () => {
@@ -1791,7 +1790,7 @@ describe('IntegrationsPage', () => {
         expect(screen.queryByRole('button', { name: /configure/i })).not.toBeInTheDocument()
     })
 
-    it('hides System health when no health rows exist and shows no CLI help card', () => {
+    it('hides System health when no health rows exist', () => {
         mockUseIntegrationHealth.mockReturnValue({
             data: [],
             isLoading: false,
@@ -1803,8 +1802,6 @@ describe('IntegrationsPage', () => {
 
         expect(screen.queryByRole('heading', { name: 'System health' })).not.toBeInTheDocument()
         expect(screen.queryByTestId('system-integrations-grid')).not.toBeInTheDocument()
-        expect(screen.queryByText(/No integrations configured/i)).not.toBeInTheDocument()
-        expect(screen.queryByText(/scripts\//)).not.toBeInTheDocument()
     })
 
     it('reports surrogate and donor delivery separately in Zapier system health', () => {

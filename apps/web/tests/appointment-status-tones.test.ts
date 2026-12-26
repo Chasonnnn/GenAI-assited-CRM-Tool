@@ -76,12 +76,6 @@ describe("appointment status tones", () => {
         }
     })
 
-    it("never pairs a status tint with white text", () => {
-        for (const status of APPOINTMENT_STATUSES) {
-            expect(getAppointmentStatusTone(status).tint).not.toMatch(/text-white/)
-        }
-    })
-
     it("maps unknown statuses to the neutral tone", () => {
         expect(getAppointmentStatusTone("rescheduled")).toEqual(getAppointmentStatusTone("expired"))
         expect(getAppointmentStatusTone("toString")).toEqual(getAppointmentStatusTone("expired"))

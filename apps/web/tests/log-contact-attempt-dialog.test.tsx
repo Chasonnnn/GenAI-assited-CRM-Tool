@@ -101,11 +101,10 @@ describe("LogContactAttemptDialog", () => {
         vi.clearAllMocks()
     })
 
-    it("shows the title without descriptive copy and passes no outcome as null", () => {
+    it("shows the title and passes no outcome as null", () => {
         renderDialog()
 
         expect(screen.getByRole("heading", { name: "Log Contact Attempt" })).toBeInTheDocument()
-        expect(screen.queryByText(/record your attempt to contact/i)).not.toBeInTheDocument()
         // null (not "") lets SelectValue render the "Select outcome" placeholder.
         expect(screen.getByTestId("contact-outcome-select")).toHaveAttribute("data-raw-value", "null")
     })

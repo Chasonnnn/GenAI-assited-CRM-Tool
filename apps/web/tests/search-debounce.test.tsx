@@ -235,10 +235,9 @@ describe("Search debounce and query options", () => {
         replaceState.mockRestore()
     })
 
-    it("shows the page header without the search tips card", () => {
+    it("shows the page header", () => {
         render(<SearchPage />)
 
         expect(screen.getByRole("heading", { level: 1, name: "Search" })).toBeInTheDocument()
-        expect(screen.queryByText("Search Tips")).not.toBeInTheDocument()
     })
 })

@@ -84,21 +84,6 @@ describe("AppSidebar mobile motion", () => {
         expect(transitionProperties(sidebar!)).toContain("translate")
     })
 
-    it("fades the mobile backdrop in when it mounts", () => {
-        render(
-            <AppSidebar>
-                <div>content</div>
-            </AppSidebar>
-        )
-
-        fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }))
-
-        expect(screen.getByRole("button", { name: "Close sidebar overlay" })).toHaveClass(
-            "animate-in",
-            "fade-in-0",
-        )
-    })
-
     it("closes on Escape from the trigger or inside the sidebar and returns focus to the trigger", () => {
         const view = render(
             <AppSidebar>

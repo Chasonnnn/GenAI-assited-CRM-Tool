@@ -376,7 +376,6 @@ describe("donor campaign creation", () => {
         const view = render(<CampaignsPage />)
 
         expect(screen.getByRole("heading", { name: "No campaigns yet", level: 3 })).toBeInTheDocument()
-        expect(screen.queryByText(/create your first campaign/i)).not.toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Create Campaign" })).not.toBeInTheDocument()
 
         view.unmount()

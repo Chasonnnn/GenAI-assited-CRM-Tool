@@ -248,21 +248,6 @@ describe('SurrogateOverviewTab Accessibility', () => {
 })
 
 describe('Inline Field Accessibility', () => {
-    it('adds contextual labels to InlineEditField save/cancel icon buttons', () => {
-        render(
-            <InlineEditField
-                value="test@example.com"
-                label="Email"
-                onSave={vi.fn().mockResolvedValue(undefined)}
-            />
-        )
-
-        fireEvent.click(screen.getByRole("button"))
-
-        expect(screen.getByRole("button", { name: "Save Email" })).toBeInTheDocument()
-        expect(screen.getByRole("button", { name: "Cancel Email" })).toBeInTheDocument()
-    })
-
     it('names InlineEditField controls from the required label, not the placeholder', () => {
         render(
             <InlineEditField

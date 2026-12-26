@@ -583,7 +583,6 @@ describe('AutomationPage', () => {
 
         expect(screen.getByText('History: Application Follow-up')).toBeInTheDocument()
         expect(screen.getByText('No runs yet')).toBeInTheDocument()
-        expect(screen.queryByText('Recent workflow execution logs')).not.toBeInTheDocument()
     })
 
     it("requires organization workflow management for org creation and executions under version 2", () => {

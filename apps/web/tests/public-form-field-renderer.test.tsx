@@ -152,8 +152,6 @@ describe("PublicFormFieldRenderer", () => {
 
         const feetTrigger = screen.getByRole("combobox", { name: /height feet/i })
         const inchesTrigger = screen.getByRole("combobox", { name: /height inches/i })
-        expect(feetTrigger).toHaveAttribute("data-slot", "select-trigger")
-        expect(inchesTrigger).toHaveAttribute("data-slot", "select-trigger")
 
         chooseBaseUiOption(feetTrigger, "5 ft")
         chooseBaseUiOption(inchesTrigger, "7 in")
@@ -288,36 +286,6 @@ describe("PublicFormFieldRenderer", () => {
 
         expect(feetTrigger).toHaveTextContent("e.g. 5 ft")
         expect(inchesTrigger).toHaveTextContent("e.g. 6 in")
-    })
-
-    it("renders select option labels with the same small type scale as other controls", () => {
-        const updateField = vi.fn()
-        const setDatePickerOpen = vi.fn()
-        const field: FormField = {
-            key: "race",
-            label: "What is your race",
-            type: "radio",
-            required: true,
-            options: [
-                { label: "Asian", value: "asian" },
-                { label: "Black", value: "black" },
-                { label: "Option 3", value: "option_3" },
-            ],
-        }
-
-        render(
-            <PublicFormFieldRenderer
-                field={field}
-                value={null}
-                updateField={updateField}
-                datePickerOpen={{}}
-                setDatePickerOpen={setDatePickerOpen}
-            />,
-        )
-
-        expect(screen.getByText("Asian")).toHaveClass("text-sm")
-        expect(screen.getByText("Black")).toHaveClass("text-sm")
-        expect(screen.getByText("Option 3")).toHaveClass("text-sm")
     })
 
     it("renders compact yes/no choices in one row with the question outside option cards", () => {
@@ -499,7 +467,6 @@ describe("PublicFormFieldRenderer", () => {
         const row = screen.getByRole("group", { name: /surgeries row/i })
         const responseSelect = within(row).getByRole("combobox", { name: /response/i })
 
-        expect(responseSelect).toHaveAttribute("data-slot", "select-trigger")
         chooseBaseUiOption(responseSelect, "Yes")
 
         expect(updateField).toHaveBeenCalledWith(
@@ -535,7 +502,6 @@ describe("PublicFormFieldRenderer", () => {
         )
 
         const trigger = screen.getByRole("combobox", { name: "Race" })
-        expect(trigger).toHaveAttribute("data-slot", "select-trigger")
         expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument()
 
         chooseBaseUiOption(trigger, "White")

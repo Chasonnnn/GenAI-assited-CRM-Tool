@@ -311,7 +311,6 @@ describe("PlatformFormTemplatePage", () => {
 
         fireEvent.click(await screen.findByRole("button", { name: /add name field/i }))
 
-        expect(screen.queryByText(/Drag fields here to build your form/i)).not.toBeInTheDocument()
         expect(screen.getByRole("button", { name: /select name field/i })).toBeInTheDocument()
     })
 
@@ -322,9 +321,7 @@ describe("PlatformFormTemplatePage", () => {
         expect(screen.getByRole("tab", { name: /^edit$/i })).toBeInTheDocument()
         expect(screen.getByRole("tab", { name: /^preview$/i })).toBeInTheDocument()
         expect(screen.getByRole("tab", { name: /^settings$/i })).toBeInTheDocument()
-        expect(screen.queryByRole("tab", { name: /^builder$/i })).not.toBeInTheDocument()
         expect(screen.getByTestId("form-builder-palette")).toBeInTheDocument()
-        expect(screen.queryByRole("tablist", { name: /canvas mode/i })).not.toBeInTheDocument()
 
         fireEvent.click(screen.getByRole("tab", { name: /^settings$/i }))
 
@@ -433,8 +430,6 @@ describe("PlatformFormTemplatePage", () => {
         expect(screen.getByText(/every organization library/i)).toBeInTheDocument()
         expect(screen.queryByText("Publish to all organizations")).not.toBeInTheDocument()
         expect(screen.queryByText("Publish to selected organizations")).not.toBeInTheDocument()
-        // The description already says it goes to every library; no second box restates it.
-        expect(screen.queryByText(/does not need org targeting/i)).not.toBeInTheDocument()
     })
 
     it("can republish saved edits to an already published template", async () => {

@@ -91,11 +91,10 @@ describe('NotificationsPage', () => {
     })
 
     it('renders notification counts, overdue tasks, and default filters', () => {
-        const { container } = render(<NotificationsPage />)
+        render(<NotificationsPage />)
         const heading = screen.getByRole('heading', { level: 1, name: 'Notifications' })
         expect(heading.closest('[data-slot="page-header"]')).not.toBeNull()
         expect(heading.querySelector('svg')).toBeNull()
-        expect(container.querySelector('.text-teal-500.bg-teal-500\\/10')).toBeNull()
         expect(screen.getByText('2 unread')).toBeInTheDocument()
         expect(screen.getByText('Overdue Tasks')).toBeInTheDocument()
         expect(screen.getByText('Overdue task')).toBeInTheDocument()
@@ -195,7 +194,6 @@ describe('NotificationsPage', () => {
 
         render(<NotificationsPage />)
         expect(screen.getByRole('heading', { level: 3, name: 'No notifications' })).toBeInTheDocument()
-        expect(screen.queryByText("You're all caught up!")).not.toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
     })
 

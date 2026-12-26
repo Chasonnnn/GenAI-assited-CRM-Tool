@@ -321,12 +321,11 @@ describe("DonorsPage", () => {
         expect(search).toHaveAttribute("placeholder", "Search donors")
     })
 
-    it("shows no header count and skips the unfiltered total request while filtered", () => {
+    it("fetches only the filtered list", () => {
         mockSearchParams.set("q", "maya")
 
         render(<DonorsPage />)
 
-        expect(document.querySelector('[data-slot="page-header-count"]')).toBeNull()
         expect(mockUseDonors).not.toHaveBeenCalledWith(expect.objectContaining({ per_page: 1 }))
     })
 

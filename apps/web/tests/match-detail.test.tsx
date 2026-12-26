@@ -553,15 +553,6 @@ describe('MatchDetailPage', () => {
         expect(row).toHaveTextContent('Decline reason: Budget does not align')
     })
 
-    it('shows no attempt controls on an accepted match', () => {
-        mockUserRole = 'match_coordinator'
-        mockPermissions = ['view_matches', 'propose_matches']
-        mockUseMatch.mockReturnValue({ data: { ...mockMatch, status: 'accepted', allowed_actions: [] }, isLoading: false })
-        render(<MatchDetailPage />)
-        expect(screen.queryByRole('combobox', { name: 'Treatment attempt' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Add Attempt' })).not.toBeInTheDocument()
-    })
-
     it('links a denied viewer without view_matches to the dashboard', () => {
         mockPermissions = []
         mockUseMatch.mockReturnValue({

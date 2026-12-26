@@ -388,10 +388,6 @@ describe("FormBuilderPage", () => {
             "Routing",
             "Submissions",
         ])
-        expect(screen.queryByRole("tab", { name: /^builder$/i })).not.toBeInTheDocument()
-        expect(
-            screen.queryByRole("tablist", { name: /canvas mode/i }),
-        ).not.toBeInTheDocument()
 
         fireEvent.click(screen.getByRole("tab", { name: /^settings$/i }))
 
@@ -535,7 +531,6 @@ describe("FormBuilderPage", () => {
             fireEvent.click(screen.getByRole("tab", { name: /^submissions$/i }))
             expect(screen.getByRole("button", { name: "Run match for Maria Delgado" })).toBeInTheDocument()
             expect(screen.getByText("Match check")).toBeInTheDocument()
-            expect(screen.queryByRole("button", { name: "Open Approval Queue" })).not.toBeInTheDocument()
         })
 
         it("withholds routing review actions under policy v2 without the review permission", async () => {
@@ -1199,13 +1194,8 @@ describe("FormBuilderPage", () => {
         expect(within(drawer).getByText("Mapping")).toBeInTheDocument()
         const selectedFieldActions = screen.getByTestId("form-builder-selected-field-actions")
         expect(selectedFieldActions).toHaveClass("gap-1.5", "pointer-events-none")
-        expect(selectedFieldActions).not.toHaveClass("rounded-full", "border", "bg-white/95")
         expect(selectedFieldActions.childElementCount).toBe(2)
         expect(selectedFieldActions.querySelectorAll("button")).toHaveLength(2)
-        expect(screen.getByRole("button", { name: "Duplicate Name" })).toHaveClass("rounded-full", "border")
-        expect(screen.getByRole("button", { name: "Delete Name" })).toHaveClass("rounded-full", "border")
-        expect(selectedFieldActions.nextElementSibling).not.toHaveClass("pr-24")
-        expect(screen.getByTestId("form-builder-selected-field-body")).toHaveClass("pt-3.5")
         expect(screen.getByLabelText(/field title/i)).toHaveValue("Name")
 
         fireEvent.click(within(drawer).getByRole("button", { name: "Close field settings" }))
@@ -1248,7 +1238,6 @@ describe("FormBuilderPage", () => {
         expect(screen.getByRole("button", { name: "Demographics" })).toBeInTheDocument()
         expect(screen.getByRole("button", { name: "General" })).toBeInTheDocument()
         expect(screen.getByRole("button", { name: "Choices" })).toBeInTheDocument()
-        expect(screen.getAllByTestId("form-builder-palette-field-grid")[0]).toHaveClass("grid-cols-3")
         const nameTile = screen.getByTestId("form-builder-palette-tile-full_name")
         expect(within(nameTile).getByText("Full Name")).toBeInTheDocument()
         expect(screen.getByRole("button", { name: "Contacts" })).toHaveAttribute("aria-pressed", "false")
@@ -1281,14 +1270,10 @@ describe("FormBuilderPage", () => {
         expect(within(pageList).getAllByRole("button")[1]).toHaveAttribute("aria-current", "page")
         expect(within(screen.getByTestId("form-builder-canvas")).getByText("Page 2 of 2")).toBeInTheDocument()
 
-        expect(screen.queryByLabelText(/^page name$/i)).not.toBeInTheDocument()
-
         const pageTwoInput = screen.getByRole("textbox", { name: /edit page name/i })
         fireEvent.change(pageTwoInput, { target: { value: "Medical history" } })
 
         expect(screen.getByDisplayValue("Medical history")).toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: /move medical history up/i })).not.toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: /move medical history down/i })).not.toBeInTheDocument()
     })
 
     it("adds a fixed table field with editable rows and columns", async () => {

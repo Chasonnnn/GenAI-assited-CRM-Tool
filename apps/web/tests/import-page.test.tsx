@@ -131,13 +131,12 @@ describe('CSVImportPage', () => {
         expect(screen.getByText('Invalid phone number')).toBeInTheDocument()
     })
 
-    it('shows a first-run empty state without helper copy', () => {
+    it('shows a first-run empty state', () => {
         mockUseImports.mockReturnValue({ data: [], isLoading: false, refetch: vi.fn() })
 
         render(<CSVImportPage />)
 
         expect(screen.getByText('No imports yet')).toBeInTheDocument()
-        expect(screen.queryByText(/to get started/i)).not.toBeInTheDocument()
     })
 
     it('shows a load error with retry instead of the empty history', async () => {
@@ -161,13 +160,6 @@ describe('CSVImportPage', () => {
         expect(refetch).toHaveBeenCalledTimes(1)
     })
 
-    it('does not repeat the history heading as a description', () => {
-        render(<CSVImportPage />)
-
-        expect(screen.getByText('Import History')).toBeInTheDocument()
-        expect(screen.queryByText('View past imports and their results')).not.toBeInTheDocument()
-    })
-
     it('confirms delete with Cancel and a destructive Delete action', async () => {
         mockCancelImport.mockResolvedValue({ message: 'Import deleted' })
         render(<CSVImportPage />)
@@ -179,7 +171,6 @@ describe('CSVImportPage', () => {
         const dialog = await screen.findByRole('alertdialog')
         expect(within(dialog).getByText('Delete surrogates.csv?')).toBeInTheDocument()
         expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
-        expect(within(dialog).queryByRole('button', { name: 'Keep' })).not.toBeInTheDocument()
         const confirm = within(dialog).getByRole('button', { name: 'Delete' })
         expect(confirm).toHaveClass('bg-destructive')
 

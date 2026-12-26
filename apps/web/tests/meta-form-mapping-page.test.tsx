@@ -274,8 +274,6 @@ describe("MetaFormMappingPage", () => {
         expect(screen.getByText(/reprocess queued/i)).toBeInTheDocument()
         expect(screen.getByText(/lead_failed/i)).toBeInTheDocument()
         expect(screen.getByText(/1 eligible, 1 blocked/i)).toBeInTheDocument()
-        expect(screen.getAllByText(/eligible/i).length).toBeGreaterThan(0)
-        expect(screen.getAllByText(/blocked/i).length).toBeGreaterThan(0)
         expect(screen.getByText("Duplicate email")).toBeInTheDocument()
         expect(screen.getAllByText("Conversion failed")).toHaveLength(2)
         expect(screen.queryByText("convert_failed")).not.toBeInTheDocument()

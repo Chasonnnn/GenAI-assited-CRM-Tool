@@ -166,7 +166,6 @@ describe("platform workflow template draft ownership", () => {
         }
         mutationMocks.update.mockResolvedValue(templateState.data)
         render(<PlatformWorkflowTemplatePage />)
-        expect(screen.queryByRole("switch", { name: "Create donor after photo scan" })).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole("button", { name: "Save draft" }))
         await waitFor(() => expect(mutationMocks.update).toHaveBeenCalledWith({
             id: "workflow-template-1",
@@ -516,7 +515,6 @@ describe("platform workflow template draft ownership", () => {
         routeState.id = "new"
         render(<PlatformWorkflowTemplatePage />)
         expect(screen.getByRole("button", { name: "Load Zapier Conversion Sample" })).toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: "Load Shared Intake Sample" })).not.toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument()
     })
 

@@ -124,8 +124,6 @@ describe('MatchesPage', () => {
     it('renders the default match list, summary, and filters', () => {
         render(<MatchesPage />)
         expect(screen.getByRole('heading', { level: 1, name: 'Matches' })).toBeInTheDocument()
-        expect(document.querySelector('[data-slot="page-header-count"]')).toBeNull()
-        expect(screen.queryByText('Total')).not.toBeInTheDocument()
         expect(screen.getAllByText('Proposed').length).toBeGreaterThan(0)
         expect(screen.getAllByText('Accepted').length).toBeGreaterThan(0)
         const stage = screen.getByRole('combobox', { name: 'Filter by stage' })
@@ -140,7 +138,6 @@ describe('MatchesPage', () => {
         expect(screen.getByText('Participant')).toBeInTheDocument()
         expect(screen.getByText('Participant #')).toBeInTheDocument()
         expect(screen.getByText('Intended Parents')).toBeInTheDocument()
-        expect(screen.queryByText('Compatibility')).not.toBeInTheDocument()
         expect(screen.getByText('Match Stage')).toBeInTheDocument()
         expect(screen.getByText('Participant Stage')).toBeInTheDocument()
         expect(screen.getByText('Jane Doe')).toBeInTheDocument()

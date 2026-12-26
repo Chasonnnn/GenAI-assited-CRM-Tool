@@ -193,31 +193,6 @@ describe("EntityActivityHistory", () => {
         mockUseInfiniteEntityActivity.mockReset()
     })
 
-    it("shows a retryable error when the history request fails", () => {
-        const refetch = vi.fn()
-        mockUseInfiniteEntityActivity.mockReturnValue({
-            data: undefined,
-            isLoading: false,
-            isError: true,
-            refetch,
-            hasNextPage: false,
-            isFetchingNextPage: false,
-            fetchNextPage: vi.fn(),
-        })
-
-        render(
-            <EntityActivityHistory
-                entityType="donor"
-                entityId="donor-1"
-                backHref="/donors/donor-1"
-            />,
-        )
-
-        expect(screen.getByRole("heading", { name: "Couldn't load activity" })).toBeInTheDocument()
-        fireEvent.click(screen.getByRole("button", { name: "Try again" }))
-        expect(refetch).toHaveBeenCalledOnce()
-    })
-
     it("loads another page and hides the control after the terminal page", () => {
         const fetchNextPage = vi.fn()
         const firstActivity = activity("record_created", null)

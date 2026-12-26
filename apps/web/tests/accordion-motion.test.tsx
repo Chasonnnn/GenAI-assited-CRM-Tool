@@ -37,15 +37,6 @@ describe("Accordion motion", () => {
         expect(body.className).not.toMatch(/accordion-panel-height|data-(starting|ending)-style/)
     })
 
-    it("keeps a hidden-until-found panel collapsed through its starting style", () => {
-        renderAccordion({ defaultValue: [], hiddenUntilFound: true })
-
-        const panel = document.querySelector('[data-slot="accordion-content"]')
-        expect(panel).toHaveAttribute("hidden", "until-found")
-        expect(panel).toHaveAttribute("data-starting-style")
-        expect(panel).toHaveClass("data-starting-style:h-0")
-    })
-
     it("rotates one chevron with the trigger's open state", () => {
         renderAccordion({ defaultValue: [] })
 

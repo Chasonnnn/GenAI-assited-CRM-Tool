@@ -253,22 +253,20 @@ describe("FormsListPage delete", () => {
         expect(screen.queryByText("No forms yet")).not.toBeInTheDocument()
     })
 
-    it("shows the first-run empty state with one create action and no helper line", () => {
+    it("shows the first-run empty state with one create action", () => {
         mockForms = []
 
         render(<FormsListPage />)
 
         expect(screen.getByRole("heading", { level: 2, name: "No forms yet" })).toBeInTheDocument()
-        expect(screen.queryByText(/create your first form/i)).not.toBeInTheDocument()
         expect(screen.getAllByRole("button", { name: "Create Form" })).toHaveLength(2)
     })
 
-    it("shows the form templates empty state without helper copy", () => {
+    it("shows the form templates empty state", () => {
         render(<FormsListPage />)
         fireEvent.click(screen.getByRole("tab", { name: /form templates/i }))
 
         expect(screen.getByRole("heading", { level: 2, name: "No form templates yet" })).toBeInTheDocument()
-        expect(screen.queryByText(/platform templates/i)).not.toBeInTheDocument()
     })
 
     it("shows a load error, not the empty state, when form templates fail to load", () => {

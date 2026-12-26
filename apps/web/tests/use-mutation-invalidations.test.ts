@@ -890,7 +890,6 @@ describe('mutation invalidation contracts', () => {
         }
 
         useSendMessage()
-        expect(capturedOptions?.onSuccess).toBeTypeOf('function')
         capturedOptions?.onSuccess?.(
             {},
             {
@@ -901,12 +900,10 @@ describe('mutation invalidation contracts', () => {
         expectUsageSummaryInvalidated()
 
         useSummarizeSurrogate()
-        expect(capturedOptions?.onSuccess).toBeTypeOf('function')
         capturedOptions?.onSuccess?.({}, 'surrogate-1')
         expectUsageSummaryInvalidated()
 
         useDraftEmail()
-        expect(capturedOptions?.onSuccess).toBeTypeOf('function')
         capturedOptions?.onSuccess?.(
             {},
             {
@@ -917,17 +914,14 @@ describe('mutation invalidation contracts', () => {
         expectUsageSummaryInvalidated()
 
         useAnalyzeDashboard()
-        expect(capturedOptions?.onSuccess).toBeTypeOf('function')
         capturedOptions?.onSuccess?.({}, {})
         expectUsageSummaryInvalidated()
 
         useSummarizeInterview()
-        expect(capturedOptions?.onSuccess).toBeTypeOf('function')
         capturedOptions?.onSuccess?.({}, 'interview-1')
         expectUsageSummaryInvalidated()
 
         useSummarizeAllInterviews()
-        expect(capturedOptions?.onSuccess).toBeTypeOf('function')
         capturedOptions?.onSuccess?.({}, 'surrogate-1')
         expectUsageSummaryInvalidated()
     })

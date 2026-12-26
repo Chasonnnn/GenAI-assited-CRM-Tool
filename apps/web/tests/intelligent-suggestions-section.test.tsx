@@ -182,12 +182,11 @@ describe("IntelligentSuggestionsSection", () => {
         expect(screen.getByRole("button", { name: "Add Rule" })).toBeEnabled()
     })
 
-    it("saves the global toggle immediately and has no separate save button", async () => {
+    it("saves the global toggle immediately", async () => {
         updateSettings.mockResolvedValue({ ...SETTINGS, enabled: false })
         renderSection()
 
         const toggle = await screen.findByRole("switch", { name: "Enable Intelligent Suggestions" })
-        expect(screen.queryByRole("button", { name: /save intelligent suggestion rules/i })).not.toBeInTheDocument()
 
         fireEvent.click(toggle)
 

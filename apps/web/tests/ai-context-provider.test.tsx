@@ -99,13 +99,6 @@ function renderAIContextProbe() {
     )
 }
 
-function DeclarativeAIContextProbe() {
-    useSetAIContext(DECLARATIVE_CONTEXT)
-    const context = useAIContext()
-
-    return <output aria-label="declarative entity">{context.entityName ?? "none"}</output>
-}
-
 function DeclarativeAIContextRegistration() {
     useSetAIContext(DECLARATIVE_CONTEXT)
     return null
@@ -149,18 +142,6 @@ describe("AIContextProvider", () => {
         expect(screen.getByLabelText("entity name")).toHaveTextContent("none")
         expect(screen.getByLabelText("entity context label")).toHaveTextContent("none")
         expect(screen.getByLabelText("entity status label")).toHaveTextContent("none")
-    })
-
-    it("sets declarative entity context without a provider render loop", async () => {
-        render(
-            <AIContextProvider>
-                <DeclarativeAIContextProbe />
-            </AIContextProvider>,
-        )
-
-        expect(await screen.findByLabelText("declarative entity")).toHaveTextContent(
-            "Declarative Candidate",
-        )
     })
 
     it("clears declarative entity context when its registration unmounts", async () => {

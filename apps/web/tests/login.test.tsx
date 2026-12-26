@@ -37,7 +37,6 @@ describe('LoginPage', () => {
             '/privacy'
         )
         expect(screen.getByRole('link', { name: /terms/i })).toHaveAttribute('href', '/terms')
-        expect(screen.queryByText('Other sign-in methods')).not.toBeInTheDocument()
     })
 
     it('shows a clear no-membership failure state', async () => {

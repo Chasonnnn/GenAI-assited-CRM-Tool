@@ -101,7 +101,6 @@ describe("public booking timezone", () => {
         )
         expect(screen.getByText("Thursday, October 1, 2026")).toBeInTheDocument()
         expect(screen.getByText(/6:00 PM · Pacific Time/)).toBeInTheDocument()
-        expect(screen.queryByText(/confirmation email|What.s Next|safely close/i)).not.toBeInTheDocument()
     })
 
     it("shows a rejected email, retains details, and allows a corrected retry", () => {

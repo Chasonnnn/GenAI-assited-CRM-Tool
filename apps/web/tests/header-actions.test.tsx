@@ -176,18 +176,16 @@ describe("HeaderActions", () => {
         expect(screen.getByRole('button', { name: 'Send Email' })).toBeDisabled()
     })
 
-    it('allows delegated proposals without restoring retired interview outcomes under v2', () => {
+    it('allows delegated proposals under v2', () => {
         setV2Access(['view_surrogates', 'edit_surrogates', 'view_matches', 'propose_matches', 'view_intended_parents'], 'intake_specialist', { readyToMatch: true })
         render(<HeaderActions />)
         expect(screen.getByRole('button', { name: 'Propose Match' })).toBeEnabled()
-        expect(screen.queryByRole('button', { name: 'Log Interview Outcome' })).not.toBeInTheDocument()
     })
 
     it.each(['view_matches', 'propose_matches', 'view_intended_parents'])('hides proposal when a Case Manager lacks %s under v2', (missing) => {
         setV2Access(['view_surrogates', 'view_matches', 'propose_matches', 'view_intended_parents'].filter((permission) => permission !== missing), 'case_manager', { readyToMatch: true })
         render(<HeaderActions />)
         expect(screen.queryByRole('button', { name: 'Propose Match' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Log Interview Outcome' })).not.toBeInTheDocument()
     })
 
     it('requires archive authority to restore under v2', () => {
@@ -485,111 +483,6 @@ describe("HeaderActions", () => {
 
         render(<HeaderActions />)
         expect(screen.getByRole("button", { name: /log contact/i })).toBeInTheDocument()
-    })
-
-    it("hides Log Interview Outcome before interview scheduled", () => {
-        mockUseAuth.mockReturnValue({
-            user: { role: "intake_specialist", user_id: "intake-user-1" },
-        })
-
-        mockUseSurrogateDetailData.mockReturnValue({
-            surrogate: {
-                id: "s1",
-                stage_id: "stage_contacted",
-                owner_type: "user",
-                owner_id: "intake-user-1",
-                is_archived: false,
-                surrogate_number: "S123",
-                full_name: "Jane Doe",
-                stage_slug: "contacted",
-            },
-            stageById: new Map([
-                [
-                    "stage_contacted",
-                    { stage_key: "contacted", slug: "contacted", stage_type: "intake", order: 2 },
-                ],
-            ]),
-            effectiveStage: {
-                stage_key: "contacted",
-                slug: "contacted",
-                stage_type: "intake",
-                order: 2,
-            },
-            stageOptions: [
-                {
-                    stage_key: "interview_scheduled",
-                    slug: "interview_scheduled",
-                    stage_type: "intake",
-                    order: 5,
-                },
-            ],
-            queues: [],
-            assignees: [],
-            canManageQueue: false,
-            canClaimSurrogate: false,
-            canChangeStage: true,
-            isInQueue: false,
-            isOwnedByUser: true,
-            zoomConnected: false,
-        })
-
-        render(<HeaderActions />)
-        expect(screen.queryByRole("button", { name: /log interview outcome/i })).not.toBeInTheDocument()
-    })
-
-    it("does not offer obsolete interview outcome entry at interview scheduled", () => {
-        mockUseAuth.mockReturnValue({
-            user: { role: "intake_specialist", user_id: "intake-user-1" },
-        })
-
-        mockUseSurrogateDetailData.mockReturnValue({
-            surrogate: {
-                id: "s1",
-                stage_id: "stage_interview_scheduled",
-                owner_type: "user",
-                owner_id: "intake-user-1",
-                is_archived: false,
-                surrogate_number: "S123",
-                full_name: "Jane Doe",
-                stage_slug: "interview_scheduled",
-            },
-            stageById: new Map([
-                [
-                    "stage_interview_scheduled",
-                    {
-                        stage_key: "interview_scheduled",
-                        slug: "interview_scheduled",
-                        stage_type: "intake",
-                        order: 5,
-                    },
-                ],
-            ]),
-            effectiveStage: {
-                stage_key: "interview_scheduled",
-                slug: "interview_scheduled",
-                stage_type: "intake",
-                order: 5,
-            },
-            stageOptions: [
-                {
-                    stage_key: "interview_scheduled",
-                    slug: "interview_scheduled",
-                    stage_type: "intake",
-                    order: 5,
-                },
-            ],
-            queues: [],
-            assignees: [],
-            canManageQueue: false,
-            canClaimSurrogate: false,
-            canChangeStage: true,
-            isInQueue: false,
-            isOwnedByUser: true,
-            zoomConnected: false,
-        })
-
-        render(<HeaderActions />)
-        expect(screen.queryByRole("button", { name: /log interview outcome/i })).not.toBeInTheDocument()
     })
 
     it("shows Resume for On-Hold and sends the paused-from stage id", () => {

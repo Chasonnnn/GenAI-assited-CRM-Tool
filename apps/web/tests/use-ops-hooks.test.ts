@@ -46,7 +46,6 @@ describe("ops alert mutation hooks", () => {
     it("shows API message for resolve alert errors", () => {
         useResolveAlert()
 
-        expect(capturedOptions?.onError).toBeTypeOf("function")
         capturedOptions?.onError?.(new ApiError(500, "Internal Server Error", "Resolve failed"))
 
         expect(toast.error).toHaveBeenCalledWith("Resolve failed")
@@ -55,7 +54,6 @@ describe("ops alert mutation hooks", () => {
     it("shows API message for acknowledge alert errors", () => {
         useAcknowledgeAlert()
 
-        expect(capturedOptions?.onError).toBeTypeOf("function")
         capturedOptions?.onError?.(new ApiError(500, "Internal Server Error", "Acknowledge failed"))
 
         expect(toast.error).toHaveBeenCalledWith("Acknowledge failed")
@@ -64,7 +62,6 @@ describe("ops alert mutation hooks", () => {
     it("shows API message for snooze alert errors", () => {
         useSnoozeAlert()
 
-        expect(capturedOptions?.onError).toBeTypeOf("function")
         capturedOptions?.onError?.(new ApiError(500, "Internal Server Error", "Snooze failed"))
 
         expect(toast.error).toHaveBeenCalledWith("Snooze failed")

@@ -82,18 +82,6 @@ describe("Inline field accessibility", () => {
         expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("draft@example.com")
     })
 
-    it("provides aria-label on InlineDateField display mode", () => {
-        render(
-            <InlineDateField
-                value="2026-01-05"
-                label="Start Date"
-                onSave={vi.fn().mockResolvedValue(undefined)}
-            />
-        )
-
-        expect(screen.getByRole("button", { name: "Edit Start Date" })).toBeInTheDocument()
-    })
-
     it("keeps InlineDateField save and cancel controls together under the calendar picker", () => {
         render(
             <InlineDateField

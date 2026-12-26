@@ -154,7 +154,6 @@ describe("AddTaskDialog", () => {
         })
         expect(onOpenChange).toHaveBeenCalledWith(false)
         expect(mockToast.success).toHaveBeenCalledWith("Task created")
-        expect(screen.queryByText("Create a new task for your list.")).not.toBeInTheDocument()
     })
 
     it("submits an egg donor selected as the linked record", async () => {

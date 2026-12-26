@@ -197,7 +197,6 @@ describe("AppSidebar permission visibility", () => {
             expect(screen.getByText("Notifications")).toBeInTheDocument()
         })
         expect(screen.getByText("Queues")).toBeInTheDocument()
-        expect(screen.queryByText("Queue Management")).not.toBeInTheDocument()
     })
 
     it("hides Tickets for non-developers even when view_tickets permission exists", async () => {

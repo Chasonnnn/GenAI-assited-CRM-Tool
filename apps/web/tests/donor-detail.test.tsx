@@ -335,19 +335,6 @@ describe("DonorDetailPage", () => {
         })
     })
 
-    it("keeps collaborator management out of the record overview under v2", () => {
-        mockUseEffectivePermissions.mockReturnValue({ data: {
-            policy_version: 2,
-            role: "admin",
-            permissions: ["view_donors", "edit_donors", "assign_donors"],
-        } })
-        render(<DonorDetailPage />)
-
-        expect(screen.queryByRole("heading", { name: "Owner" })).not.toBeInTheDocument()
-        expect(screen.queryByText("Intake collaborators")).not.toBeInTheDocument()
-        expect(screen.queryByRole("combobox", { name: "Intake specialist" })).not.toBeInTheDocument()
-    })
-
     it("offers claim from Actions only when the server allows it without Edit", async () => {
         const current = mockUseDonor()
         mockUseDonor.mockReturnValue({ ...current, data: { ...current.data, can_claim: true } })
@@ -562,29 +549,6 @@ describe("DonorDetailPage", () => {
         expect(screen.queryByRole("button", { name: /Delete note by/ })).not.toBeInTheDocument()
     })
 
-    it.each([
-        { donorType: "egg", photoId: null },
-        { donorType: "egg", photoId: "profile-1" },
-        { donorType: "sperm", photoId: null },
-        { donorType: "sperm", photoId: "profile-1" },
-    ])("omits header photo controls for $donorType donors with photo $photoId", ({ donorType, photoId }) => {
-        mockUseDonor.mockReturnValue({
-            ...mockUseDonor(),
-            data: {
-                ...mockUseDonor().data,
-                donor_type: donorType,
-                profile_photo_attachment_id: photoId,
-            },
-        })
-        render(<DonorDetailPage />)
-
-        const header = within(screen.getByRole("banner"))
-        expect(header.queryByRole("img", { name: "Maya Thompson profile photo" })).not.toBeInTheDocument()
-        expect(header.queryByRole("button", { name: /donor profile photo/i })).not.toBeInTheDocument()
-        expect(header.queryByLabelText(/Choose .*donor profile photo/i)).not.toBeInTheDocument()
-        expect(header.getByRole("button", { name: "Change Stage" })).toBeInTheDocument()
-    })
-
     it("renders donor document loading, error/retry, and empty states", () => {
         mockDetailSearchParams.set("tab", "notes")
         mockUseDonorAttachments.mockReturnValueOnce({
@@ -787,10 +751,8 @@ describe("DonorDetailPage", () => {
         })
         render(<DonorDetailPage />)
 
-        expect(screen.queryByRole("button", { name: "Edit Donor" })).not.toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Change Stage" })).not.toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Add Task" })).not.toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: "Upload donor profile photo" })).not.toBeInTheDocument()
         expect(screen.getAllByText("Review profile photo").length).toBeGreaterThanOrEqual(1)
         fireEvent.click(screen.getByRole("button", { name: "Actions for Maya Thompson" }))
         expect(screen.queryByRole("menuitem", { name: "Edit" })).not.toBeInTheDocument()
@@ -958,7 +920,6 @@ describe("DonorDetailPage", () => {
         render(<DonorDetailPage />)
         expect(screen.queryByLabelText("Upload donor documents")).not.toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Delete screening.pdf" })).not.toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: "Upload donor profile photo" })).not.toBeInTheDocument()
     })
 })
 

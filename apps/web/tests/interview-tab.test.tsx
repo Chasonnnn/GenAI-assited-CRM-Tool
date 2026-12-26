@@ -376,7 +376,6 @@ describe('SurrogateInterviewTab', () => {
         render(<SurrogateInterviewTab surrogateId="c1" />)
 
         expect(screen.getByRole('heading', { level: 3, name: 'No interviews' })).toBeInTheDocument()
-        expect(screen.queryByText(/document phone calls/i)).not.toBeInTheDocument()
         expect(screen.getByRole('button', { name: /add interview/i })).toBeDefined()
     })
 
