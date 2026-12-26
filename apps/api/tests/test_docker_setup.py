@@ -45,6 +45,16 @@ def test_api_images_pin_python_and_uv_versions() -> None:
         assert "FROM ghcr.io/astral-sh/uv:0.13.5 AS uv" in content
 
 
+def test_api_images_ship_compiled_bytecode() -> None:
+    for dockerfile in ["apps/api/Dockerfile", "apps/api/Dockerfile.worker"]:
+        builder, runtime = _read(dockerfile).split("# Stage 2:", 1)
+        # The runtime user cannot write .pyc files, so a missing step slows each cold start.
+        assert builder.index("ENV UV_COMPILE_BYTECODE=1") < builder.index("RUN uv sync --frozen")
+        copy_idx = runtime.index("COPY --chown=appuser:appuser . .")
+        compile_idx = runtime.index("RUN python -m compileall")
+        assert copy_idx < compile_idx < runtime.index("USER appuser")
+
+
 def test_web_dockerfile_pins_node_and_optimizes_cache() -> None:
     content = _read("apps/web/Dockerfile")
     expected = "FROM node:26.15.0-bookworm-slim"

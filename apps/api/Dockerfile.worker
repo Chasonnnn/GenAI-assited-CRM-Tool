@@ -22,6 +22,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 
 # Create virtual environment via uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv
+# Compile at build time: the runtime user cannot write .pyc files, so each cold
+# start would otherwise compile every module again.
+ENV UV_COMPILE_BYTECODE=1
 ENV PATH="/opt/venv/bin:$PATH"
 
 # Install Python dependencies
@@ -66,6 +69,9 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 # Copy application code
 COPY --chown=appuser:appuser . .
+
+# The python image ships its standard library without .pyc files.
+RUN python -m compileall -q -j 0 "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" app
 
 # Switch to non-root user
 USER appuser
