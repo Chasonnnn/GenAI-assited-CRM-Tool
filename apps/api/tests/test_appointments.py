@@ -1129,7 +1129,7 @@ class TestBookingStatus:
 class TestTimezoneHandling:
     """Tests for timezone-related functionality."""
 
-    def test_slot_times_in_client_timezone(
+    def test_slots_stay_inside_the_client_calendar_day(
         self,
         db,
         test_org,
@@ -1138,42 +1138,30 @@ class TestTimezoneHandling:
         booking_link,
         availability_rules,
     ):
-        """Slots should respect client timezone."""
+        """A Tokyo Tuesday covers parts of the New York Monday and Tuesday."""
         from app.services.appointment_service import SlotQuery, get_available_slots
 
         today = datetime.now(UTC).date()
         days_until_monday = (7 - today.weekday()) % 7
         if days_until_monday == 0:
             days_until_monday = 7
-        target_date = today + timedelta(days=days_until_monday)
+        target_date = today + timedelta(days=days_until_monday + 1)
 
-        # Get slots for two different timezones
-        query_east = SlotQuery(
-            user_id=test_user.id,
-            org_id=test_org.id,
-            appointment_type_id=appointment_type.id,
-            date_start=target_date,
-            date_end=target_date,
-            client_timezone="America/New_York",
+        slots = get_available_slots(
+            db,
+            SlotQuery(
+                user_id=test_user.id,
+                org_id=test_org.id,
+                appointment_type_id=appointment_type.id,
+                date_start=target_date,
+                date_end=target_date,
+                client_timezone="Asia/Tokyo",
+            ),
         )
 
-        query_west = SlotQuery(
-            user_id=test_user.id,
-            org_id=test_org.id,
-            appointment_type_id=appointment_type.id,
-            date_start=target_date,
-            date_end=target_date,
-            client_timezone="America/Los_Angeles",
-        )
-
-        slots_east = get_available_slots(db, query_east)
-        slots_west = get_available_slots(db, query_west)
-
-        # Slots should be at different UTC times due to timezone difference
-        if slots_east and slots_west:
-            # Both should be valid datetime objects
-            east_utc = slots_east[0].start
-            assert isinstance(east_utc, datetime)
+        tokyo = ZoneInfo("Asia/Tokyo")
+        assert slots[0].start == datetime.combine(target_date, time(0, 0), tzinfo=tokyo)
+        assert slots[-1].start == datetime.combine(target_date, time(23, 30), tzinfo=tokyo)
 
     def test_create_booking_rejects_invalid_timezone(
         self,

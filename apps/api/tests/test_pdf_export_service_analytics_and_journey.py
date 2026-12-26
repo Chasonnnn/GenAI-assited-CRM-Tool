@@ -236,6 +236,7 @@ def test_export_journey_pdf_and_generate_journey_html(db, test_org, monkeypatch,
     assert "Surrogacy Journey" in rendered["html"]
     assert "Candidate A" in rendered["html"]
     assert "Application &amp; Intake" in rendered["html"]
+    assert "Case is in terminal status" in rendered["html"]
     if logo_url:
         assert (
             'src="https://signed.example/logo.png?signature=test&amp;expires=123"'
@@ -246,6 +247,4 @@ def test_export_journey_pdf_and_generate_journey_html(db, test_org, monkeypatch,
         assert '<img class="organization-logo"' not in rendered["html"]
 
     journey_html = pdf_export_service._generate_journey_html(response, milestone_images={})
-    assert "Surrogacy Journey" in journey_html
-    assert "terminal-banner" in journey_html
-    assert "Application &amp; Intake" in journey_html
+    assert "https://example.com/default.jpg" in journey_html

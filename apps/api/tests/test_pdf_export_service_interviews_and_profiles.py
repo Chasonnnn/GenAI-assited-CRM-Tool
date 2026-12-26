@@ -139,7 +139,7 @@ def test_submission_render_helpers(monkeypatch):
     assert "Profile Card Export" in html
     assert "Custom Details" in html
     assert "********" in html
-    assert "repeatable-table" in html
+    assert '<table class="repeatable-table">' in html
 
 
 def test_interview_export_html_helpers(monkeypatch):

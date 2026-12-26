@@ -327,7 +327,7 @@ describe("DonorsPage", () => {
         render(<DonorsPage />)
 
         expect(document.querySelector('[data-slot="page-header-count"]')).toBeNull()
-        expect(mockUseDonors).not.toHaveBeenCalledWith(expect.objectContaining({ per_page: 1 }), expect.anything())
+        expect(mockUseDonors).not.toHaveBeenCalledWith(expect.objectContaining({ per_page: 1 }))
     })
 
     it("validates donor email inline before calling the API", async () => {

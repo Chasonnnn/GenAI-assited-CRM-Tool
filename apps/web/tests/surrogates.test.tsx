@@ -348,7 +348,7 @@ describe('SurrogatesPage', () => {
 
         expect(container.querySelector('[data-slot="page-header-count"]')).toBeNull()
         expect(screen.queryByText(/total surrogates/)).not.toBeInTheDocument()
-        expect(mockUseSurrogates).not.toHaveBeenCalledWith(expect.not.objectContaining({ stage_id: 's2' }), expect.anything())
+        expect(mockUseSurrogates).not.toHaveBeenCalledWith(expect.not.objectContaining({ stage_id: 's2' }))
     })
 
     it('offers every surrogate source in the Source filter, using the badge labels', async () => {

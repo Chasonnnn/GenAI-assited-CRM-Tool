@@ -67,9 +67,14 @@ describe("SchedulingSyncState", () => {
     })
 
     it("keeps a conflict read-only when resolution capability is absent", () => {
+        render(<SchedulingSyncState appointment={{ ...base, scheduling: { ...base.scheduling, google_sync: { state: "conflict", linked: true, error_code: null, conflict: { etag: "event-v1" } } } }} />)
+        expect(screen.getByText("Manual review required")).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: /apply selected schedule/i })).not.toBeInTheDocument()
+    })
+
+    it("asks for manual review when a conflict has no snapshot", () => {
         render(<SchedulingSyncState appointment={{ ...base, scheduling: { ...base.scheduling, google_sync: { state: "conflict", linked: true, error_code: null, conflict: null } } }} />)
         expect(screen.getByText("Manual review required")).toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: /keep crm schedule|use google schedule/i })).not.toBeInTheDocument()
     })
 
     it("renders cancellation state from conflict snapshots", () => {

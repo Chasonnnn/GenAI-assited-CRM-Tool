@@ -280,7 +280,7 @@ async def test_sync_manual_google_events_async_reconcile_paths(
     )
     assert changed >= 1
     db.refresh(existing)
-    assert existing.status in {AppointmentStatus.CANCELLED.value, AppointmentStatus.CONFIRMED.value}
+    assert existing.status == AppointmentStatus.CANCELLED.value
 
     async def _not_connected(**_kwargs):
         return {"connected": False, "events": [], "error": "not_connected"}

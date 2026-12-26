@@ -309,7 +309,7 @@ class TestAnalyticsSummary:
         assert "new_this_period" in data
         assert "qualification_rate" in data
         assert "qualification_stage_key" in data
-        assert data["total_surrogates"] >= 0
+        assert data["total_surrogates"] == len(sample_cases)
 
     @pytest.mark.asyncio
     async def test_summary_with_date_range(self, authed_client, sample_cases):
@@ -541,8 +541,8 @@ class TestMetaPerformance:
         assert data["leads_received"] == 4
         assert data["leads_qualified"] == 3
         assert data["leads_converted"] == 2
-        assert data["qualified_rate"] >= 0
-        assert data["conversion_rate"] >= 0
+        assert data["qualified_rate"] == 75.0
+        assert data["conversion_rate"] == 50.0
 
     @pytest.mark.asyncio
     async def test_meta_performance_with_date_range(self, authed_client, sample_meta_leads):
