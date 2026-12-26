@@ -4,10 +4,12 @@ A commit expires every loaded row. Reading a row after it issues one SELECT per 
 """
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import event, select
 
 from app.core.encryption import hash_email
 from app.db.models import (
@@ -187,6 +189,14 @@ def _seed(db, org, user, case) -> str:
     return f"/matches/{match.id}/work"
 
 
+def _views(org_id, target):
+    return select(AuditLog.event_type).where(
+        AuditLog.organization_id == org_id,
+        AuditLog.target_type == target,
+        AuditLog.event_type.in_(("phi_viewed", "data_view_note")),
+    )
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("case", "tables", "audit_target"),
@@ -202,19 +212,47 @@ def _seed(db, org, user, case) -> str:
     ],
 )
 async def test_list_does_not_reload_rows_after_audit_commit(
-    db, authed_client, test_org, test_user, case, tables, audit_target
+    db, authed_client, test_org, test_user, monkeypatch, case, tables, audit_target
 ):
+    from app.main import app
+
     url = _seed(db, test_org, test_user, case)
+    views = _views(test_org.id, audit_target)
     db.commit()
     statements = []
+    committed = []
+    commit = db.commit
+    bind = db.get_bind()
+
+    def observe_commit():
+        commit()
+        # Snapshot the fixture connection only after the session commit succeeds.
+        committed[:] = sorted(bind.scalars(views))
+
+    monkeypatch.setattr(db, "commit", observe_commit)
+
+    async def observe_response(scope, receive, send):
+        async def observe_send(message):
+            if message["type"] == "http.response.start":
+                if case.endswith("_notes"):
+                    assert committed == ["data_view_note", "phi_viewed"]
+                else:
+                    assert committed == ["phi_viewed"]
+            await send(message)
+
+        await app(scope, receive, observe_send)
 
     def record(_conn, _cursor, statement, *_args):
         statements.append(" ".join(statement.split()))
 
-    bind = db.get_bind()
     event.listen(bind, "before_cursor_execute", record)
     try:
-        response = await authed_client.get(url)
+        async with AsyncClient(
+            transport=ASGITransport(app=observe_response),
+            base_url=authed_client.base_url,
+            cookies=authed_client.cookies,
+        ) as client:
+            response = await client.get(url)
     finally:
         event.remove(bind, "before_cursor_execute", record)
 
@@ -226,13 +264,49 @@ async def test_list_does_not_reload_rows_after_audit_commit(
         assert len(body["files"]) == ROWS
     for table in tables:
         assert [s for s in statements if f"WHERE {table}.id = %(pk_1)s" in s] == []
-    assert (
-        db.query(AuditLog)
-        .filter(
-            AuditLog.organization_id == test_org.id,
-            AuditLog.event_type == "phi_viewed",
-            AuditLog.target_type == audit_target,
-        )
-        .count()
-        == 1
-    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["surrogates", "surrogate_notes"])
+@pytest.mark.parametrize("failure", ["commit", "serialize"])
+async def test_list_failure_returns_no_data(
+    db, authed_client, test_org, test_user, monkeypatch, case, failure
+):
+    from app import main
+    from app.routers import surrogates_read
+    from app.services import note_service
+
+    url = _seed(db, test_org, test_user, case)
+    views = _views(test_org.id, "surrogate_list" if case == "surrogates" else "surrogate")
+    db.commit()
+    fail = Mock(side_effect=RuntimeError("synthetic failure"))
+    if failure == "commit":
+        commit = db.commit
+
+        def fail_audit_commit():
+            db.flush()
+            if "phi_viewed" in db.scalars(views):
+                fail()
+            commit()
+
+        monkeypatch.setattr(db, "commit", fail_audit_commit)
+    elif case == "surrogates":
+        monkeypatch.setattr(surrogates_read, "_surrogate_to_list_item", fail)
+    else:
+        monkeypatch.setattr(note_service, "to_note_read", fail)
+
+    monkeypatch.setattr(main, "report_exception", lambda *_args: None)
+    monkeypatch.setattr(main, "_record_api_error_alert", lambda *_args, **_kwargs: None)
+    async with AsyncClient(
+        transport=ASGITransport(app=main.app, raise_app_exceptions=False),
+        base_url=authed_client.base_url,
+        cookies=authed_client.cookies,
+    ) as client:
+        response = await client.get(url)
+
+    fail.assert_called_once()
+    assert response.status_code == 500
+    assert response.text == "Internal Server Error"
+    if failure == "serialize":
+        db.flush()
+        assert db.scalars(views).all() == []
