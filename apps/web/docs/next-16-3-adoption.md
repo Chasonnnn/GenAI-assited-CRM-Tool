@@ -70,7 +70,7 @@ Current audit: the opt-in build did not complete its compile phase within the lo
 
 `NEXT_EXPERIMENTAL_RUST_REACT_COMPILER=true` selects the Turbopack-only experimental compiler while keeping the stable React compiler enabled. Keep it off by default until a clean production build, complete frontend suite, and repeatable build-time comparison show a benefit.
 
-On 16.5.3 the opt-in build completes; the earlier panic on `app/globals.css` is gone. In alternating clean builds it was not clearly faster than the stable compiler and used about 15% more CPU time. Next still labels it experimental, so it stays off.
+On 16.5.3 the opt-in build completes; the earlier panic on `app/globals.css` is gone. Across four alternating clean builds its median was 29 s, against 33 s for the stable compiler, with overlapping ranges and about 16% more CPU time. Next still labels it experimental, so it stays off.
 
 ## TypeScript 7 split toolchain
 
