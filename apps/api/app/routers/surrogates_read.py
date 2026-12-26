@@ -260,6 +260,11 @@ def list_surrogates(
             digit_count = sum(1 for ch in q if ch.isdigit())
             q_type = "phone" if digit_count >= 7 else "text"
 
+    # Serialize before the audit commit, which expires each surrogate.
+    items = [
+        _surrogate_to_list_item(s, last_activity_at=getattr(s, "last_activity_at", None))
+        for s in surrogates
+    ]
     audit_service.log_phi_access(
         db=db,
         org_id=session.org_id,
@@ -287,10 +292,7 @@ def list_surrogates(
     db.commit()
 
     return SurrogateListResponse(
-        items=[
-            _surrogate_to_list_item(s, last_activity_at=getattr(s, "last_activity_at", None))
-            for s in surrogates
-        ],
+        items=items,
         total=total,
         page=page,
         per_page=per_page,

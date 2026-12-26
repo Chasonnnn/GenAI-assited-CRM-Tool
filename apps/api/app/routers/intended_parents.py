@@ -703,7 +703,11 @@ def list_notes(
     if not ip:
         raise HTTPException(status_code=404, detail="Intended parent not found")
 
-    notes = note_service.list_notes(db, session.org_id, EntityType.INTENDED_PARENT, ip_id)
+    # Serialize before the audit commit, which expires each note.
+    notes = [
+        EntityNoteListItem.model_validate(note)
+        for note in note_service.list_notes(db, session.org_id, EntityType.INTENDED_PARENT, ip_id)
+    ]
 
     from app.services import audit_service
 

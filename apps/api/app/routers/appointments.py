@@ -638,6 +638,20 @@ def list_appointments(
     pages = (total + per_page - 1) // per_page if per_page > 0 else 0
 
     context = appointment_service.get_appointment_context(db, appointments)
+    # Serialize before the audit commit, which expires each appointment.
+    items = [
+        appointment_service.to_appointment_list_item(
+            a,
+            context,
+            scheduling=_scheduling(
+                db,
+                a,
+                session,
+                can_edit=a.user_id == session.user_id or session.role in ["admin", "developer"],
+            ),
+        )
+        for a in appointments
+    ]
     audit_service.log_phi_access(
         db=db,
         org_id=session.org_id,
@@ -658,19 +672,7 @@ def list_appointments(
     )
     db.commit()
     return AppointmentListResponse(
-        items=[
-            appointment_service.to_appointment_list_item(
-                a,
-                context,
-                scheduling=_scheduling(
-                    db,
-                    a,
-                    session,
-                    can_edit=a.user_id == session.user_id or session.role in ["admin", "developer"],
-                ),
-            )
-            for a in appointments
-        ],
+        items=items,
         total=total,
         page=page,
         per_page=per_page,

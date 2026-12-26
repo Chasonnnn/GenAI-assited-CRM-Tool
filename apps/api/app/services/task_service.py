@@ -1310,6 +1310,9 @@ def list_tasks_for_session(
         can_view_intended_parents=can_view_intended_parents,
     )
 
+    # Serialize before the audit commit, which expires each task.
+    context = get_task_context(db, session.org_id, tasks)
+    items = [to_task_list_item(task, context) for task in tasks]
     phi_access_service.log_phi_access(
         db=db,
         org_id=session.org_id,
@@ -1340,9 +1343,8 @@ def list_tasks_for_session(
     )
 
     pages = (total + per_page - 1) // per_page if per_page > 0 else 0
-    context = get_task_context(db, session.org_id, tasks)
     return TaskListResponse(
-        items=[to_task_list_item(task, context) for task in tasks],
+        items=items,
         total=total,
         page=page,
         per_page=per_page,
