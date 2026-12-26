@@ -837,9 +837,9 @@ describe("Appointments Google Meet UI", () => {
                     {
                         id: "appt-reschedule",
                         appointment_type_name: "Initial Interview",
-                        client_name: "Test Zhang",
-                        client_email: "chason1127@gmail.com",
-                        client_phone: "8052848667",
+                        client_name: "Casey Client",
+                        client_email: "casey@example.com",
+                        client_phone: "555-0100",
                         client_timezone: "America/Los_Angeles",
                         scheduled_start: scheduledStart,
                         scheduled_end: scheduledEnd,
@@ -866,9 +866,9 @@ describe("Appointments Google Meet UI", () => {
                 user_id: "u1",
                 appointment_type_id: "type1",
                 appointment_type_name: "Initial Interview",
-                client_name: "Test Zhang",
-                client_email: "chason1127@gmail.com",
-                client_phone: "8052848667",
+                client_name: "Casey Client",
+                client_email: "casey@example.com",
+                client_phone: "555-0100",
                 client_timezone: "America/Los_Angeles",
                 client_notes: "test",
                 scheduled_start: scheduledStart,
@@ -897,7 +897,7 @@ describe("Appointments Google Meet UI", () => {
         })
 
         render(<AppointmentsList />)
-        fireEvent.click(screen.getAllByText("Test Zhang")[0]!)
+        fireEvent.click(screen.getAllByText("Casey Client")[0]!)
 
         expect(screen.getByRole("button", { name: /reschedule appointment/i })).toBeInTheDocument()
 
@@ -921,9 +921,9 @@ describe("Appointments Google Meet UI", () => {
         const appointment = {
             id: "appt-retry-availability",
             appointment_type_name: "Initial Interview",
-            client_name: "Test Zhang",
-            client_email: "chason1127@gmail.com",
-            client_phone: "8052848667",
+            client_name: "Casey Client",
+            client_email: "casey@example.com",
+            client_phone: "555-0100",
             client_timezone: "America/Los_Angeles",
             scheduled_start: scheduledStart,
             scheduled_end: "2026-02-23T20:30:00Z",
@@ -951,7 +951,7 @@ describe("Appointments Google Meet UI", () => {
         mockUseRescheduleSlots.mockReturnValue({ data: { slots: [], appointment_type: null }, isLoading: false, isError: true, refetch })
 
         render(<AppointmentsList />)
-        const appointmentEntry = screen.getAllByText("Test Zhang")[0]
+        const appointmentEntry = screen.getAllByText("Casey Client")[0]
         assert.isDefined(appointmentEntry)
         fireEvent.click(appointmentEntry)
         fireEvent.click(screen.getByRole("button", { name: /reschedule appointment/i }))
@@ -1048,9 +1048,9 @@ describe("Appointments Google Meet UI", () => {
                     {
                         id: "appt-reschedule-submit",
                         appointment_type_name: "Initial Interview",
-                        client_name: "Test Zhang",
-                        client_email: "chason1127@gmail.com",
-                        client_phone: "8052848667",
+                        client_name: "Casey Client",
+                        client_email: "casey@example.com",
+                        client_phone: "555-0100",
                         client_timezone: "America/Los_Angeles",
                         scheduled_start: scheduledStart,
                         scheduled_end: scheduledEnd,
@@ -1077,9 +1077,9 @@ describe("Appointments Google Meet UI", () => {
                 user_id: "u1",
                 appointment_type_id: "type1",
                 appointment_type_name: "Initial Interview",
-                client_name: "Test Zhang",
-                client_email: "chason1127@gmail.com",
-                client_phone: "8052848667",
+                client_name: "Casey Client",
+                client_email: "casey@example.com",
+                client_phone: "555-0100",
                 client_timezone: "America/Los_Angeles",
                 client_notes: "test",
                 scheduled_start: scheduledStart,
@@ -1108,7 +1108,7 @@ describe("Appointments Google Meet UI", () => {
         })
 
         render(<AppointmentsList />)
-        const appointmentEntry = screen.getAllByText("Test Zhang")[0]
+        const appointmentEntry = screen.getAllByText("Casey Client")[0]
         assert.isDefined(appointmentEntry)
         fireEvent.click(appointmentEntry)
 
@@ -1158,9 +1158,9 @@ describe("Appointments Google Meet UI", () => {
                     {
                         id: "appt-reschedule-error",
                         appointment_type_name: "Initial Interview",
-                        client_name: "Test Zhang",
-                        client_email: "chason1127@gmail.com",
-                        client_phone: "8052848667",
+                        client_name: "Casey Client",
+                        client_email: "casey@example.com",
+                        client_phone: "555-0100",
                         client_timezone: "America/Los_Angeles",
                         scheduled_start: scheduledStart,
                         scheduled_end: scheduledEnd,
@@ -1187,9 +1187,9 @@ describe("Appointments Google Meet UI", () => {
                 user_id: "u1",
                 appointment_type_id: "type1",
                 appointment_type_name: "Initial Interview",
-                client_name: "Test Zhang",
-                client_email: "chason1127@gmail.com",
-                client_phone: "8052848667",
+                client_name: "Casey Client",
+                client_email: "casey@example.com",
+                client_phone: "555-0100",
                 client_timezone: "America/Los_Angeles",
                 client_notes: "test",
                 scheduled_start: scheduledStart,
@@ -1218,7 +1218,7 @@ describe("Appointments Google Meet UI", () => {
         })
 
         render(<AppointmentsList />)
-        const appointmentEntry = screen.getAllByText("Test Zhang")[0]
+        const appointmentEntry = screen.getAllByText("Casey Client")[0]
         assert.isDefined(appointmentEntry)
         fireEvent.click(appointmentEntry)
 
@@ -1415,13 +1415,13 @@ describe("Appointments Google Meet UI", () => {
         fireEvent.click(screen.getByRole("button", { name: /Enter contact details/i }))
 
         fireEvent.change(screen.getByLabelText(/Full Name/i), {
-            target: { value: "Chason Zhang" },
+            target: { value: "Casey Client" },
         })
         fireEvent.change(screen.getByLabelText(/Email/i), {
-            target: { value: "chason1127@gmail.com" },
+            target: { value: "casey@example.com" },
         })
         fireEvent.change(screen.getByLabelText(/Phone Number/i), {
-            target: { value: "8052848667" },
+            target: { value: "555-0100" },
         })
 
         fireEvent.click(screen.getByRole("button", { name: /Request Appointment/i }))
