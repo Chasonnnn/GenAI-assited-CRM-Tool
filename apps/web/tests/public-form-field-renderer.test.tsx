@@ -18,8 +18,8 @@ vi.mock("@/components/ui/calendar", () => ({
         <div
             data-testid="calendar"
             data-caption-layout={captionLayout}
-            data-start-month={startMonth?.toISOString()}
-            data-end-month={endMonth?.toISOString()}
+            data-start-month={startMonth?.toLocaleDateString("en-CA")}
+            data-end-month={endMonth?.toLocaleDateString("en-CA")}
         />
     ),
 }))
