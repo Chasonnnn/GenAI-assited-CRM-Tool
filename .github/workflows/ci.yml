@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        group: [parallel-1, parallel-2, parallel-3, parallel-4, serial]
+        group: [parallel-1, parallel-2, parallel-3, parallel-4, parallel-5, serial-1, serial-2]
     
     services:
       postgres:
@@ -150,34 +150,28 @@ jobs:
         env:
           TEST_GROUP: ${{ matrix.group }}
         run: |
-          # Keep files together for loadscope; every safe file belongs to one shard.
-          # Shards balance recorded durations; refresh them with `ci_test_shards.py record`.
-          python scripts/ci_test_shards.py select "${TEST_GROUP#parallel-}" 4 > /tmp/backend-test-files
-          mapfile -t test_files < /tmp/backend-test-files
-          test "${#test_files[@]}" -gt 0
-          PYTHONPATH=. uv run -m pytest "${test_files[@]}" -v --tb=short \
-            --ignore-glob 'tests/test_migration_*.py' \
-            --ignore tests/test_cli_backfill_permissions.py \
-            --ignore tests/test_email_delivery_outbox.py \
-            --ignore tests/test_ops_cli_integration.py \
-            --ignore tests/test_sync_scheduler_global_scans.py \
+          # The plugin selects this group's files; loadscope keeps each file on one worker.
+          # Groups balance recorded durations; refresh them with `ci_test_shards.py record`.
+          PYTHONPATH=. uv run -m pytest tests -p scripts.ci_test_shards --ci-group "${TEST_GROUP}/5" -v --tb=short \
             -n 4 --dist loadscope --junitxml="junit-${TEST_GROUP}.xml" \
             --cov=app --cov-branch --cov-report= --cov-fail-under=0 --durations=30
 
+      - name: Run shared-database tests serially
+        if: startsWith(matrix.group, 'serial-')
+        working-directory: apps/api
+        env:
+          TEST_GROUP: ${{ matrix.group }}
+        run: |
+          PYTHONPATH=. uv run -m pytest tests -p scripts.ci_test_shards --ci-group "${TEST_GROUP}/2" -v --tb=short \
+            --junitxml="junit-${TEST_GROUP}.xml" \
+            --cov=app --cov-branch --cov-report= --cov-fail-under=0 --durations=30
+
       - name: Upload backend test durations
-        if: startsWith(matrix.group, 'parallel-')
         uses: actions/upload-artifact@v6
         with:
           name: backend-junit-${{ matrix.group }}
           path: apps/api/junit-${{ matrix.group }}.xml
           if-no-files-found: error
-
-      - name: Run shared-database tests serially
-        if: matrix.group == 'serial'
-        working-directory: apps/api
-        run: |
-          PYTHONPATH=. uv run -m pytest tests/test_cli_backfill_permissions.py tests/test_email_delivery_outbox.py tests/test_ops_cli_integration.py tests/test_sync_scheduler_global_scans.py tests/test_migration_*.py -v --tb=short \
-            --cov=app --cov-branch --cov-report= --cov-fail-under=0 --durations=30
 
       - name: Upload backend coverage data
         uses: actions/upload-artifact@v6
