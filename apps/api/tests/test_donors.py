@@ -135,6 +135,16 @@ async def _client_for_org(
         app.dependency_overrides.clear()
 
 
+def _new_member(db, org: Organization, known_user_ids: set[UUID]) -> User:
+    # Parallel test workers commit users to the same database, so look only in this org.
+    return (
+        db.query(User)
+        .join(Membership, Membership.user_id == User.id)
+        .filter(Membership.organization_id == org.id, User.id.notin_(known_user_ids))
+        .one()
+    )
+
+
 async def _create_donor(client: AsyncClient, *, donor_type: str = "egg") -> dict:
     response = await client.post(
         "/donors",
@@ -517,7 +527,7 @@ async def test_non_admin_donor_regression_can_be_reviewed_and_approved(db, test_
 
     original_user_ids = {row[0] for row in db.query(User.id).all()}
     async with _client_for_org(db, test_org, role=Role.CASE_MANAGER) as case_manager_client:
-        requester_user = db.query(User).filter(User.id.notin_(original_user_ids)).one()
+        requester_user = _new_member(db, test_org, original_user_ids)
         created = await _create_donor(case_manager_client, donor_type=donor_type)
         forward = await case_manager_client.patch(
             f"/donors/{created['id']}/status",
@@ -548,7 +558,7 @@ async def test_non_admin_donor_regression_can_be_reviewed_and_approved(db, test_
 
     existing_user_ids = {row[0] for row in db.query(User.id).all()}
     async with _client_for_org(db, test_org, role=Role.DEVELOPER) as admin_client:
-        admin_user = db.query(User).filter(User.id.notin_(existing_user_ids)).one()
+        admin_user = _new_member(db, test_org, existing_user_ids)
         details = await admin_client.get(f"/status-change-requests/{request_id}")
         assert details.status_code == 200, details.text
         assert details.json()["entity_name"] == f"{donor_type.title()} Donor"
@@ -944,7 +954,7 @@ async def test_donor_only_requester_can_cancel_donor_but_not_surrogate_request(
         role=Role.CASE_MANAGER,
         revokes=("view_surrogates", "change_surrogate_status"),
     ) as donor_client:
-        requester = db.query(User).filter(User.id.notin_(existing_users)).one()
+        requester = _new_member(db, test_org, existing_users)
         created = await _create_donor(donor_client)
         donor_request = StatusChangeRequest(
             organization_id=test_org.id,

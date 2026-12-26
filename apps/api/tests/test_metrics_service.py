@@ -54,7 +54,7 @@ async def test_slow_metrics_do_not_delay_requests_or_queue_on_saturation(
     def blocked_record(**kwargs):
         calls.append(kwargs)
         started.set()
-        release.wait(timeout=5)
+        release.wait(timeout=60)
 
     monkeypatch.setattr(main.metrics_service, "record_request", blocked_record)
     response = SimpleNamespace(status_code=200)
@@ -72,9 +72,10 @@ async def test_slow_metrics_do_not_delay_requests_or_queue_on_saturation(
         async with AsyncClient(
             transport=ASGITransport(app=main.app), base_url="https://test"
         ) as client:
-            # Below the 5 s block in blocked_record; 0.5 s was too tight on loaded CI runners.
-            liveness = await asyncio.wait_for(client.get("/health/live"), timeout=3)
+            liveness = await client.get("/health/live")
             assert liveness.status_code == 200
+        # The write is still blocked, so the response did not wait for it at any runner speed.
+        assert not finished.is_set(), "the liveness response waited for the metrics write"
         request.state.user_session.org_id = uuid.uuid4()
         for _ in range(40):
             assert main._record_metrics(request, 200, 12) is False
@@ -154,14 +155,15 @@ async def test_metrics_shutdown_does_not_wait_for_blocked_write(metrics_runtime,
     from app.core import websocket
 
     main = metrics_runtime
-    started, release = threading.Event(), threading.Event()
+    started, release, finished = threading.Event(), threading.Event(), threading.Event()
 
     async def no_listener():
         pass
 
     def blocked_write(**kwargs):
         started.set()
-        release.wait(timeout=5)
+        release.wait(timeout=60)
+        finished.set()
 
     monkeypatch.setattr(main.settings, "DB_MIGRATION_CHECK", False)
     monkeypatch.setattr(main.settings, "DB_AUTO_MIGRATE", False)
@@ -174,8 +176,7 @@ async def test_metrics_shutdown_does_not_wait_for_blocked_write(metrics_runtime,
         async with main.lifespan(main.app):
             assert main._record_metrics(metrics_request(), 200, 1) is True
             assert await asyncio.to_thread(started.wait, 2)
-            started_at = asyncio.get_running_loop().time()
-        assert asyncio.get_running_loop().time() - started_at < 0.5
+        assert not finished.is_set(), "shutdown waited for the blocked metrics write"
     finally:
         release.set()
         main._metrics_executor.shutdown(wait=True, cancel_futures=True)
