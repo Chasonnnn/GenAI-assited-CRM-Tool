@@ -326,6 +326,8 @@ describe("DonorsPage", () => {
 
         render(<DonorsPage />)
 
+        expect(mockUseDonors).toHaveBeenCalledWith(expect.objectContaining({ q: "maya" }))
+        expect(mockUseDonors).not.toHaveBeenCalledWith(expect.not.objectContaining({ q: "maya" }))
         expect(mockUseDonors).not.toHaveBeenCalledWith(expect.objectContaining({ per_page: 1 }))
     })
 

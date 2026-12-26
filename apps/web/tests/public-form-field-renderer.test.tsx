@@ -5,6 +5,12 @@ import { fireEvent, render, screen, within, waitFor } from "@testing-library/rea
 import type { FormField } from "@/lib/api/forms"
 import { PublicFormFieldRenderer } from "@/components/forms/PublicFormFieldRenderer"
 
+function localDateString(date: Date) {
+    const month = String(date.getMonth() + 1).padStart(2, "0")
+    const day = String(date.getDate()).padStart(2, "0")
+    return `${date.getFullYear()}-${month}-${day}`
+}
+
 vi.mock("@/components/ui/calendar", () => ({
     Calendar: ({
         captionLayout,
@@ -18,8 +24,8 @@ vi.mock("@/components/ui/calendar", () => ({
         <div
             data-testid="calendar"
             data-caption-layout={captionLayout}
-            data-start-month={startMonth?.toLocaleDateString("en-CA")}
-            data-end-month={endMonth?.toLocaleDateString("en-CA")}
+            data-start-month={startMonth && localDateString(startMonth)}
+            data-end-month={endMonth && localDateString(endMonth)}
         />
     ),
 }))

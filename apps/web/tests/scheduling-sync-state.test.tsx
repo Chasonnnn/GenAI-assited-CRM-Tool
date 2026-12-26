@@ -73,8 +73,17 @@ describe("SchedulingSyncState", () => {
     })
 
     it("asks for manual review when a conflict has no snapshot", () => {
-        render(<SchedulingSyncState appointment={{ ...base, scheduling: { ...base.scheduling, google_sync: { state: "conflict", linked: true, error_code: null, conflict: null } } }} />)
+        const appointment = {
+            ...base,
+            scheduling: {
+                ...base.scheduling,
+                capabilities: { ...base.scheduling.capabilities, can_resolve_google_conflict: true },
+                google_sync: { state: "conflict" as const, linked: true, error_code: null, conflict: null },
+            },
+        }
+        render(<SchedulingSyncState appointment={appointment} />)
         expect(screen.getByText("Manual review required")).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: /apply selected schedule/i })).not.toBeInTheDocument()
     })
 
     it("renders cancellation state from conflict snapshots", () => {

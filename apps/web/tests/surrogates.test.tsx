@@ -345,6 +345,7 @@ describe('SurrogatesPage', () => {
 
         render(<SurrogatesPage />)
 
+        expect(mockUseSurrogates).toHaveBeenCalledWith(expect.objectContaining({ stage_id: 's2' }))
         expect(mockUseSurrogates).not.toHaveBeenCalledWith(expect.not.objectContaining({ stage_id: 's2' }))
     })
 
