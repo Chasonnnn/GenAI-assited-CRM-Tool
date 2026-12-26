@@ -620,6 +620,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # The scan step needs this large image; the pull runs while the other scans do.
+      - name: Start pulling the ZAP image
+        if: env.RUN_BACKEND == 'true'
+        run: docker pull --quiet ghcr.io/zaproxy/zaproxy:stable > /tmp/zap-pull.log 2>&1 &
+
       - name: Set up Python
         if: env.RUN_BACKEND == 'true'
         uses: actions/setup-python@v6
@@ -682,7 +687,12 @@ jobs:
         run: |
           PYTHONPATH=. uv run -- uvicorn app.main:app --host 0.0.0.0 --port 8000 &
           echo $! > /tmp/uvicorn.pid
-          sleep 5
+          for _ in $(seq 120); do
+            if curl -fsS -o /dev/null http://localhost:8000/health; then exit 0; fi
+            sleep 0.5
+          done
+          echo "The API did not become ready" >&2
+          exit 1
 
       - name: Seed dev user for ZAP auth bypass
         if: env.RUN_BACKEND == 'true'
