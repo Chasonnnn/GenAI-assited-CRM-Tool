@@ -1,6 +1,6 @@
 # Next.js 16.3 adoption
 
-Next.js and `@next/bundle-analyzer` are pinned to 16.5.2. React is on 19.3.1. TypeScript uses the supported split toolchain described below.
+Next.js is pinned to 16.5.3. React is on 19.3.1. TypeScript uses the supported split toolchain described below.
 
 ## Package maturation gate
 
@@ -18,11 +18,13 @@ Do not enable in production until the corresponding gate below passes. These are
 
 ## Production bundler boundary
 
-Production builds use the documented Webpack fallback through `next build --webpack`; development continues to use Turbopack. The stable React Compiler remains enabled.
+Production builds use Turbopack through `next build`, the same bundler as development. The stable React Compiler (Babel) stays enabled.
 
-The minimized Next 16.3 reproduction, `next build --debug-build-paths=app/health/route.ts`, stalls in Turbopack with `reactCompiler: true` but advances to the font-fetch boundary when either Webpack is selected or the React Compiler is disabled. Keep the Webpack production boundary until that interaction is resolved and the same Turbopack repro completes.
+Next 16.3 needed a Webpack fallback: `next build --debug-build-paths=app/health/route.ts` stalled in Turbopack with `reactCompiler: true`. On 16.5.3 the same command compiles in about 2 s. It then fails type checking, because `typedRoutes` sees only the selected route; use a full build as the release check.
 
-Trade-off: production compilation does not receive Turbopack's build-speed improvements, but the application retains React Compiler optimizations and a deterministic production build. Do not remove `--webpack` based only on a successful development server run.
+Turbopack stores its cache in `.next/cache/turbopack`, which CI and the web Dockerfile already restore. To inspect bundles, run `pnpm run analyze` ([Next.js bundle analyzer](https://nextjs.org/docs/app/guides/package-bundling)); it replaces the Webpack-only `@next/bundle-analyzer` plugin.
+
+If a Turbopack-only defect appears, `next build --webpack` remains available as a fallback.
 
 ## Instant Navigations and Cache Components
 
@@ -68,7 +70,7 @@ Current audit: the opt-in build did not complete its compile phase within the lo
 
 `NEXT_EXPERIMENTAL_RUST_REACT_COMPILER=true` selects the Turbopack-only experimental compiler while keeping the stable React compiler enabled. Keep it off by default until a clean production build, complete frontend suite, and repeatable build-time comparison show a benefit.
 
-Current audit: the opt-in build panics while processing `app/globals.css`; the stable compiler builds the same source successfully. Keep the Rust profile held until that failure is resolved upstream or isolated to a reproducible environment constraint.
+On 16.5.3 the opt-in build completes; the earlier panic on `app/globals.css` is gone. In alternating clean builds it was not clearly faster than the stable compiler and used about 15% more CPU time. Next still labels it experimental, so it stays off.
 
 ## TypeScript 7 split toolchain
 
@@ -76,7 +78,7 @@ The standalone application type-check uses TypeScript 7's native CLI, while Next
 
 ```json
 {
-  "@typescript/native": "npm:typescript@7.0.2",
+  "@typescript/native": "npm:typescript@7.1.2",
   "typescript": "npm:@typescript/typescript6@6.0.2"
 }
 ```
