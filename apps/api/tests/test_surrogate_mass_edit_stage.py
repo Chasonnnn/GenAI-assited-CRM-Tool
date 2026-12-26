@@ -503,7 +503,6 @@ async def test_mass_edit_preview_total_matches_surrogates_list_for_same_created_
 
     assert list_total == 2
     assert preview_total == 2
-    assert list_total == preview_total
 
 
 @pytest.mark.asyncio

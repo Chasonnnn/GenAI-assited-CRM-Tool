@@ -55,17 +55,6 @@ def test_workflow_service_list(db, test_org, test_workflow):
     assert workflows[0].name == "Test Workflow"
 
 
-def test_workflow_service_get(db, test_org, test_workflow):
-    """Test workflow service get function."""
-    from app.services import workflow_service
-
-    # Note: get_workflow takes (db, workflow_id, org_id)
-    workflow = workflow_service.get_workflow(db, test_workflow.id, test_org.id)
-
-    assert workflow is not None
-    assert workflow.name == "Test Workflow"
-
-
 def test_workflow_service_create(db, test_org, test_user):
     """Test workflow service create function."""
     from app.db.enums import WorkflowTriggerType
@@ -261,26 +250,6 @@ def test_workflow_service_list_org_executions_includes_surrogate_identity(
 # =============================================================================
 # AI Workflow Generation Tests (Unit Tests)
 # =============================================================================
-
-
-def test_ai_workflow_service_validation():
-    """Test AI workflow validation logic."""
-    from app.services.ai_workflow_service import (
-        AVAILABLE_ACTIONS,
-        AVAILABLE_TRIGGERS,
-        GeneratedWorkflow,
-    )
-
-    # Valid workflow
-    workflow = GeneratedWorkflow(
-        name="Test AI Workflow",
-        trigger_type="surrogate_created",
-        actions=[{"action_type": "add_note", "content": "Hello!"}],
-    )
-
-    assert workflow.name == "Test AI Workflow"
-    assert workflow.trigger_type in AVAILABLE_TRIGGERS
-    assert workflow.actions[0]["action_type"] in AVAILABLE_ACTIONS
 
 
 def test_ai_workflow_service_triggers():

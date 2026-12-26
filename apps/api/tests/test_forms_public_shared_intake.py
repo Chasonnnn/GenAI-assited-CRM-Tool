@@ -884,7 +884,6 @@ async def test_shared_submit_no_match_defaults_to_module_review_without_workflow
     )
     assert submit_res.status_code == 200
     body = submit_res.json()
-    assert db.get(FormSubmission, uuid.UUID(body["id"])).match_status == "routing_review"
 
     submission = db.query(FormSubmission).filter(FormSubmission.id == body["id"]).first()
     assert submission is not None

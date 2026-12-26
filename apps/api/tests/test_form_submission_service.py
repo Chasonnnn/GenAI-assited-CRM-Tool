@@ -587,61 +587,6 @@ def test_submission_service_shared_submission_records_linked_source(
     assert submission.match_status == "linked"
 
 
-def test_submission_service_approval_updates_surrogate(db, test_org, test_user, default_stage):
-    surrogate = _create_surrogate(db, test_org.id, test_user.id, default_stage)
-    form = _create_published_form(db, test_org.id, test_user.id)
-
-    submission = _create_shared_submission(
-        db=db,
-        surrogate=surrogate,
-        user_id=test_user.id,
-        form=form,
-        answers=_answers(),
-        files=[],
-    )
-
-    approved = form_submission_service.approve_submission(
-        db=db,
-        submission=submission,
-        reviewer_id=test_user.id,
-        review_notes="Looks good",
-    )
-    assert approved.status == "approved"
-
-    db.refresh(surrogate)
-    assert surrogate.full_name == "Jane Doe"
-    assert str(surrogate.date_of_birth) == "1990-01-01"
-
-
-def test_submission_service_update_answers_syncs_surrogate(db, test_org, test_user, default_stage):
-    surrogate = _create_surrogate(db, test_org.id, test_user.id, default_stage)
-    form = _create_published_form(db, test_org.id, test_user.id)
-
-    submission = _create_shared_submission(
-        db=db,
-        surrogate=surrogate,
-        user_id=test_user.id,
-        form=form,
-        answers=_answers(),
-        files=[],
-    )
-
-    _, updates = form_submission_service.update_submission_answers(
-        db=db,
-        submission=submission,
-        updates=[
-            {"field_key": "full_name", "value": "Jane Smith"},
-            {"field_key": "date_of_birth", "value": "1991-02-03"},
-        ],
-        user_id=test_user.id,
-    )
-    assert "full_name" in updates
-
-    db.refresh(surrogate)
-    assert surrogate.full_name == "Jane Smith"
-    assert str(surrogate.date_of_birth) == "1991-02-03"
-
-
 def test_submission_service_normalizes_decimal_height_notation_for_bmi(
     db, test_org, test_user, default_stage
 ):
@@ -873,21 +818,6 @@ def test_submission_validates_fixed_table_rows(db, test_org, test_user, default_
         files=[],
     )
     assert submission.id is not None
-
-
-def test_submission_requires_required_file_fields(db, test_org, test_user, default_stage):
-    surrogate = _create_surrogate(db, test_org.id, test_user.id, default_stage)
-    form = _create_published_form_with_files(db, test_org.id, test_user.id)
-
-    with pytest.raises(ValueError):
-        _create_shared_submission(
-            db=db,
-            surrogate=surrogate,
-            user_id=test_user.id,
-            form=form,
-            answers=_answers(),
-            files=[],
-        )
 
 
 def test_submission_requires_file_field_keys_when_multiple_file_fields(

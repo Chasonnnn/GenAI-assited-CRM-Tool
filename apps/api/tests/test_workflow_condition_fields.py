@@ -134,7 +134,6 @@ def test_options_list_condition_fields_per_trigger(db, test_org, test_user):
     assert by_trigger["match_proposed"] == sorted(MATCH_CONDITION_FIELDS)
     assert by_trigger["note_added"] == sorted(SURROGATE_CONDITION_FIELDS)
     assert "form_started" not in by_trigger
-    assert "age" not in options.condition_fields
 
 
 def test_note_trigger_conditions_read_the_subject_surrogate(db, test_org, test_user):

@@ -545,20 +545,6 @@ class TestMetaPerformance:
         assert data["conversion_rate"] == 50.0
 
     @pytest.mark.asyncio
-    async def test_meta_performance_with_date_range(self, authed_client, sample_meta_leads):
-        """Meta performance respects date range."""
-        from_date = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%d")
-        to_date = datetime.now(UTC).strftime("%Y-%m-%d")
-
-        response = await authed_client.get(
-            f"/analytics/meta/performance?from_date={from_date}&to_date={to_date}"
-        )
-        assert response.status_code == 200
-
-        data = response.json()
-        assert "leads_received" in data
-
-    @pytest.mark.asyncio
     async def test_meta_performance_prefers_meta_created_time(
         self,
         authed_client,

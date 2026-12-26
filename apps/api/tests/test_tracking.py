@@ -18,7 +18,6 @@ def test_generate_tracking_token():
     """Test that tokens are generated with correct format."""
     token = tracking_service.generate_tracking_token()
     assert len(token) == 43  # Base64 URL-safe encoding of 32 bytes
-    assert isinstance(token, str)
 
 
 def test_generate_tracking_token_unique():

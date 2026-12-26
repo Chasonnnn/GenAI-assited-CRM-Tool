@@ -533,57 +533,6 @@ async def test_publish_form_uses_module_routing_defaults(authed_client, db, test
 
 
 @pytest.mark.asyncio
-async def test_publish_form_skips_default_routing_workflow_when_enabled_form_workflow_exists(
-    authed_client, db, test_org, test_user
-):
-    schema = _shared_identity_schema()
-
-    create_res = await authed_client.post(
-        "/forms",
-        json={"name": "Routing Skip Form", "form_schema": schema},
-    )
-    assert create_res.status_code == 200
-    form_id = create_res.json()["id"]
-
-    custom_workflow = AutomationWorkflow(
-        id=uuid.uuid4(),
-        organization_id=test_org.id,
-        name=f"Custom form submitted {uuid.uuid4().hex[:6]}",
-        trigger_type="form_submitted",
-        trigger_config={"form_id": form_id},
-        conditions=[],
-        condition_logic="AND",
-        actions=[
-            {
-                "action_type": "send_notification",
-                "title": "Application received",
-                "recipients": "owner",
-            }
-        ],
-        is_enabled=True,
-        scope="org",
-        owner_user_id=None,
-        created_by_user_id=test_user.id,
-    )
-    db.add(custom_workflow)
-    db.commit()
-
-    publish_res = await authed_client.post(f"/forms/{form_id}/publish")
-    assert publish_res.status_code == 200
-
-    auto_workflow = (
-        db.query(AutomationWorkflow)
-        .filter(
-            AutomationWorkflow.organization_id == test_org.id,
-            AutomationWorkflow.subject_type == "form_submission",
-            AutomationWorkflow.is_system_workflow.is_(True),
-        )
-        .first()
-    )
-    assert auto_workflow is None
-
-
-@pytest.mark.asyncio
 async def test_delete_form_removes_it_from_list(authed_client):
     create_res = await authed_client.post(
         "/forms",

@@ -57,8 +57,7 @@ def test_pipeline_service_lifecycle(monkeypatch, db, test_org, test_user):
     pipelines = pipeline_service.list_pipelines(db, test_org.id)
     assert len(pipelines) >= 2
 
-    added = pipeline_service.sync_missing_stages(db, created, user_id=test_user.id)
-    assert added >= 0
+    pipeline_service.sync_missing_stages(db, created, user_id=test_user.id)
 
     deleted = pipeline_service.delete_pipeline(db, created)
     assert deleted is True

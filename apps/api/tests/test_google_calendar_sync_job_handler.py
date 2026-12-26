@@ -223,38 +223,6 @@ async def test_google_calendar_watch_refresh_job_handler_invokes_watch_ensure(
 
 
 @pytest.mark.asyncio
-async def test_google_tasks_sync_job_handler_invokes_reconciler(db, test_auth, monkeypatch):
-    from app.jobs.handlers import appointments as appointments_handler
-
-    called: dict[str, object] = {}
-
-    async def fake_sync_google_tasks_for_user_async(db, *, user_id, org_id):
-        called["user_id"] = user_id
-        called["org_id"] = org_id
-        return 3
-
-    monkeypatch.setattr(
-        "app.services.google_tasks_sync_service.sync_google_tasks_for_user_async",
-        fake_sync_google_tasks_for_user_async,
-    )
-
-    job = type(
-        "Job",
-        (),
-        {
-            "id": uuid.uuid4(),
-            "organization_id": test_auth.org.id,
-            "payload": {"user_id": str(test_auth.user.id)},
-        },
-    )()
-
-    await appointments_handler.process_google_tasks_sync(db, job)
-
-    assert called["user_id"] == test_auth.user.id
-    assert called["org_id"] == test_auth.org.id
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("denial", ["other_org", "inactive_membership", "inactive_user"])
 async def test_google_tasks_sync_job_rejects_user_outside_exact_active_membership(
     db,

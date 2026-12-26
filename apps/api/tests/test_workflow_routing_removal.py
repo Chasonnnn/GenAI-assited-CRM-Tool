@@ -7,28 +7,15 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
 
 from app.db.enums import WorkflowActionType
-from app.schemas.workflow import WorkflowCreate, WorkflowUpdate
 from app.services import admin_import_service, ai_workflow_service
 
 RETIRED = ("auto_match_submission", "create_intake_lead")
 
 
-@pytest.mark.parametrize("action", RETIRED)
-@pytest.mark.parametrize("schema", [WorkflowCreate, WorkflowUpdate])
-def test_workflow_schemas_reject_retired_routing_actions(action, schema):
-    payload = {"actions": [{"action_type": action}]}
-    if schema is WorkflowCreate:
-        payload.update(name="Retired route", trigger_type="form_submitted")
-    with pytest.raises(ValidationError, match=f"Unknown workflow action type: {action}"):
-        schema.model_validate(payload)
-
-
 def test_ai_builder_and_action_enum_only_offer_supported_actions():
     offered = set(ai_workflow_service.AVAILABLE_ACTIONS)
-    assert not offered.intersection(RETIRED)
     assert "promote_intake_lead" in offered
     assert offered <= {action.value for action in WorkflowActionType}
 

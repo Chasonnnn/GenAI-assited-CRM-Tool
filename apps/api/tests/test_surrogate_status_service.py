@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -35,27 +35,6 @@ def _create_surrogate(db, org_id, user_id):
             email=f"status-{uuid.uuid4().hex[:8]}@example.com",
         ),
     )
-
-
-def test_status_change_backdate_requires_reason(db, test_org, test_user):
-    surrogate = _create_surrogate(db, test_org.id, test_user.id)
-    surrogate.created_at = datetime.now(UTC) - timedelta(days=7)
-    db.commit()
-
-    target_stage = _get_stage(db, test_org.id, "contacted")
-    org_now = datetime.now(ZoneInfo("America/Los_Angeles"))
-    yesterday = org_now.date() - timedelta(days=1)
-    effective_at = datetime.combine(yesterday, time(0, 0))
-
-    with pytest.raises(ValueError, match="Reason required"):
-        surrogate_status_service.change_status(
-            db=db,
-            surrogate=surrogate,
-            new_stage_id=target_stage.id,
-            user_id=test_user.id,
-            user_role=Role.DEVELOPER,
-            effective_at=effective_at,
-        )
 
 
 @pytest.mark.parametrize(

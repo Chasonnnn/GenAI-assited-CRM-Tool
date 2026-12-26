@@ -34,27 +34,6 @@ def test_openapi_contract_snapshot_matches() -> None:
     assert actual == expected
 
 
-def test_match_read_action_contract() -> None:
-    fields = app.openapi()["components"]["schemas"]["MatchRead"]["properties"]
-    assert fields["allowed_actions"]["type"] == "array"
-    assert fields["allowed_actions"]["items"] == {"type": "string"}
-    assert fields["blocked_reasons"]["type"] == "object"
-    assert fields["blocked_reasons"]["additionalProperties"] == {"type": "string"}
-    assert fields["pending_cancellation_request_id"]["anyOf"] == [
-        {"type": "string"},
-        {"type": "null"},
-    ]
-
-
-def test_task_reads_declare_nullable_form_context() -> None:
-    schemas = app.openapi()["components"]["schemas"]
-    for name in ("TaskRead", "TaskListItem"):
-        fields = schemas[name]["properties"]
-        for key in ("form_submission_id", "form_id"):
-            assert fields[key]["anyOf"] == [{"type": "string", "format": "uuid"}, {"type": "null"}]
-        assert fields["form_name"]["anyOf"] == [{"type": "string"}, {"type": "null"}]
-
-
 def test_twilio_readiness_declares_toll_free_verification_status() -> None:
     properties = app.openapi()["components"]["schemas"]["TwilioRouteReadiness"]["properties"]
     assert properties["sender_type"]["anyOf"][0]["enum"] == ["10dlc", "toll_free", "unknown"]

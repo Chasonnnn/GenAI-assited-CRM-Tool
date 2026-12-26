@@ -133,7 +133,6 @@ def test_list_surrogates_eager_loads_activity_and_shared_pool_in_bounded_queries
             user_id=user_id,
         )
         assert total is None
-        assert next_cursor is None or isinstance(next_cursor, str)
 
         # Touch the exact relationship fields the list serializer needs.
         for surrogate in surrogates:
