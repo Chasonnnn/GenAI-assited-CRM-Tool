@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 import {
     DEFAULT_STAGE_ORDER_BY_ENTITY,
     DEFAULT_STAGE_SEMANTICS_BY_KEY,
+    DEFAULT_STAGE_ORDER,
     PIPELINE_ENTITY_TYPES,
     STAGE_DEFS,
+    STAGE_TYPE_MAP,
 } from "@/lib/constants/stages.generated"
 
 describe("stages.generated", () => {
@@ -54,6 +56,36 @@ describe("stages.generated", () => {
         )
     })
 
+    it("matches the full platform surrogate default stage order", () => {
+        expect(DEFAULT_STAGE_ORDER).toEqual([
+            "new_unread",
+            "contacted",
+            "pre_qualified",
+            "application_submitted",
+            "interview_scheduled",
+            "reschedule_needed",
+            "pending_docusign",
+            "under_review",
+            "approved",
+            "ready_to_match",
+            "matched",
+            "medical_clearance_passed",
+            "legal_clearance_passed",
+            "transfer_cycle",
+            "second_hcg_confirmed",
+            "heartbeat_confirmed",
+            "life_insurance_application_started",
+            "ob_care_established",
+            "pbo_process_started",
+            "anatomy_scanned",
+            "delivered",
+            "on_hold",
+            "cold_leads",
+            "lost",
+            "disqualified",
+        ])
+    })
+
     it("exports the new stage labels and categories", () => {
         expect(
             STAGE_DEFS.map((stage) => [stage.stageKey, stage.label, stage.stageType])
@@ -88,6 +120,14 @@ describe("stages.generated", () => {
             ["lost", "Lost", "terminal"],
             ["disqualified", "Disqualified", "terminal"],
         ])
+    })
+
+    it("exposes the new stage types to generated consumers", () => {
+        expect(STAGE_TYPE_MAP.reschedule_needed).toBe("intake")
+        expect(STAGE_TYPE_MAP.pending_docusign).toBe("intake")
+        expect(STAGE_TYPE_MAP.life_insurance_application_started).toBe("post_approval")
+        expect(STAGE_TYPE_MAP.pbo_process_started).toBe("post_approval")
+        expect(STAGE_TYPE_MAP.cold_leads).toBe("terminal")
     })
 
     it("exports backend-owned default semantics for representative lifecycle stages", () => {
