@@ -684,6 +684,7 @@ def get_notification_counts(
     now: datetime | None = None,
 ) -> NotificationCounts:
     """Open action items at `now` (the bell badge) and unread updates."""
+    now = now or datetime.now(UTC)
     visible = select(func.count(Notification.id)).where(
         Notification.user_id == user_id,
         Notification.organization_id == org_id,
@@ -695,9 +696,7 @@ def get_notification_counts(
     # with one hash anti-join; in an aggregate FILTER it always runs one scan per row.
     action, updates_unread = db.execute(
         select(
-            visible.where(
-                _action_open_condition(now or datetime.now(UTC)),
-            ).scalar_subquery(),
+            visible.where(_action_open_condition(now)).scalar_subquery(),
             visible.where(
                 Notification.type.notin_(ACTION_NOTIFICATION_TYPES),
                 Notification.read_at.is_(None),
