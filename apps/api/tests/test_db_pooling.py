@@ -29,6 +29,12 @@ def test_create_engine_with_settings_applies_pool_config():
     assert engine.hide_parameters is True
 
 
+def test_request_connections_disable_jit(db_engine):
+    # JIT compiled the record-scope queries again on each execution, for up to 10 s each.
+    with db_engine.connect() as connection:
+        assert connection.scalar(text("SHOW jit")) == "off"
+
+
 def test_metrics_pool_is_isolated_and_connection_timeouts_are_scoped():
     from app.db.session import create_metrics_engine_with_settings
 
