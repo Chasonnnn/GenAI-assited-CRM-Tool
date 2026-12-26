@@ -17,6 +17,8 @@ from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+from tests.support.worker_database import create_worker_database, drop_worker_database
+
 # Set test environment variables BEFORE any app imports
 os.environ.setdefault("TESTING", "1")  # Enable test mode (in-memory rate limiter)
 os.environ.setdefault("ENV", "test")
@@ -45,10 +47,17 @@ if not _oidc_private_key:
     os.environ.setdefault("WIF_OIDC_PRIVATE_KEY", _oidc_private_key)
 os.environ.setdefault("WIF_OIDC_KEY_ID", "test-wif-key")
 
+_worker_database = create_worker_database()
+
 
 # =============================================================================
 # Configuration
 # =============================================================================
+
+
+def pytest_sessionfinish(session):
+    if _worker_database:
+        drop_worker_database(_worker_database)
 
 
 def pytest_collection_modifyitems(config, items):

@@ -136,7 +136,7 @@ async def _client_for_org(
 
 
 def _new_member(db, org: Organization, known_user_ids: set[UUID]) -> User:
-    # Parallel test workers commit users to the same database, so look only in this org.
+    # Another session can commit users to this database, so look only in this org.
     return (
         db.query(User)
         .join(Membership, Membership.user_id == User.id)
