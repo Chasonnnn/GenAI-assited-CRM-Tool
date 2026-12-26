@@ -643,6 +643,12 @@ jobs:
         working-directory: apps/api
         run: uv sync --frozen --extra test
 
+      # Images install uv.lock as it is, but `uv run` updates a stale lockfile before the audit.
+      - name: Check that uv.lock matches pyproject.toml
+        if: env.RUN_BACKEND == 'true'
+        working-directory: apps/api
+        run: uv lock --check
+
       - name: Run bandit (SAST)
         if: env.RUN_BACKEND == 'true'
         working-directory: apps/api
@@ -688,7 +694,7 @@ jobs:
           PYTHONPATH=. uv run -- uvicorn app.main:app --host 0.0.0.0 --port 8000 &
           echo $! > /tmp/uvicorn.pid
           for _ in $(seq 120); do
-            if curl -fsS -o /dev/null http://localhost:8000/health; then exit 0; fi
+            if curl -fsS --max-time 2 -o /dev/null http://localhost:8000/health; then exit 0; fi
             sleep 0.5
           done
           echo "The API did not become ready" >&2

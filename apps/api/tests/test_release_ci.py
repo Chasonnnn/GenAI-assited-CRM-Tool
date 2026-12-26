@@ -354,6 +354,15 @@ def test_backend_test_durations_cover_current_files() -> None:
     assert len(missing) <= len(current) // 10, sorted(missing)
 
 
+def test_ci_checks_the_lockfile_before_uv_can_update_it() -> None:
+    steps = yaml.safe_load(CI_WORKFLOW.read_text())["jobs"]["security-scans"]["steps"]
+    commands = [step.get("run", "") for step in steps]
+
+    check = commands.index("uv lock --check")
+    assert not any("uv run" in command for command in commands[:check])
+    assert any("pip_audit_guard.py" in command for command in commands[check:])
+
+
 def test_ci_isolates_global_database_assertions_from_parallel_workers() -> None:
     workflow = CI_WORKFLOW.read_text()
     parallel = workflow.split("- name: Run parallel-safe tests", 1)[1].split("- name:", 1)[0]

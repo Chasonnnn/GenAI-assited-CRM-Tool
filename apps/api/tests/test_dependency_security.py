@@ -1,3 +1,4 @@
+import re
 import tomllib
 from pathlib import Path
 
@@ -24,7 +25,7 @@ def test_session_token_rejects_invalid_time_claim_as_invalid_token(claim):
         decode_session_token(token)
 
 
-def test_dependency_pins_match_security_fixes():
+def test_dependency_pins_include_security_fixes():
     pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
     with pyproject_path.open("rb") as file:
         pyproject = tomllib.load(file)
@@ -34,41 +35,31 @@ def test_dependency_pins_match_security_fixes():
         pyproject.get("project", {}).get("optional-dependencies", {}).get("test", [])
     )
 
-    expected_minimum_pins = {
+    # Security floors; a newer exact pin needs no edit here.
+    minimum_pins = {
         "cryptography": "50.0.0",
-        "mako": "1.4.3",
-        "pyjwt": "2.15.1",
-        "python-dotenv": "1.2.4",
-        "requests": "2.33.0",
-        "urllib3": "2.8.1",
-    }
-    expected_exact_pins = {
         "dnspython": "2.9.2",
         "fastapi": "0.168.1",
         "idna": "3.22",
+        "mako": "1.4.3",
         "opentelemetry-api": "1.46.1",
         "pillow": "13.0.0",
         "pyasn1": "0.6.5",
         "pydantic-settings": "2.16.4",
+        "pyjwt": "2.15.1",
         "pypdf": "7.4.0",
+        "python-dotenv": "1.2.4",
         "python-multipart": "0.0.34",
+        "requests": "2.33.0",
         "starlette": "1.10.0",
+        "urllib3": "2.8.1",
     }
-    expected_test_exact_pins = {"httpx2": "2.18.1", "pytest": "9.2.0"}
+    minimum_test_pins = {"httpx2": "2.18.1", "pytest": "9.2.0"}
 
-    for dependency_name, version in expected_minimum_pins.items():
-        requirement = dependencies.get(dependency_name)
-        assert requirement is not None, f"Expected {dependency_name} in pyproject.toml dependencies"
-        specifier = str(requirement.specifier)
-        assert specifier.startswith("=="), f"Expected {dependency_name} to be exactly pinned"
-        assert Version(specifier.removeprefix("==")) >= Version(version)
-
-    for dependency_name, version in expected_exact_pins.items():
-        requirement = dependencies.get(dependency_name)
-        assert requirement is not None, f"Expected {dependency_name} in pyproject.toml dependencies"
-        assert str(requirement.specifier) == f"=={version}"
-
-    for dependency_name, version in expected_test_exact_pins.items():
-        requirement = test_dependencies.get(dependency_name)
-        assert requirement is not None, f"Expected {dependency_name} in test optional dependencies"
-        assert str(requirement.specifier) == f"=={version}"
+    for group, minimums in ((dependencies, minimum_pins), (test_dependencies, minimum_test_pins)):
+        for name, version in minimums.items():
+            requirement = group.get(name)
+            assert requirement is not None, f"Expected {name} in pyproject.toml"
+            specifier = str(requirement.specifier)
+            assert re.fullmatch(r"==[^,*]+", specifier), f"Expected {name} to be exactly pinned"
+            assert Version(specifier.removeprefix("==")) >= Version(version), name
