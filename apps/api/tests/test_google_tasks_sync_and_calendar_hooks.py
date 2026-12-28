@@ -734,8 +734,9 @@ async def test_edit_after_google_deletion_creates_one_google_copy(
 
 
 @pytest.mark.asyncio
-async def test_deletion_does_not_unlink_a_copy_created_during_the_sync(
-    db, test_auth, google_tasks_api, monkeypatch
+@pytest.mark.parametrize("live_first", [False, True])
+async def test_copy_created_during_the_sync_stays_linked_to_its_task(
+    db, test_auth, google_tasks_api, monkeypatch, live_first
 ):
     task = _synced_task(test_auth)
     db.add(task)
@@ -749,14 +750,21 @@ async def test_deletion_does_not_unlink_a_copy_created_during_the_sync(
             .values(google_task_id="remote-2")
             .execution_options(synchronize_session=False)
         )
-        return [{"id": "remote-1", "deleted": True, "updated": "2099-01-01T00:00:00Z"}]
+        entries = [
+            {"id": "remote-1", "deleted": True, "updated": "2099-01-01T00:00:00Z"},
+            {"id": "remote-2", "title": "Task", "updated": "2026-01-01T00:00:00Z"},
+        ]
+        return entries[::-1] if live_first else entries
 
     monkeypatch.setattr(google_tasks_sync_service, "_list_google_tasks", list_tasks)
 
-    assert await google_tasks_api.sync() == 0
-    db.expire_all()
-    assert task.google_task_id == "remote-2"
-    assert task.google_task_list_id == "list-1"
+    for _ in range(2):
+        assert await google_tasks_api.sync() == 0
+        db.expire_all()
+        tasks = db.query(Task).filter(Task.organization_id == test_auth.org.id).all()
+        assert [item.id for item in tasks] == [task.id]
+        assert task.google_task_id == "remote-2"
+        assert task.google_task_list_id == "list-1"
 
 
 @pytest.mark.asyncio
