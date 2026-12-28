@@ -639,7 +639,7 @@ def seed_default_retention_policies(
     db: Session,
     org_id: UUID,
 ) -> list[DataRetentionPolicy]:
-    """Create default retention policies for a new organization."""
+    """Create the default retention policies, all inactive, for a new organization."""
     default_entities: list[tuple[str, int]] = [
         ("donors", settings.DEFAULT_RETENTION_DAYS),
         ("donor_leads", settings.DEFAULT_RETENTION_DAYS),
@@ -674,7 +674,7 @@ def seed_default_retention_policies(
             organization_id=org_id,
             entity_type=entity_type,
             retention_days=retention_days,
-            is_active=True,
+            is_active=False,
             created_by_user_id=None,
         )
         db.add(policy)
@@ -696,6 +696,8 @@ def upsert_retention_policy(
 ) -> DataRetentionPolicy:
     if entity_type == "audit_logs":
         raise ValueError("audit_logs are archive-only and cannot be purged")
+    if is_active:
+        ensure_data_purge_enabled()
     policy = (
         db.query(DataRetentionPolicy)
         .filter(
@@ -2149,7 +2151,17 @@ def _purge_donor_dependents(
     )
 
 
+class DataPurgeDisabledError(ValueError):
+    """The deployment does not allow retention purges."""
+
+
+def ensure_data_purge_enabled() -> None:
+    if not settings.DATA_PURGE_ENABLED:
+        raise DataPurgeDisabledError("Data purge is disabled (DATA_PURGE_ENABLED); nothing deleted")
+
+
 def execute_purge(db: Session, org_id: UUID, user_id: UUID | None) -> list[PurgeResult]:
+    ensure_data_purge_enabled()
     lock_org_preservation(db, org_id)
     org_hold, surrogate_hold_ids, entity_hold_ids = _get_active_legal_holds(db, org_id)
     if org_hold:

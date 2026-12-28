@@ -90,5 +90,9 @@ class PurgePreviewResponse(BaseModel):
     items: list[PurgePreviewItem]
 
 
+class PurgeStatusResponse(BaseModel):
+    enabled: bool
+
+
 class PurgeExecuteResponse(BaseModel):
     job_id: UUID

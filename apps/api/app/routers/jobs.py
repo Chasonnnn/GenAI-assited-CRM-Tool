@@ -76,13 +76,16 @@ def replay_dead_letter_jobs(
     session: Annotated[object, "fastapi_param"] = Depends(get_current_session),
 ):
     """Replay failed jobs in bulk."""
-    jobs = job_service.replay_failed_jobs(
-        db,
-        org_id=session.org_id,
-        job_type=data.job_type,
-        limit=data.limit,
-        reason=data.reason,
-    )
+    try:
+        jobs = job_service.replay_failed_jobs(
+            db,
+            org_id=session.org_id,
+            job_type=data.job_type,
+            limit=data.limit,
+            reason=data.reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return JobReplayBulkResponse(
         replayed=len(jobs),
         job_ids=[job.id for job in jobs],

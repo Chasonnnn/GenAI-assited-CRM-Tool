@@ -10,6 +10,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.enums import JobScope, JobStatus, JobType
 from app.db.models import Job
 
@@ -483,6 +484,7 @@ def list_dead_letter_jobs(
     *,
     org_id: UUID,
     job_type: JobType | None = None,
+    exclude_job_type: JobType | None = None,
     limit: int = 100,
 ) -> list[Job]:
     """List failed (dead-letter) jobs for an organization."""
@@ -493,6 +495,8 @@ def list_dead_letter_jobs(
     )
     if job_type:
         query = query.filter(Job.job_type == job_type.value)
+    if exclude_job_type:
+        query = query.filter(Job.job_type != exclude_job_type.value)
     return query.order_by(Job.created_at.desc()).limit(max(1, min(limit, 500))).all()
 
 
@@ -769,6 +773,10 @@ def replay_failed_job(
         raise ValueError("Job not found")
     if job.status != JobStatus.FAILED.value:
         raise ValueError("Only failed jobs can be replayed")
+    if job.job_type == JobType.DATA_PURGE.value:
+        from app.services import compliance_service
+
+        compliance_service.ensure_data_purge_enabled()
 
     now = datetime.now(UTC)
     payload = dict(job.payload or {})
@@ -810,6 +818,27 @@ def replay_failed_job(
     return job
 
 
+def list_replayable_jobs(
+    db: Session,
+    *,
+    org_id: UUID,
+    job_type: JobType | None = None,
+    limit: int = 100,
+) -> list[Job]:
+    """List the failed jobs that a replay with the same arguments resets."""
+    if job_type == JobType.DATA_PURGE:
+        from app.services import compliance_service
+
+        compliance_service.ensure_data_purge_enabled()
+    return list_dead_letter_jobs(
+        db,
+        org_id=org_id,
+        job_type=job_type,
+        exclude_job_type=None if settings.DATA_PURGE_ENABLED else JobType.DATA_PURGE,
+        limit=limit,
+    )
+
+
 def replay_failed_jobs(
     db: Session,
     *,
@@ -819,12 +848,7 @@ def replay_failed_jobs(
     reason: str | None = None,
 ) -> list[Job]:
     """Replay a batch of failed jobs."""
-    jobs = list_dead_letter_jobs(
-        db,
-        org_id=org_id,
-        job_type=job_type,
-        limit=limit,
-    )
+    jobs = list_replayable_jobs(db, org_id=org_id, job_type=job_type, limit=limit)
     replayed: list[Job] = []
     for job in jobs:
         replayed.append(

@@ -220,7 +220,8 @@ class TestAdminImports:
         assert response.status_code == 403
 
     @pytest.mark.asyncio
-    async def test_import_config_success(self, authed_client, db, test_user, test_org):
+    async def test_import_config_success(self, authed_client, db, test_user, test_org, monkeypatch):
+        monkeypatch.setattr(settings, "DATA_PURGE_ENABLED", False)
         membership = (
             db.query(Membership)
             .filter(
@@ -629,6 +630,7 @@ class TestAdminImports:
         assert retention_policy is not None
         assert retention_policy.organization_id == test_org.id
         assert retention_policy.retention_days == 365
+        assert retention_policy.is_active is False
         assert retention_policy.created_by_user_id == test_user.id
 
         legal_hold = db.query(LegalHold).filter(LegalHold.id == legal_hold_id).first()

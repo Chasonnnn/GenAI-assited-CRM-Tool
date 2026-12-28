@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.email_body_design import validate_body_design
 from app.core.encryption import hash_email, hash_phone
 from app.db.enums import OwnerType
@@ -848,7 +849,7 @@ def import_org_config_zip(
                 organization_id=org_id,
                 entity_type=policy_data.get("entity_type"),
                 retention_days=policy_data.get("retention_days") or 0,
-                is_active=policy_data.get("is_active", True),
+                is_active=settings.DATA_PURGE_ENABLED and policy_data.get("is_active", True),
                 created_by_user_id=_map_user_id(_parse_uuid(policy_data.get("created_by_user_id"))),
                 created_at=_parse_datetime(policy_data.get("created_at")) or datetime.now(UTC),
                 updated_at=_parse_datetime(policy_data.get("updated_at")) or datetime.now(UTC),

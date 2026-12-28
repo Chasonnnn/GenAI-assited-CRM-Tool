@@ -106,7 +106,7 @@ A modern, multi-tenant platform for surrogacy agencies. Manage surrogates, inten
 - MFA via TOTP (authenticator apps) and Duo Universal Prompt (with Duo Admin API reset)
 - Hash-chain audit logging and encryption at rest
 - PHI-access audit logging across surrogate, task, note, match, appointment, and attachment reads
-- Compliance: retention policies, legal holds, purge preview/execution, and durable donor photo and Google Task erasure
+- Compliance: legal holds, retention policies and purges (off unless `DATA_PURGE_ENABLED` is true), and durable donor photo and Google Task erasure
 - ClamAV malware scanning for uploads (signatures synced via S3-compatible storage; optional Cloud Run scan job)
 - S3-compatible / Google Cloud Storage object storage for attachments
 - Admin/developer config version control, org export, and org restore import

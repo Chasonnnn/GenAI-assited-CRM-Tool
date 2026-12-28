@@ -1033,6 +1033,11 @@
       "200"
     ]
   },
+  "/compliance/purge-status": {
+    "GET": [
+      "200"
+    ]
+  },
   "/custom-fields": {
     "GET": [
       "200"

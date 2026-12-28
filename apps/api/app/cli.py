@@ -974,7 +974,7 @@ def replay_failed_jobs_cli(
             return
 
         job_type_enum = JobType(job_type) if job_type else None
-        failed = job_service.list_dead_letter_jobs(
+        failed = job_service.list_replayable_jobs(
             db,
             org_id=org_uuid,
             job_type=job_type_enum,

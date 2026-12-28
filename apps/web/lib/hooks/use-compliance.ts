@@ -9,6 +9,7 @@ import {
     listLegalHolds,
     createLegalHold,
     releaseLegalHold,
+    getPurgeStatus,
     previewPurge,
     executePurge,
     RetentionPolicyUpsert,
@@ -21,13 +22,22 @@ export const complianceKeys = {
     policies: () => [...complianceKeys.all, 'policies'] as const,
     holds: () => [...complianceKeys.all, 'holds'] as const,
     holdsList: (params: LegalHoldListParams) => [...complianceKeys.holds(), params] as const,
+    purgeStatus: () => [...complianceKeys.all, 'purge-status'] as const,
     purgePreview: () => [...complianceKeys.all, 'purge-preview'] as const,
 }
 
-export function useRetentionPolicies() {
+export function usePurgeStatus() {
+    return useQuery({
+        queryKey: complianceKeys.purgeStatus(),
+        queryFn: getPurgeStatus,
+    })
+}
+
+export function useRetentionPolicies(options: { enabled?: boolean } = {}) {
     return useQuery({
         queryKey: complianceKeys.policies(),
         queryFn: listRetentionPolicies,
+        enabled: options.enabled ?? true,
     })
 }
 

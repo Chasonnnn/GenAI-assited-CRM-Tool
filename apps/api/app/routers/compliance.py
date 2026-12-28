@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.deps import get_db, require_csrf_header, require_permission
 from app.core.permissions import PermissionKey as P
 from app.db.enums import JobType
@@ -17,6 +18,7 @@ from app.schemas.compliance import (
     PurgeExecuteResponse,
     PurgePreviewItem,
     PurgePreviewResponse,
+    PurgeStatusResponse,
     RetentionPolicyRead,
     RetentionPolicyUpsert,
 )
@@ -132,6 +134,16 @@ def release_legal_hold(
     return hold
 
 
+@router.get(
+    "/purge-status",
+    response_model=PurgeStatusResponse,
+    dependencies=[Depends(require_permission(P.COMPLIANCE_MANAGE))],
+)
+def purge_status() -> PurgeStatusResponse:
+    """Tell whether this deployment allows retention purges."""
+    return PurgeStatusResponse(enabled=settings.DATA_PURGE_ENABLED)
+
+
 @router.get("/purge-preview", response_model=PurgePreviewResponse)
 def purge_preview(
     db: Annotated[Session, "fastapi_param"] = Depends(get_db),
@@ -165,6 +177,10 @@ def purge_execute(
     ),
 ) -> PurgeExecuteResponse:
     """Execute data purge based on retention policies."""
+    try:
+        compliance_service.ensure_data_purge_enabled()
+    except compliance_service.DataPurgeDisabledError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     job = job_service.schedule_job(
         db=db,
         org_id=session.org_id,

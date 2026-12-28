@@ -29,6 +29,7 @@ import {
     useExecutePurge,
     useLegalHolds,
     usePurgePreview,
+    usePurgeStatus,
     useReleaseLegalHold,
     useRetentionPolicies,
     useUpsertRetentionPolicy,
@@ -753,7 +754,8 @@ function ComplianceSettingsContent() {
     const { user } = useAuth()
     const isDeveloper = user?.role === "developer"
 
-    const policiesQuery = useRetentionPolicies()
+    const purgeEnabled = usePurgeStatus().data?.enabled === true
+    const policiesQuery = useRetentionPolicies({ enabled: purgeEnabled })
     const policies = policiesQuery.data
     const upsertPolicy = useUpsertRetentionPolicy()
 
@@ -798,7 +800,7 @@ function ComplianceSettingsContent() {
     }
     const policyErrorCount = Object.values(policyErrors).filter(Boolean).length
     // Rows only become editable after policies load, so no default row is ever saved over a failed load.
-    const policiesReady = policies !== undefined && !policiesQuery.isError
+    const policiesReady = purgeEnabled && policies !== undefined && !policiesQuery.isError
 
     const updatePolicyEdit = (entityType: string, patch: Partial<PolicyEdit>) => {
         setPolicyEditOverrides((prev) => ({ ...prev, [entityType]: { ...prev[entityType], ...patch } }))
@@ -887,18 +889,20 @@ function ComplianceSettingsContent() {
             <PageHeader title="Compliance" />
 
             <div ref={contentRef} className="flex-1 p-6 space-y-6">
-                <RetentionPoliciesCard
-                    policyEdits={policyEdits}
-                    policyErrors={policyErrors}
-                    state={{
-                        policiesLoading: policiesQuery.isLoading,
-                        policiesError: policiesQuery.isError ? policiesQuery.error : null,
-                        policiesRetrying: policiesQuery.isFetching,
-                        saving: savingPolicies,
-                    }}
-                    onPolicyEditChange={updatePolicyEdit}
-                    onRetry={() => void policiesQuery.refetch()}
-                />
+                {purgeEnabled && (
+                    <RetentionPoliciesCard
+                        policyEdits={policyEdits}
+                        policyErrors={policyErrors}
+                        state={{
+                            policiesLoading: policiesQuery.isLoading,
+                            policiesError: policiesQuery.isError ? policiesQuery.error : null,
+                            policiesRetrying: policiesQuery.isFetching,
+                            saving: savingPolicies,
+                        }}
+                        onPolicyEditChange={updatePolicyEdit}
+                        onRetry={() => void policiesQuery.refetch()}
+                    />
+                )}
 
                 <LegalHoldsCard
                     form={{ holdType, holdEntityId, holdReason }}
@@ -923,7 +927,7 @@ function ComplianceSettingsContent() {
                     onHoldsPageChange={setHoldsPage}
                 />
 
-                {isDeveloper && (
+                {purgeEnabled && isDeveloper && (
                     <RetentionPurgeCard
                         purgeItems={purgePreview.data?.items ?? []}
                         purgeJobId={purgeJobId}

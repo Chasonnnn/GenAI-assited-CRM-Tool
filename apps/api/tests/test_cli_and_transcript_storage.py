@@ -387,7 +387,7 @@ def test_cli_replay_failed_jobs_paths(monkeypatch, _cli_db, _echo_log):
     ]
 
     monkeypatch.setattr(
-        _cli_db.job_service, "list_dead_letter_jobs", lambda *args, **kwargs: fake_jobs
+        _cli_db.job_service, "list_replayable_jobs", lambda *args, **kwargs: fake_jobs
     )
     monkeypatch.setattr(
         _cli_db.job_service, "replay_failed_jobs", lambda *args, **kwargs: fake_jobs[:1]
