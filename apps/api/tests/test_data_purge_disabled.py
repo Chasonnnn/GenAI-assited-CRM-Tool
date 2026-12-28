@@ -12,7 +12,13 @@ from app.db.enums import JobStatus, JobType, Role
 from app.db.models import DataRetentionPolicy, Job, Task
 from app.db.session import SessionLocal
 from app.routers import internal as internal_router
-from app.services import alert_service, compliance_service, job_service, org_service
+from app.services import (
+    alert_service,
+    compliance_service,
+    interview_service,
+    job_service,
+    org_service,
+)
 
 
 class _SessionCtx:
@@ -24,6 +30,13 @@ class _SessionCtx:
 
     def __exit__(self, exc_type, exc, tb):
         return False
+
+
+@pytest.fixture(autouse=True)
+def _purge_disabled(request, monkeypatch):
+    """Keep a developer's environment from turning the purge on in these tests."""
+    if request.node.name != "test_data_purge_is_off_by_default":
+        monkeypatch.setattr(settings, "DATA_PURGE_ENABLED", False)
 
 
 @pytest.fixture
@@ -64,6 +77,8 @@ def run_worker(db, monkeypatch):
     """Run the worker loop once, for purge jobs only, on the test session."""
     monkeypatch.setattr(worker, "SessionLocal", lambda: _SessionCtx(db))
     monkeypatch.setattr(worker, "WORKER_JOB_TYPES", [JobType.DATA_PURGE.value])
+    monkeypatch.setattr(worker, "WORKER_CUTOVER_HOLD", False)
+    monkeypatch.setattr(worker, "BATCH_SIZE", 10)
     for schedule in ("maybe_schedule_google_calendar_sync_jobs", "maybe_schedule_gmail_sync_jobs"):
         monkeypatch.setattr(worker, schedule, lambda *a, **k: datetime.now(UTC))
     monkeypatch.setattr(
@@ -144,6 +159,57 @@ async def test_queued_purge_job_fails_with_the_reason(
     assert job.last_error == "Data purge is disabled (DATA_PURGE_ENABLED); nothing deleted"
     logged = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
     assert any(str(job.id) in line and "DataPurgeDisabledError" in line for line in logged)
+
+
+def _failed_job(db, org_id, job_type):
+    job = job_service.schedule_job(
+        db=db, org_id=org_id, job_type=job_type, payload={"org_id": str(org_id)}
+    )
+    job.status = JobStatus.FAILED.value
+    job.last_error = "Synthetic failure"
+    db.commit()
+    return job
+
+
+@pytest.mark.asyncio
+async def test_failed_purge_job_cannot_be_replayed(db, authed_client, test_org):
+    purge = _failed_job(db, test_org.id, JobType.DATA_PURGE)
+    other = _failed_job(db, test_org.id, JobType.NOTIFICATION)
+
+    single = await authed_client.post(f"/jobs/{purge.id}/replay", json={})
+    purge_only = await authed_client.post("/jobs/dlq/replay", json={"job_type": "data_purge"})
+    bulk = await authed_client.post("/jobs/dlq/replay", json={})
+
+    db.refresh(purge)
+    assert purge.status == JobStatus.FAILED.value
+    assert purge.last_error == "Synthetic failure"
+    assert single.status_code == 422
+    assert "DATA_PURGE_ENABLED" in single.json()["detail"]
+    assert purge_only.status_code == 422
+    assert bulk.json()["job_ids"] == [str(other.id)]
+
+
+@pytest.mark.asyncio
+async def test_retention_policy_cannot_be_activated(db, authed_client, test_org):
+    body = {"entity_type": "tasks", "retention_days": 30}
+    active = await authed_client.post("/compliance/policies", json={**body, "is_active": True})
+    policies = compliance_service.list_retention_policies(db, test_org.id)
+    inactive = await authed_client.post("/compliance/policies", json={**body, "is_active": False})
+
+    assert [policy for policy in policies if policy.is_active] == []
+    assert active.status_code == 400
+    assert inactive.status_code == 200
+    assert inactive.json()["is_active"] is False
+
+
+def test_interview_gets_no_expiry_from_an_active_policy(db, test_org):
+    db.add(
+        DataRetentionPolicy(
+            organization_id=test_org.id, entity_type="interview", retention_days=30, is_active=True
+        )
+    )
+    db.flush()
+    assert interview_service._get_retention_policy(db, test_org.id) is None
 
 
 def test_direct_purge_call_is_refused(db, test_org, test_user, expired_task):

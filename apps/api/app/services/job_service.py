@@ -10,6 +10,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.enums import JobScope, JobStatus, JobType
 from app.db.models import Job
 
@@ -769,6 +770,10 @@ def replay_failed_job(
         raise ValueError("Job not found")
     if job.status != JobStatus.FAILED.value:
         raise ValueError("Only failed jobs can be replayed")
+    if job.job_type == JobType.DATA_PURGE.value:
+        from app.services import compliance_service
+
+        compliance_service.ensure_data_purge_enabled()
 
     now = datetime.now(UTC)
     payload = dict(job.payload or {})
@@ -819,12 +824,18 @@ def replay_failed_jobs(
     reason: str | None = None,
 ) -> list[Job]:
     """Replay a batch of failed jobs."""
+    if job_type == JobType.DATA_PURGE:
+        from app.services import compliance_service
+
+        compliance_service.ensure_data_purge_enabled()
     jobs = list_dead_letter_jobs(
         db,
         org_id=org_id,
         job_type=job_type,
         limit=limit,
     )
+    if not settings.DATA_PURGE_ENABLED:
+        jobs = [job for job in jobs if job.job_type != JobType.DATA_PURGE.value]
     replayed: list[Job] = []
     for job in jobs:
         replayed.append(

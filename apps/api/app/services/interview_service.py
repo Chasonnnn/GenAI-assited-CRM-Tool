@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import settings
 from app.db.models import (
     Attachment,
     InterviewAttachment,
@@ -87,6 +88,9 @@ def _get_retention_policy(
 ) -> DataRetentionPolicy | None:
     """Get retention policy for interviews."""
     from app.db.models import DataRetentionPolicy
+
+    if not settings.DATA_PURGE_ENABLED:
+        return None
 
     return db.scalar(
         select(DataRetentionPolicy).where(

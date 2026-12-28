@@ -629,6 +629,7 @@ class TestAdminImports:
         assert retention_policy is not None
         assert retention_policy.organization_id == test_org.id
         assert retention_policy.retention_days == 365
+        assert retention_policy.is_active is False
         assert retention_policy.created_by_user_id == test_user.id
 
         legal_hold = db.query(LegalHold).filter(LegalHold.id == legal_hold_id).first()

@@ -696,6 +696,8 @@ def upsert_retention_policy(
 ) -> DataRetentionPolicy:
     if entity_type == "audit_logs":
         raise ValueError("audit_logs are archive-only and cannot be purged")
+    if is_active:
+        ensure_data_purge_enabled()
     policy = (
         db.query(DataRetentionPolicy)
         .filter(
@@ -2149,7 +2151,7 @@ def _purge_donor_dependents(
     )
 
 
-class DataPurgeDisabledError(RuntimeError):
+class DataPurgeDisabledError(ValueError):
     """The deployment does not allow retention purges."""
 
 
