@@ -120,7 +120,7 @@ variable "worker_cpu" {
 variable "worker_memory" {
   description = "Memory allocation for the worker service."
   type        = string
-  default     = "512Mi"
+  default     = "1Gi"
 }
 
 variable "worker_cpu_idle" {

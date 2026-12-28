@@ -82,7 +82,7 @@ def test_worker_memory_default_matches_production_footprint() -> None:
         'variable "worker_cpu_idle" {',
     )
     assert 'default     = "1000m"' in worker_cpu_block
-    assert 'default     = "512Mi"' in worker_memory_block
+    assert 'default     = "1Gi"' in worker_memory_block
 
 
 def test_api_and_worker_use_distinct_error_reporting_service_names() -> None:
