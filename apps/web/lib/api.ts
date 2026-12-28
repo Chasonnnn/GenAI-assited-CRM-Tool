@@ -108,9 +108,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     // Check if body is FormData - don't set Content-Type (browser sets multipart boundary)
     const isFormData = body instanceof FormData;
 
+    // A GET with either header is not a CORS "simple request", so the browser sends an
+    // OPTIONS preflight before it. The API checks CSRF on mutations only.
+    const isRead = (rest.method ?? 'GET') === 'GET';
     const headers: HeadersInit = {
-        ...getCsrfHeaders(),
-        ...(!isFormData && { 'Content-Type': 'application/json' }),
+        ...(!isRead && getCsrfHeaders()),
+        ...(body !== undefined && !isFormData && { 'Content-Type': 'application/json' }),
         ...customHeaders,
     };
 
