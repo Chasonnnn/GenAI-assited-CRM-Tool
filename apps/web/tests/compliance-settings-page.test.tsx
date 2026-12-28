@@ -8,6 +8,7 @@ const useRetentionPoliciesMock = vi.fn()
 const useLegalHoldsMock = vi.fn()
 const upsertPolicyMock = vi.fn()
 const executePurgeMock = vi.fn()
+const usePurgeStatusMock = vi.fn()
 const canMock = vi.fn()
 const toastError = vi.fn()
 const toastSuccess = vi.fn()
@@ -43,12 +44,13 @@ vi.mock("@/components/ui/toast", () => ({
 }))
 
 vi.mock("@/lib/hooks/use-compliance", () => ({
-    useRetentionPolicies: () => useRetentionPoliciesMock(),
+    useRetentionPolicies: (options?: { enabled?: boolean }) => useRetentionPoliciesMock(options),
     useUpsertRetentionPolicy: () => ({ mutateAsync: upsertPolicyMock, isPending: false }),
     useLegalHolds: (params: { page: number; per_page: number }) =>
         useLegalHoldsMock(params),
     useCreateLegalHold: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useReleaseLegalHold: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    usePurgeStatus: () => usePurgeStatusMock(),
     usePurgePreview: () => ({ data: { items: [] }, refetch: vi.fn() }),
     useExecutePurge: () => ({ mutateAsync: executePurgeMock }),
 }))
@@ -71,6 +73,7 @@ describe("Compliance settings page", () => {
         mockRole = "admin"
         canMock.mockImplementation((permission: string) => permission === "manage_compliance")
         upsertPolicyMock.mockResolvedValue({})
+        usePurgeStatusMock.mockReturnValue({ data: { enabled: true } })
         useRetentionPoliciesMock.mockReturnValue({
             data: [policy("donors", 30), policy("surrogates", 30), policy("tasks", 45)],
             isLoading: false,
@@ -79,6 +82,21 @@ describe("Compliance settings page", () => {
             data: { items: [], total: 0, page: 1, per_page: 20, pages: 1 },
             isLoading: false,
         })
+    })
+
+    it.each([
+        ["is off", { data: { enabled: false } }],
+        ["is loading", { data: undefined }],
+    ])("shows only the legal hold card while the purge setting %s", (_state, status) => {
+        mockRole = "developer"
+        usePurgeStatusMock.mockReturnValue(status)
+
+        render(<ComplianceSettingsPage />)
+
+        expect(screen.getByText("Legal Holds")).toBeInTheDocument()
+        expect(screen.queryByText("Data Retention Policies")).not.toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: /purge/i })).not.toBeInTheDocument()
+        expect(useRetentionPoliciesMock).toHaveBeenCalledWith({ enabled: false })
     })
 
     it("exposes donor retention and legal-hold controls", async () => {

@@ -59,6 +59,10 @@ export interface PurgePreviewResponse {
     items: PurgePreviewItem[]
 }
 
+export interface PurgeStatus {
+    enabled: boolean
+}
+
 export interface PurgeExecuteResponse {
     job_id: string
 }
@@ -89,6 +93,10 @@ export async function createLegalHold(data: LegalHoldCreate): Promise<LegalHold>
 
 export async function releaseLegalHold(id: string): Promise<LegalHold> {
     return api.post<LegalHold>(`/compliance/legal-holds/${id}/release`, {})
+}
+
+export async function getPurgeStatus(): Promise<PurgeStatus> {
+    return api.get<PurgeStatus>('/compliance/purge-status')
 }
 
 export async function previewPurge(): Promise<PurgePreviewResponse> {
