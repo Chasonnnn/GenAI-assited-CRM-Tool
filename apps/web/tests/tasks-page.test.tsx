@@ -67,8 +67,10 @@ const mockClearAIContext = vi.fn()
 const mockUseDonors = vi.fn()
 
 const ALL_TASK_PERMISSIONS = ["edit_tasks", "delete_tasks", "view_surrogates", "view_intended_parents", "view_donors"]
-const mockPermissions = vi.hoisted(() => ({ value: [] as string[] }))
-vi.mock("@/lib/hooks/use-permissions", () => ({ useEffectivePermissions: () => ({ data: { permissions: mockPermissions.value } }) }))
+const mockPermissions = vi.hoisted(() => ({ value: [] as string[], failed: false }))
+vi.mock("@/lib/hooks/use-permissions", () => ({ useEffectivePermissions: () => mockPermissions.failed
+    ? { isError: true, error: new Error("Unavailable") }
+    : { data: { permissions: mockPermissions.value } } }))
 
 vi.mock('@/lib/hooks/use-tasks', () => ({
     useTask: (id: string) => mockUseTask(id),
@@ -145,6 +147,7 @@ describe('TasksPage', () => {
         mockNavigation.push.mockReset()
         mockNavigation.replace.mockReset()
         mockPermissions.value = [...ALL_TASK_PERMISSIONS]
+        mockPermissions.failed = false
         vi.mocked(window.localStorage.getItem).mockReturnValue('list')
         vi.mocked(window.localStorage.setItem).mockClear()
         Object.defineProperty(Element.prototype, 'scrollIntoView', {
@@ -468,6 +471,52 @@ describe('TasksPage', () => {
         await waitFor(() => {
             expect(mockBulkCompleteTasks).toHaveBeenCalledWith(['t1', 't2'])
         })
+    })
+
+    it('limits completion and selection to tasks the viewer can change', async () => {
+        mockBulkCompleteTasks.mockResolvedValue({ completed: 1, failed: [] })
+        const row = (id: string, title: string, fields: object) => ({
+            id, title, is_completed: false, due_date: null, task_type: 'other',
+            created_by_user_id: 'u2', owner_type: 'user', owner_id: 'u2', owner_name: 'Colleague', ...fields,
+        })
+        mockUseTasks.mockImplementation((params: { is_completed?: boolean; exclude_approvals?: boolean }) => ({
+            data: {
+                items: params?.is_completed === false && params?.exclude_approvals ? [
+                    row('mine', 'Assigned to me', { owner_id: 'u1' }),
+                    row('other', 'Of a colleague', {}),
+                    row('queue', 'In a queue', { owner_type: 'queue', owner_id: 'q1' }),
+                ] : [],
+                total: 0,
+            },
+            isLoading: false,
+        }))
+        render(<TasksPage />)
+
+        expect(screen.getByLabelText('Mark task Assigned to me complete')).toBeEnabled()
+        for (const title of ['Of a colleague', 'In a queue']) {
+            const checkbox = screen.getByLabelText(`Mark task ${title} complete`)
+            expect(checkbox).toHaveAttribute('aria-disabled', 'true')
+            // The control is a span, so its disabled style follows data-disabled.
+            expect(checkbox).toHaveAttribute('data-disabled')
+            expect(checkbox).toHaveClass('data-disabled:opacity-50')
+            expect(screen.queryByLabelText(`Select task ${title}`)).not.toBeInTheDocument()
+        }
+        fireEvent.click(screen.getByLabelText('Select all visible tasks'))
+        expect(screen.getByRole('toolbar', { name: 'Selected tasks' })).toHaveTextContent('1 task selected')
+        fireEvent.click(screen.getByRole('button', { name: 'Complete' }))
+        await waitFor(() => expect(mockBulkCompleteTasks).toHaveBeenCalledWith(['mine']))
+    })
+
+    it('keeps completion available when the permission lookup fails', () => {
+        mockPermissions.failed = true
+        render(<TasksPage />)
+        expect(screen.getByLabelText('Mark task Follow up with surrogate complete')).not.toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('disables completion without the edit permission', () => {
+        mockPermissions.value = ['view_surrogates']
+        render(<TasksPage />)
+        expect(screen.getByLabelText('Mark task Follow up with surrogate complete')).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('clears selected tasks when the task scope changes', () => {

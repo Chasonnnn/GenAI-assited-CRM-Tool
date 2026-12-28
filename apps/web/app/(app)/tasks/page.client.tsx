@@ -22,6 +22,7 @@ import { TasksListView } from "@/components/tasks/TasksListView"
 import { TasksApprovalsSection } from "@/components/tasks/TasksApprovalsSection"
 import { TaskDetailDialog } from "@/components/tasks/TaskDetailDialog"
 import { AddTaskDialog, type TaskFormData } from "@/components/tasks/AddTaskDialog"
+import { canChangeTask } from "@/lib/task-access"
 import { useTasks, useCompleteTask, useUncompleteTask, useUpdateTask, useCreateTask, useCreateTaskBatch, useDeleteTask, useBulkCompleteTasks } from "@/lib/hooks/use-tasks"
 import { useStatusChangeRequests } from "@/lib/hooks/use-status-change-requests"
 import { usePendingImportApprovals } from "@/lib/hooks/use-import"
@@ -129,7 +130,7 @@ function useTasksPageController() {
     const [due, setDue] = useState<TaskDueFilter>("all")
     const [linkedType, setLinkedType] = useState<TaskLinkedType | "all">("all")
     // Same gates as the sidebar: a viewer only filters by record types they can open.
-    const { can } = usePermissionCheck()
+    const { can, isError: permissionsUnavailable } = usePermissionCheck()
     const linkedTypeOptions = TASK_LINKED_TYPE_OPTIONS.filter((option) =>
         option.value === "intended_parent"
             ? can("view_intended_parents")
@@ -304,7 +305,11 @@ function useTasksPageController() {
 
     const { setContext: setAIContext, clearContext: clearAIContext } = useAIContext()
 
-    const visibleTaskIds = new Set((incompleteTasks?.items ?? []).map((task) => task.id))
+    // A failed permission lookup must not lock the list. The API still checks each change.
+    const canToggleTask = (task: TaskListItem) =>
+        (permissionsUnavailable || can("edit_tasks")) && canChangeTask(currentUser, task)
+    const selectableTaskIds = (incompleteTasks?.items ?? []).filter(canToggleTask).map((task) => task.id)
+    const visibleTaskIds = new Set(selectableTaskIds)
     const visibleSelectedTaskIds = new Set<string>()
     for (const taskId of selectedTaskIds) {
         if (visibleTaskIds.has(taskId)) {
@@ -370,8 +375,7 @@ function useTasksPageController() {
             setSelectedTaskIds(new Set())
             return
         }
-        const visibleTaskIds = (incompleteTasks?.items ?? []).map((task) => task.id)
-        setSelectedTaskIds(new Set(visibleTaskIds))
+        setSelectedTaskIds(new Set(selectableTaskIds))
     }
 
     const handleBulkCompleteSelected = async () => {
@@ -460,6 +464,7 @@ function useTasksPageController() {
         assigneeOptions: (assignees ?? []).map((assignee) => ({ value: assignee.id, label: assignee.name })),
         calendarTaskFilter,
         canFilterByAssignee,
+        canToggleTask,
         completedError: !!completedError,
         completedTasks: completedTasks?.items ?? [],
         completedTotal: completedTasks?.total ?? completedTasks?.items.length ?? 0,
@@ -702,6 +707,7 @@ function TasksPageContent({ controller }: { controller: TasksPageController }) {
                     completedError={controller.completedError}
                     onRetryCompleted={controller.refetchCompleted}
                     selectedTaskIds={controller.selectedTaskIds}
+                    canToggleTask={controller.canToggleTask}
                     onTaskToggle={controller.handleTaskToggle}
                     onTaskClick={controller.handleTaskClick}
                     onSelectTask={controller.handleSelectTask}

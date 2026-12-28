@@ -15,6 +15,7 @@ import { formatDate } from "@/lib/formatters"
 import { useEffectivePermissions } from "@/lib/hooks/use-permissions"
 import { useTasks } from "@/lib/hooks/use-tasks"
 import { useTaskActions } from "@/lib/hooks/use-task-actions"
+import { canChangeTask } from "@/lib/task-access"
 import type { TaskRelatedRecordFields } from "@/lib/task-related-record"
 
 import { UnifiedCalendar } from "@/components/appointments/UnifiedCalendar"
@@ -47,7 +48,6 @@ export function EntityTasksSection({
     const { user } = useAuth()
     const permissionsQuery = useEffectivePermissions(user?.user_id ?? null)
     const permissions = permissionsQuery.data?.permissions ?? []
-    const isAdmin = user?.role === "developer" || user?.role === "admin"
     const canEdit = user?.role === "developer" || permissions.includes("edit_tasks")
     const [viewMode, setViewMode] = useState<"list" | "calendar">("list")
     const [filter, setFilter] = useState<TaskFilter>("open")
@@ -62,9 +62,7 @@ export function EntityTasksSection({
         per_page: layout === "detail" ? 100 : 10,
     }, { enabled: canView })
     const actions = useTaskActions()
-    const canManage = (task: TaskListItem) => isAdmin
-        || task.created_by_user_id === user?.user_id
-        || (task.owner_type === "user" && task.owner_id === user?.user_id)
+    const canManage = (task: TaskListItem) => canChangeTask(user, task)
     const pages = tasksQuery.data?.pages ?? 1
 
     const handleCreate = async (formData: TaskFormData) => {

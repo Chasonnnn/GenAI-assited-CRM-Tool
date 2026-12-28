@@ -10,6 +10,7 @@ import type { TaskListItem } from "@/lib/types/task"
 import type { TaskUpdatePayload } from "@/lib/api/tasks"
 import { useTaskActions } from "@/lib/hooks/use-task-actions"
 import { useAuth } from "@/lib/auth-context"
+import { canChangeTask } from "@/lib/task-access"
 import { useSurrogateDetailData } from "@/components/surrogates/detail/SurrogateDetailLayout/context"
 
 export default function SurrogateTasksPage() {
@@ -33,13 +34,8 @@ export default function SurrogateTasksPage() {
     const { effectivePermissions } = useSurrogateDetailData()
     const isV2 = effectivePermissions?.policy_version === 2
     const canCreateTask = !isV2 || effectivePermissions.permissions.includes("create_tasks")
-    const canToggleTask = (task: TaskListItem) => !isV2 || (
-        effectivePermissions.permissions.includes("edit_tasks") && (
-            user?.role === "admin" || user?.role === "developer"
-            || task.created_by_user_id === user?.user_id
-            || (task.owner_type === "user" && task.owner_id === user?.user_id)
-        )
-    )
+    const canToggleTask = (task: TaskListItem) =>
+        (!isV2 || effectivePermissions.permissions.includes("edit_tasks")) && canChangeTask(user, task)
 
     const [addTaskDialogOpen, setAddTaskDialogOpen] = React.useState(false)
     const [editingTaskId, setEditingTaskId] = React.useState<string | null>(null)

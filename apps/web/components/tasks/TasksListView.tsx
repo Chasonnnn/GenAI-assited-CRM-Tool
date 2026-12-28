@@ -34,6 +34,8 @@ type TasksListViewProps = {
     completedError: boolean
     onRetryCompleted: () => void
     selectedTaskIds: Set<string>
+    /** False for tasks that the viewer can open but not complete. */
+    canToggleTask?: (task: TaskListItem) => boolean
     onTaskToggle: (taskId: string, isCompleted: boolean) => void
     onTaskClick: (task: TaskListItem) => void
     onSelectTask: (taskId: string, selected: boolean) => void
@@ -81,6 +83,7 @@ function getInitials(name: string | null): string {
 }
 
 type TaskRowHandlers = {
+    canToggleTask: (task: TaskListItem) => boolean
     onTaskToggle: (taskId: string, isCompleted: boolean) => void
     onTaskClick: (task: TaskListItem) => void
     onSelectTask: (taskId: string, selected: boolean) => void
@@ -99,12 +102,14 @@ function TaskListItemRow({
     section,
     isSelected,
     selectionActive,
+    canToggleTask,
     onTaskToggle,
     onTaskClick,
     onSelectTask,
 }: TaskListItemRowProps) {
     const dueLabel = formatTaskDue(task, section)
     const isOverdue = !task.is_completed && section === "overdue"
+    const canToggle = canToggleTask(task)
 
     return (
         <div
@@ -116,7 +121,7 @@ function TaskListItemRow({
                 task.is_completed && "opacity-60",
             )}
         >
-            {task.is_completed ? (
+            {task.is_completed || !canToggle ? (
                 <span aria-hidden="true" />
             ) : (
                 <Checkbox
@@ -139,6 +144,7 @@ function TaskListItemRow({
                         : `Mark task ${task.title} complete`
                 }
                 checked={task.is_completed}
+                disabled={!canToggle}
                 onCheckedChange={() => onTaskToggle(task.id, task.is_completed)}
                 className="size-[18px] rounded-full border-muted-foreground/60"
             />
@@ -265,6 +271,7 @@ export function TasksListView({
     completedError,
     onRetryCompleted,
     selectedTaskIds,
+    canToggleTask = () => true,
     onTaskToggle,
     onTaskClick,
     onSelectTask,
@@ -276,7 +283,7 @@ export function TasksListView({
     const showOpen = status !== "completed"
     const showCompleted = status !== "open"
     const openTasks = showOpen ? incompleteTasks : []
-    const handlers = { onTaskToggle, onTaskClick, onSelectTask }
+    const handlers = { canToggleTask, onTaskToggle, onTaskClick, onSelectTask }
 
     const groupedTasks: Record<DueCategory, TaskListItem[]> = {
         overdue: [],
@@ -287,12 +294,14 @@ export function TasksListView({
         "no-date": [],
     }
     let selectedCount = 0
+    let selectableCount = 0
     // The API returns this order too; sorting here keeps sections stable while an older API is deployed.
     for (const task of openTasks.toSorted(compareTasksByDueTime)) {
         groupedTasks[getDueCategory(task)].push(task)
         if (selectedTaskIds.has(task.id)) selectedCount += 1
+        if (canToggleTask(task)) selectableCount += 1
     }
-    const allVisibleSelected = openTasks.length > 0 && selectedCount === openTasks.length
+    const allVisibleSelected = selectableCount > 0 && selectedCount === selectableCount
 
     const completedSettled = !showCompleted || (!loadingCompleted && !completedError)
     const isEmpty = openTasks.length === 0 && completedSettled && (!showCompleted || completedTasks.length === 0)
@@ -313,7 +322,7 @@ export function TasksListView({
         <Card id="tasks-list" className="gap-0 p-4 sm:p-6">
             <div className="space-y-4">
                 <div className={cn(TASK_ROW_GRID, "hidden px-3 text-xs font-medium text-muted-foreground sm:grid")}>
-                    {openTasks.length > 0 ? (
+                    {selectableCount > 0 ? (
                         <Checkbox
                             aria-label="Select all visible tasks"
                             checked={allVisibleSelected}

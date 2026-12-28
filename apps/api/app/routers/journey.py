@@ -234,6 +234,14 @@ def export_surrogate_journey(
     if not surrogate:
         raise HTTPException(status_code=404, detail="Surrogate not found")
 
+    check_surrogate_access(
+        surrogate=surrogate,
+        user_role=session.role,
+        user_id=session.user_id,
+        db=db,
+        org_id=session.org_id,
+    )
+
     variant_value = variant or "internal"
     if variant_value not in journey_service.EXPORT_VARIANTS:
         raise HTTPException(status_code=400, detail="Invalid export variant")

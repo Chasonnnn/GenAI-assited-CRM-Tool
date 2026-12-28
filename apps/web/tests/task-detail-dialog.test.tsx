@@ -120,6 +120,22 @@ describe("TaskDetailDialog", () => {
         expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument()
     })
 
+    it("offers Delete to the creator but not to the assigned user", () => {
+        const view = render(<TaskDetailDialog {...props} />)
+        expect(screen.getByRole("button", { name: /delete/i })).toBeInTheDocument()
+        view.unmount()
+        mocks.auth.mockReturnValue({ user: { user_id: "another-owner", role: "case_manager" } })
+        render(<TaskDetailDialog {...props} />)
+        expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument()
+    })
+
+    it("disables completion of a colleague's task under the first policy version", () => {
+        mocks.auth.mockReturnValue({ user: { user_id: "not-owner-or-creator", role: "case_manager" } })
+        render(<SurrogateTasksPage />)
+        expect(screen.getByRole("button", { name: "Complete listed task" })).toBeDisabled()
+    })
+
     it('keeps Operations tasks readable and requires separate task actions under v2', () => {
         mocks.auth.mockReturnValue({ user: { user_id: 'user-1', role: 'operations' } })
         mocks.permissions.mockReturnValue({ policy_version: 2, permissions: ['view_tasks'] })
