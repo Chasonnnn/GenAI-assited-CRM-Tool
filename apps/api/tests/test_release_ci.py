@@ -44,6 +44,27 @@ def test_zap_permissions_only_change_report_directory(tmp_path):
     assert bytecode.stat().st_mode & 0o777 == 0o644
 
 
+@pytest.mark.parametrize("scan_exit", [0, 1, 2, 3])
+def test_zap_scan_result_decides_the_step(tmp_path, scan_exit):
+    steps = yaml.safe_load(CI_WORKFLOW.read_text())["jobs"]["security-scans"]["steps"]
+    scan = next(step for step in steps if step.get("name") == "OWASP ZAP baseline (DAST)")
+    assert not scan.get("continue-on-error")
+    docker = tmp_path / "docker"
+    docker.write_text(f'#!/bin/sh\necho "$@" > "$ARGUMENTS_FILE"\nexit {scan_exit}\n')
+    docker.chmod(0o755)
+    result = subprocess.run(
+        ["bash", "-e", "-c", scan["run"].replace("${{ github.workspace }}", str(tmp_path))],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "ARGUMENTS_FILE": str(tmp_path / "arguments"),
+        },
+    )
+    assert result.returncode == scan_exit
+    # "-I" makes the scanner exit 0 when it finds a warning.
+    assert "-I" not in (tmp_path / "arguments").read_text().split()
+
+
 def test_match_expansion_release_preflights_before_opening_compatibility_window():
     build = (ROOT / "cloudbuild/api.yaml").read_text()
     assert '_MATCH_EXPANSION_ROLLOUT: "false"' in build
