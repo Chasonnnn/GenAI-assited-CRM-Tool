@@ -405,7 +405,9 @@ def remove_queue_member(
     """Remove a user from a queue."""
 
     try:
-        queue_service.remove_queue_member(db=db, queue_id=queue_id, user_id=user_id)
+        queue_service.remove_queue_member(
+            db=db, org_id=session.org_id, queue_id=queue_id, user_id=user_id
+        )
     except QueueMemberNotFoundError:
         raise HTTPException(status_code=404, detail="Member not found")
 
