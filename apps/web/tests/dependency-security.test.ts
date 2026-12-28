@@ -59,6 +59,10 @@ describe("Dependency security guards", () => {
         ["engine.io", "6.6.13"],
         // markdown-it 15.1.0 requires linkify-it 6.1.2, which fixes denial of service in URL matching.
         ["linkify-it", "6.1.2"],
+        // domutils 4.1.0 fixes excessive CPU use on deeply nested or wide documents.
+        ["domutils", "4.1.0"],
+        // es-toolkit 1.53.1 fixes code injection through template options.
+        ["es-toolkit", "1.53.1"],
     ])("resolves patched %s versions", (name, minimum) => {
         const lockfile = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8")
         const versions = Array.from(

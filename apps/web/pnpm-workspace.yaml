@@ -23,6 +23,8 @@ overrides:
   ws: 8.23.2
   js-yaml: 4.2.0
   "next>sharp": 0.35.6
+  # html-to-text (React Email) still needs htmlparser2 10, whose domutils 3 has open advisories.
+  "htmlparser2>domutils": 4.1.2
 
 allowBuilds:
   esbuild: true
