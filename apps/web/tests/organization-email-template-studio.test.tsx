@@ -24,9 +24,9 @@ const LAYOUT_FRAME = {
         page_background: "#f4f4f5",
     },
     logo_url: "https://api.example.com/forms/public/org-1/signature-logo?v=abc",
-    logo_alt: "EWI Family Global",
+    logo_alt: "ABC Sample Agency",
     accent_color: "#b8335f",
-    signature_html: "<p>EWI Family Global</p>",
+    signature_html: "<p>ABC Sample Agency</p>",
     footer_html: '<p>If you no longer wish to receive these emails, <a href="#unsubscribe">Unsubscribe</a>.</p>',
 }
 
@@ -90,8 +90,8 @@ vi.mock("@/lib/auth-context", () => ({
     useAuth: () => ({
         user: {
             email: "owner@example.com",
-            org_name: "EWI Family Global",
-            org_display_name: "EWI Family Global",
+            org_name: "ABC Sample Agency",
+            org_display_name: "ABC Sample Agency",
         },
     }),
 }))
@@ -585,7 +585,7 @@ describe("OrganizationEmailTemplateStudio", () => {
                 layout: expect.objectContaining({ kind: "card", show_logo: true }),
             })
         })
-        expect(await screen.findByRole("img", { name: "EWI Family Global" })).toBeInTheDocument()
+        expect(await screen.findByRole("img", { name: "ABC Sample Agency" })).toBeInTheDocument()
         expect(screen.getByTitle("Signature and unsubscribe footer")).toBeInTheDocument()
         expect(screen.getByRole("radio", { name: /Card/ })).toBeChecked()
         expect(emailDesignEditorMock.render).toHaveBeenLastCalledWith(

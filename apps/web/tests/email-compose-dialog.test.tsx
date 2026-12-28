@@ -689,7 +689,7 @@ describe("EmailComposeDialog", () => {
         mockUseSurrogateTemplateVariables.mockReturnValue({
             data: {
                 first_name: "Ashley",
-                org_name: "EWI Family Global",
+                org_name: "ABC Sample Agency",
                 owner_name: "Jordan Case Manager",
                 appointment_link: "https://app.surrogacyforce.com/book/jordan",
             },
@@ -707,7 +707,7 @@ describe("EmailComposeDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "All Variables Template" }))
 
         await waitFor(() => {
-            expect(screen.getByText("Hi Ashley from EWI Family Global")).toBeInTheDocument()
+            expect(screen.getByText("Hi Ashley from ABC Sample Agency")).toBeInTheDocument()
             const proseBody = document.querySelector(".prose")
             expect(proseBody).toBeTruthy()
             expect(proseBody).toHaveTextContent("Owner: Jordan Case Manager")

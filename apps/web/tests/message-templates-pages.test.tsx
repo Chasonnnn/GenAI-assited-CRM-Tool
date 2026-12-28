@@ -46,7 +46,7 @@ vi.mock("@/lib/hooks/use-messaging-templates", () => ({
     useMessagingSmsVariables: () => ({
         data: [
             { name: "first_name", description: "Contact first name", sample: "Jane" },
-            { name: "org_name", description: "Organization name", sample: "EWI Family Global" },
+            { name: "org_name", description: "Organization name", sample: "ABC Sample Agency" },
         ],
     }),
     useMessagingTestPhones: () => mockTestPhones(),
@@ -72,7 +72,7 @@ vi.mock("@/lib/hooks/use-twilio", () => ({
     useTwilioReadiness: () => ({ data: readiness }),
     useTwilioSettings: () => ({
         data: {
-            legal_messaging_brand: "EWI Family Global",
+            legal_messaging_brand: "ABC Sample Agency",
             expected_frequency: "Msg frequency varies",
             support_contact: "(512) 555-0100",
             routes: {
@@ -124,7 +124,7 @@ beforeEach(() => {
                 id: "o1",
                 template_key: "family-2",
                 name: "Opt-in confirmation",
-                body: "EWI Family Global: You're signed up.",
+                body: "ABC Sample Agency: You're signed up.",
                 is_enrollment_confirmation: true,
                 created_at: "2026-09-01T12:00:00Z",
             }),

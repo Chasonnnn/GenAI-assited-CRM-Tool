@@ -22,4 +22,4 @@ Future approvals, imports, restores, workflow writes, and pipeline changes prese
 
 Release does not activate organizations or bulk-convert existing V2 data. Existing V2 records normalize through the relevant mutation paths. A separate reviewed operation is required for any bulk conversion outside V1-to-V2 activation.
 
-The approved record decisions remain unapplied. Revalidate current ownership, membership eligibility, and record fingerprints against a fresh preview after release. See the [migration decisions](../../output/permissions-v2-handoff-review-20261004/DECISIONS-20261005.md).
+The approved record decisions remain unapplied. Revalidate current ownership, membership eligibility, and record fingerprints against a fresh preview after release. The migration decisions are kept outside this repository.

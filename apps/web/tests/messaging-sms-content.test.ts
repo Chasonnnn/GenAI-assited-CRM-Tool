@@ -43,19 +43,19 @@ describe("countSmsSegments", () => {
 
 describe("optInRequirements", () => {
     const settings = {
-        legal_messaging_brand: "EWI Family Global",
+        legal_messaging_brand: "ABC Sample Agency",
         expected_frequency: "Msg frequency varies",
         support_contact: "(512) 555-0100",
     }
 
     it("passes the CTIA minimum with the brand, frequency, rates, help, and stop", () => {
         const body =
-            "EWI Family Global: You're signed up for texts. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out."
+            "ABC Sample Agency: You're signed up for texts. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out."
         expect(optInRequirements(body, settings).every((requirement) => requirement.met)).toBe(true)
     })
 
     it("accepts own-words frequency and the support number in place of HELP", () => {
-        const body = "EWI Family Global: up to 4 msgs/month. Message and data rates may apply. Call (512) 555-0100. Text STOP to end."
+        const body = "ABC Sample Agency: up to 4 msgs/month. Message and data rates may apply. Call (512) 555-0100. Text STOP to end."
         expect(optInRequirements(body, settings).every((requirement) => requirement.met)).toBe(true)
     })
 

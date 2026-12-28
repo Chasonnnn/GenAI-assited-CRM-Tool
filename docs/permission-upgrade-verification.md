@@ -4,7 +4,7 @@
 
 Case Manager defaults now start at Under Review. Effective postapproval surrogates use shared pool ownership and retain their current active Intake assignee.
 
-The [implementation report](../output/permission-v2-implementation-20261005/REPORT.md) records local verification and the synthetic browser rehearsal. It supersedes earlier surrogate claiming behavior. Donor behavior remains unchanged. Production activation and the saved EWI reviews remain unapplied.
+The [implementation report](../output/permission-v2-implementation-20261005/REPORT.md) records local verification and the synthetic browser rehearsal. It supersedes earlier surrogate claiming behavior. Donor behavior remains unchanged. Production activation and the saved organization reviews remain unapplied.
 
 ## September 22 completion
 
