@@ -484,6 +484,7 @@ def list_dead_letter_jobs(
     *,
     org_id: UUID,
     job_type: JobType | None = None,
+    exclude_job_type: JobType | None = None,
     limit: int = 100,
 ) -> list[Job]:
     """List failed (dead-letter) jobs for an organization."""
@@ -494,6 +495,8 @@ def list_dead_letter_jobs(
     )
     if job_type:
         query = query.filter(Job.job_type == job_type.value)
+    if exclude_job_type:
+        query = query.filter(Job.job_type != exclude_job_type.value)
     return query.order_by(Job.created_at.desc()).limit(max(1, min(limit, 500))).all()
 
 
@@ -832,10 +835,9 @@ def replay_failed_jobs(
         db,
         org_id=org_id,
         job_type=job_type,
+        exclude_job_type=None if settings.DATA_PURGE_ENABLED else JobType.DATA_PURGE,
         limit=limit,
     )
-    if not settings.DATA_PURGE_ENABLED:
-        jobs = [job for job in jobs if job.job_type != JobType.DATA_PURGE.value]
     replayed: list[Job] = []
     for job in jobs:
         replayed.append(

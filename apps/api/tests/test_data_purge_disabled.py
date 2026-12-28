@@ -173,12 +173,15 @@ def _failed_job(db, org_id, job_type):
 
 @pytest.mark.asyncio
 async def test_failed_purge_job_cannot_be_replayed(db, authed_client, test_org):
-    purge = _failed_job(db, test_org.id, JobType.DATA_PURGE)
     other = _failed_job(db, test_org.id, JobType.NOTIFICATION)
+    purge = _failed_job(db, test_org.id, JobType.DATA_PURGE)
+    other.created_at = purge.created_at - timedelta(hours=1)
+    db.commit()
 
     single = await authed_client.post(f"/jobs/{purge.id}/replay", json={})
     purge_only = await authed_client.post("/jobs/dlq/replay", json={"job_type": "data_purge"})
-    bulk = await authed_client.post("/jobs/dlq/replay", json={})
+    # The newer purge job must not use up the batch limit.
+    bulk = await authed_client.post("/jobs/dlq/replay", json={"limit": 1})
 
     db.refresh(purge)
     assert purge.status == JobStatus.FAILED.value

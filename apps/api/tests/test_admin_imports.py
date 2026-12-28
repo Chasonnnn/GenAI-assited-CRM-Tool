@@ -220,7 +220,8 @@ class TestAdminImports:
         assert response.status_code == 403
 
     @pytest.mark.asyncio
-    async def test_import_config_success(self, authed_client, db, test_user, test_org):
+    async def test_import_config_success(self, authed_client, db, test_user, test_org, monkeypatch):
+        monkeypatch.setattr(settings, "DATA_PURGE_ENABLED", False)
         membership = (
             db.query(Membership)
             .filter(
