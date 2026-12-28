@@ -2,6 +2,9 @@ import uuid
 
 import pytest
 
+from app.db.enums import Role
+from app.db.models import Membership, Organization, Queue, QueueMember, User
+
 
 @pytest.mark.asyncio
 async def test_case_create_sets_owner_fields(authed_client, test_auth):
@@ -142,3 +145,45 @@ async def test_queue_members_endpoints_return_user_display_name(authed_client, t
     assert len(members) == 1
     assert members[0]["user_id"] == str(test_auth.user.id)
     assert members[0]["user_name"] == test_auth.user.display_name
+
+
+@pytest.mark.asyncio
+async def test_remove_queue_member_rejects_queue_of_another_organization(authed_client, db):
+    org = Organization(id=uuid.uuid4(), name="Other", slug=f"other-{uuid.uuid4().hex[:8]}")
+    user = User(
+        id=uuid.uuid4(),
+        email=f"{uuid.uuid4().hex[:8]}@example.com",
+        display_name="Other User",
+        token_version=1,
+        is_active=True,
+    )
+    db.add_all([org, user])
+    db.flush()
+    queue = Queue(id=uuid.uuid4(), organization_id=org.id, name="Other queue")
+    db.add_all([Membership(user_id=user.id, organization_id=org.id, role=Role.ADMIN), queue])
+    db.flush()
+    member = QueueMember(queue_id=queue.id, user_id=user.id)
+    db.add(member)
+    db.commit()
+    queue_id, user_id, member_id = queue.id, user.id, member.id
+    # A foreign row that stays in the session can hide a missing organization filter.
+    db.expunge_all()
+
+    response = await authed_client.delete(f"/queues/{queue_id}/members/{user_id}")
+
+    assert response.status_code == 404, response.text
+    assert db.query(QueueMember.id).filter(QueueMember.id == member_id).scalar() == member_id
+
+
+@pytest.mark.asyncio
+async def test_remove_queue_member_of_own_organization(authed_client, test_auth):
+    queue = await authed_client.post("/queues", json={"name": f"Queue {uuid.uuid4().hex[:6]}"})
+    members_url = f"/queues/{queue.json()['id']}/members"
+    await authed_client.post(members_url, json={"user_id": str(test_auth.user.id)})
+
+    removed = await authed_client.delete(f"{members_url}/{test_auth.user.id}")
+    repeated = await authed_client.delete(f"{members_url}/{test_auth.user.id}")
+
+    assert removed.status_code == 204, removed.text
+    assert repeated.status_code == 404
+    assert (await authed_client.get(members_url)).json() == []

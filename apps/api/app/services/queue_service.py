@@ -601,17 +601,19 @@ def add_queue_member(
 
 def remove_queue_member(
     db: Session,
+    org_id: UUID,
     queue_id: UUID,
     user_id: UUID,
 ) -> None:
-    """Remove a user from a queue."""
+    """Remove a user from a queue of the organization."""
     result = (
         db.query(QueueMember)
         .filter(
             QueueMember.queue_id == queue_id,
             QueueMember.user_id == user_id,
+            QueueMember.queue_id.in_(select(Queue.id).where(Queue.organization_id == org_id)),
         )
-        .delete()
+        .delete(synchronize_session=False)
     )
 
     if not result:
