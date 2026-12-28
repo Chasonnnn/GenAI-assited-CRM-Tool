@@ -768,6 +768,37 @@ async def test_copy_created_during_the_sync_stays_linked_to_its_task(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("foreign", ["organization", "owner"])
+async def test_sync_does_not_match_a_copy_linked_outside_its_scope(
+    db, test_auth, google_tasks_api, foreign
+):
+    other_org = Organization(name="Other sync org", slug=f"other-sync-{uuid4().hex}")
+    db.add(other_org)
+    db.flush()
+    scope = (
+        {"organization_id": other_org.id} if foreign == "organization" else {"owner_id": uuid4()}
+    )
+    outside = _synced_task(test_auth, title="Outside")
+    for name, value in scope.items():
+        setattr(outside, name, value)
+    db.add(outside)
+    db.commit()
+    google_tasks_api.remotes.append(
+        {"id": "remote-1", "title": "Remote title", "updated": "2099-01-01T00:00:00Z"}
+    )
+
+    assert await google_tasks_api.sync() == 1
+    db.expire_all()
+    assert (outside.title, outside.google_task_id) == ("Outside", "remote-1")
+    imported = (
+        db.query(Task)
+        .filter(Task.organization_id == test_auth.org.id, Task.owner_id == test_auth.user.id)
+        .one()
+    )
+    assert imported.title == "Remote title"
+
+
+@pytest.mark.asyncio
 async def test_unlinked_donor_task_is_not_changed_again_by_the_same_deletion(
     db, test_auth, google_tasks_api
 ):
