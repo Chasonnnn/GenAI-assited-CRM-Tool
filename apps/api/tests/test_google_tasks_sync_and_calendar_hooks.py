@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, update
 
 from app.core.encryption import hash_email
 from app.db.enums import OwnerType, TaskType
@@ -706,7 +706,9 @@ async def test_task_without_linked_record_survives_google_deletion(db, test_auth
 
 
 @pytest.mark.asyncio
-async def test_edit_after_google_deletion_creates_one_google_copy(db, test_auth, google_tasks_api):
+async def test_edit_after_google_deletion_creates_one_google_copy(
+    authed_client, db, test_auth, google_tasks_api
+):
     task = _synced_task(test_auth)
     db.add(task)
     db.commit()
@@ -715,18 +717,46 @@ async def test_edit_after_google_deletion_creates_one_google_copy(db, test_auth,
     )
     await google_tasks_api.sync()
 
-    (
-        task.google_task_id,
-        task.google_task_list_id,
-        task.google_task_updated_at,
-    ) = await google_tasks_sync_service._upsert_google_task_for_platform_task(task, db)
-    db.commit()
+    google_tasks_api.calls.clear()
+    response = await authed_client.patch(f"/tasks/{task.id}", json={"title": "Edited"})
+    assert response.status_code == 200, response.text
+    assert google_tasks_api.calls.count("POST") == 1
+    db.expire_all()
+    assert task.google_task_id == "remote-created-1"
+    assert google_tasks_api.remotes[1]["title"] == "Edited"
 
-    assert await google_tasks_api.sync() == 0
-    assert set(google_tasks_api.calls) == {"GET"}
+    for _ in range(2):
+        assert await google_tasks_api.sync() == 0
+        assert set(google_tasks_api.calls) == {"GET"}
     assert task.google_task_id == "remote-created-1"
     assert len(google_tasks_api.remotes) == 2
     assert db.query(Task).filter(Task.organization_id == test_auth.org.id).count() == 1
+
+
+@pytest.mark.asyncio
+async def test_deletion_does_not_unlink_a_copy_created_during_the_sync(
+    db, test_auth, google_tasks_api, monkeypatch
+):
+    task = _synced_task(test_auth)
+    db.add(task)
+    db.commit()
+
+    async def list_tasks(_token, _list_id):
+        # A staff edit stores a new Google copy after the sync has read the task.
+        db.execute(
+            update(Task)
+            .where(Task.id == task.id)
+            .values(google_task_id="remote-2")
+            .execution_options(synchronize_session=False)
+        )
+        return [{"id": "remote-1", "deleted": True, "updated": "2099-01-01T00:00:00Z"}]
+
+    monkeypatch.setattr(google_tasks_sync_service, "_list_google_tasks", list_tasks)
+
+    assert await google_tasks_api.sync() == 0
+    db.expire_all()
+    assert task.google_task_id == "remote-2"
+    assert task.google_task_list_id == "list-1"
 
 
 @pytest.mark.asyncio
