@@ -1441,13 +1441,12 @@ async def _sync_google_tasks_for_user_async(db: Session, *, user_id: UUID, org_i
 
             is_deleted = bool(google_task.get("deleted"))
             if is_deleted:
-                if local:
-                    if _task_can_be_deleted_from_google_signal(local):
-                        db.delete(local)
-                    else:
-                        local.google_task_id = None
-                        local.google_task_list_id = None
-                        local.google_task_updated_at = None
+                # Google never deletes a platform task. Deleted entries stay in the
+                # list response, so an already unlinked task needs no change.
+                if local and local.google_task_id == google_task_id:
+                    local.google_task_id = None
+                    local.google_task_list_id = None
+                    local.google_task_updated_at = None
                     changed_count += 1
                 continue
 
