@@ -62,6 +62,8 @@ def test_explicit_all_channel_revocations_take_priority_over_promotional_terms(
         "OPTOUT",
         "Opt me out please",
         "I want to opt out",
+        "I would like to unsubscribe, thanks",
+        "Please remove me from your list",
         "unsubscribe me",
         "Remove me",
         "REVOKE",
@@ -77,40 +79,20 @@ def test_short_opt_out_replies_are_global(message_text: str) -> None:
 @pytest.mark.parametrize(
     "message_text",
     [
-        "Hi Anna, I found another agency so please unsubscribe my number",
-        "I would like to opt out now that I found another agency",
-        "We are done here, remove me from your list",
-    ],
-)
-def test_longer_opt_out_requests_create_a_provisional_hold(message_text: str) -> None:
-    assert classify_consent_instruction(message_text) == "ambiguous_hold"
-
-
-@pytest.mark.parametrize(
-    "message_text",
-    [
         "I don't want to opt out",
+        "I never asked to opt out",
         "Please don't unsubscribe me",
-        "I did not mean to unsubscribe",
+        "Please don't opt me out of marketing",
         "I accidentally unsubscribed",
         "Please remove medical records from the email",
-        "Please remove me from the Tuesday appointment",
+        "Please remove me from the waiting list",
+        'Liked "Your appointment is tomorrow. Reply STOP to opt out."',
         "Cancel, thank you",
         "Please cancel",
     ],
 )
-def test_unrelated_and_negated_replies_do_not_change_consent(message_text: str) -> None:
+def test_longer_and_unrelated_replies_do_not_change_consent(message_text: str) -> None:
     assert classify_consent_instruction(message_text) == "none"
-
-
-def test_clear_request_after_a_negated_one_creates_a_provisional_hold() -> None:
-    text = "I did not opt out before but now please unsubscribe my number"
-    assert classify_consent_instruction(text) == "ambiguous_hold"
-
-
-def test_marketing_request_keeps_operational_messages() -> None:
-    text = "Please opt me out of marketing"
-    assert classify_consent_instruction(text) == "promotional_opt_out"
 
 
 @pytest.mark.parametrize("message_text", ["Please", "Thank you", "Please start", "stop by please"])

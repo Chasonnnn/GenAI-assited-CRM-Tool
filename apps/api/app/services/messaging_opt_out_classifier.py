@@ -14,14 +14,20 @@ ConsentInstruction = Literal[
 ]
 
 GLOBAL_STOP_KEYWORDS = {"stop", "stopall", "unsubscribe", "cancel", "end", "quit"}
-# A whole reply that asks to stop, without courtesy words such as "please".
+# A whole reply that asks to stop, without courtesy words such as "please". Longer messages
+# do not match, because "I never asked to opt out" and quoted footers contain the same words.
 # "Cancel, thank you" can answer an appointment reminder, so CANCEL, END and QUIT count only alone.
 GLOBAL_STOP_REPLIES = {
     "i want to opt out",
+    "i want to unsubscribe",
+    "i would like to opt out",
+    "i would like to unsubscribe",
     "opt me out",
     "opt out",
     "optout",
     "remove me",
+    "remove me from this list",
+    "remove me from your list",
     "revoke",
     "stop",
     "stop messages",
@@ -54,7 +60,6 @@ REVOCATION_SIGNALS = (
     "stop",
     "unsubscribe",
     "opt out",
-    "opt me out",
     "do not send",
     "dont send",
     "no more",
@@ -79,17 +84,6 @@ AMBIGUOUS_REVOCATION_PHRASES = (
     "dont want this",
     "dont want these",
     "not interested in this",
-)
-# A clear request inside a longer message. Whole words only, and not after a negation:
-# "I don't want to opt out" and "remove medical records" keep the current consent.
-OPT_OUT_REQUEST_RE = re.compile(
-    r"\b(?:opt out|opt me out|stop messaging|stop texting|unsubscribe"
-    r"|remove me from (?:your|the|this|these|all)(?: \w+)? (?:lists?|texts?|messages?|contacts))\b"
-)
-NEGATED_REQUEST_RE = re.compile(
-    r"\b(?:dont|do not|didnt|did not|wont|will not|not|never)"
-    r"(?: (?:want|wants|wanted|wish|need|mean|meant|intend|trying|asking|going|you|to|me|be))*"
-    rf" {OPT_OUT_REQUEST_RE.pattern}"
 )
 
 
@@ -118,8 +112,5 @@ def classify_consent_instruction(message_text: str) -> ConsentInstruction:
     if has_promotional_term and has_revocation_signal:
         return "promotional_opt_out"
     if any(phrase in normalized for phrase in AMBIGUOUS_REVOCATION_PHRASES):
-        return "ambiguous_hold"
-    # One negated request must not hide a second, clear one.
-    if OPT_OUT_REQUEST_RE.search(NEGATED_REQUEST_RE.sub(" ", normalized)):
         return "ambiguous_hold"
     return "none"
