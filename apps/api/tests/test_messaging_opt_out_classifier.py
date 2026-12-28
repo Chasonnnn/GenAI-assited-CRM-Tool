@@ -51,6 +51,46 @@ def test_explicit_all_channel_revocations_take_priority_over_promotional_terms(
     assert classify_consent_instruction(message_text) == "global_opt_out"
 
 
+@pytest.mark.parametrize(
+    "message_text",
+    [
+        "please stop",
+        "Stop please!",
+        "Stop, thank you",
+        "opt out",
+        "Opt-out",
+        "OPTOUT",
+        "Opt me out please",
+        "I want to opt out",
+        "unsubscribe me",
+        "Remove me",
+        "REVOKE",
+        "stop texting",
+        "Please stop messaging me",
+        "Please stop these texts",
+    ],
+)
+def test_short_opt_out_replies_are_global(message_text: str) -> None:
+    assert classify_consent_instruction(message_text) == "global_opt_out"
+
+
+@pytest.mark.parametrize(
+    "message_text",
+    [
+        "Hi Anna, I found another agency so please unsubscribe my number",
+        "I would like to opt out now that I found another agency",
+        "We are done here, remove me from your list",
+    ],
+)
+def test_longer_opt_out_requests_create_a_provisional_hold(message_text: str) -> None:
+    assert classify_consent_instruction(message_text) == "ambiguous_hold"
+
+
+@pytest.mark.parametrize("message_text", ["Please", "Thank you", "Please start", "stop by please"])
+def test_courtesy_words_alone_do_not_change_consent(message_text: str) -> None:
+    assert classify_consent_instruction(message_text) == "none"
+
+
 @pytest.mark.parametrize("message_text", ["Stop this", "I don't want these updates"])
 def test_unclear_revocation_scope_creates_a_provisional_hold(message_text: str) -> None:
     assert classify_consent_instruction(message_text) == "ambiguous_hold"

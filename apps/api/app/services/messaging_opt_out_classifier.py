@@ -14,6 +14,26 @@ ConsentInstruction = Literal[
 ]
 
 GLOBAL_STOP_KEYWORDS = {"stop", "stopall", "unsubscribe", "cancel", "end", "quit"}
+# A whole reply that asks to stop, without courtesy words such as "please".
+GLOBAL_STOP_REPLIES = GLOBAL_STOP_KEYWORDS | {
+    "i want to opt out",
+    "opt me out",
+    "opt out",
+    "optout",
+    "remove me",
+    "revoke",
+    "stop messages",
+    "stop messaging",
+    "stop messaging me",
+    "stop texting",
+    "stop texts",
+    "stop the messages",
+    "stop the texts",
+    "stop these messages",
+    "stop these texts",
+    "unsubscribe me",
+}
+COURTESY_WORDS = {"please", "pls", "plz", "thank", "thanks", "you"}
 RESTORE_KEYWORDS = {"start", "unstop"}
 PROMOTIONAL_TERMS = {
     "ad",
@@ -54,6 +74,12 @@ AMBIGUOUS_REVOCATION_PHRASES = (
     "dont want this",
     "dont want these",
     "not interested in this",
+    "opt out",
+    "opt me out",
+    "remove me",
+    "stop messaging",
+    "stop texting",
+    "unsubscribe",
 )
 
 
@@ -70,7 +96,8 @@ def classify_consent_instruction(message_text: str) -> ConsentInstruction:
     normalized = _normalize(message_text)
     if normalized in RESTORE_KEYWORDS:
         return "restore"
-    if normalized in GLOBAL_STOP_KEYWORDS:
+    reply = " ".join(word for word in normalized.split() if word not in COURTESY_WORDS)
+    if reply in GLOBAL_STOP_REPLIES:
         return "global_opt_out"
     if any(phrase in normalized for phrase in GLOBAL_REVOCATION_PHRASES):
         return "global_opt_out"
