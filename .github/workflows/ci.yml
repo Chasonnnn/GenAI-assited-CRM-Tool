@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        group: [parallel-1, parallel-2, parallel-3, parallel-4, serial]
+        group: [parallel-1, parallel-2, parallel-3, parallel-4, parallel-5, serial-1, serial-2]
     
     services:
       postgres:
@@ -98,7 +98,9 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d crm_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d crm_test"
+          --health-start-period 60s
+          --health-start-interval 500ms
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -150,34 +152,28 @@ jobs:
         env:
           TEST_GROUP: ${{ matrix.group }}
         run: |
-          # Keep files together for loadscope; every safe file belongs to one shard.
-          # Shards balance recorded durations; refresh them with `ci_test_shards.py record`.
-          python scripts/ci_test_shards.py select "${TEST_GROUP#parallel-}" 4 > /tmp/backend-test-files
-          mapfile -t test_files < /tmp/backend-test-files
-          test "${#test_files[@]}" -gt 0
-          PYTHONPATH=. uv run -m pytest "${test_files[@]}" -v --tb=short \
-            --ignore-glob 'tests/test_migration_*.py' \
-            --ignore tests/test_cli_backfill_permissions.py \
-            --ignore tests/test_email_delivery_outbox.py \
-            --ignore tests/test_ops_cli_integration.py \
-            --ignore tests/test_sync_scheduler_global_scans.py \
+          # The plugin selects this group's files; loadscope keeps each file on one worker.
+          # Groups balance recorded durations; refresh them with `ci_test_shards.py record`.
+          PYTHONPATH=. uv run -m pytest tests -p scripts.ci_test_shards --ci-group "${TEST_GROUP}/5" -v --tb=short \
             -n 4 --dist loadscope --junitxml="junit-${TEST_GROUP}.xml" \
             --cov=app --cov-branch --cov-report= --cov-fail-under=0 --durations=30
 
+      - name: Run shared-database tests serially
+        if: startsWith(matrix.group, 'serial-')
+        working-directory: apps/api
+        env:
+          TEST_GROUP: ${{ matrix.group }}
+        run: |
+          PYTHONPATH=. uv run -m pytest tests -p scripts.ci_test_shards --ci-group "${TEST_GROUP}/2" -v --tb=short \
+            --junitxml="junit-${TEST_GROUP}.xml" \
+            --cov=app --cov-branch --cov-report= --cov-fail-under=0 --durations=30
+
       - name: Upload backend test durations
-        if: startsWith(matrix.group, 'parallel-')
         uses: actions/upload-artifact@v6
         with:
           name: backend-junit-${{ matrix.group }}
           path: apps/api/junit-${{ matrix.group }}.xml
           if-no-files-found: error
-
-      - name: Run shared-database tests serially
-        if: matrix.group == 'serial'
-        working-directory: apps/api
-        run: |
-          PYTHONPATH=. uv run -m pytest tests/test_cli_backfill_permissions.py tests/test_email_delivery_outbox.py tests/test_ops_cli_integration.py tests/test_sync_scheduler_global_scans.py tests/test_migration_*.py -v --tb=short \
-            --cov=app --cov-branch --cov-report= --cov-fail-under=0 --durations=30
 
       - name: Upload backend coverage data
         uses: actions/upload-artifact@v6
@@ -306,7 +302,9 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d crm_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d crm_test"
+          --health-start-period 60s
+          --health-start-interval 500ms
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -602,7 +600,9 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d crm_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d crm_test"
+          --health-start-period 60s
+          --health-start-interval 500ms
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -619,6 +619,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
+
+      # The scan step needs this large image; the pull runs while the other scans do.
+      - name: Start pulling the ZAP image
+        if: env.RUN_BACKEND == 'true'
+        run: docker pull --quiet ghcr.io/zaproxy/zaproxy:stable > /tmp/zap-pull.log 2>&1 &
 
       - name: Set up Python
         if: env.RUN_BACKEND == 'true'
@@ -637,6 +642,12 @@ jobs:
         if: env.RUN_BACKEND == 'true'
         working-directory: apps/api
         run: uv sync --frozen --extra test
+
+      # Images install uv.lock as it is, but `uv run` updates a stale lockfile before the audit.
+      - name: Check that uv.lock matches pyproject.toml
+        if: env.RUN_BACKEND == 'true'
+        working-directory: apps/api
+        run: uv lock --check
 
       - name: Run bandit (SAST)
         if: env.RUN_BACKEND == 'true'
@@ -682,7 +693,12 @@ jobs:
         run: |
           PYTHONPATH=. uv run -- uvicorn app.main:app --host 0.0.0.0 --port 8000 &
           echo $! > /tmp/uvicorn.pid
-          sleep 5
+          for _ in $(seq 120); do
+            if curl -fsS --max-time 2 -o /dev/null http://localhost:8000/health; then exit 0; fi
+            sleep 0.5
+          done
+          echo "The API did not become ready" >&2
+          exit 1
 
       - name: Seed dev user for ZAP auth bypass
         if: env.RUN_BACKEND == 'true'

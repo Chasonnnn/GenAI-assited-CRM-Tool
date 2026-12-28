@@ -216,18 +216,14 @@ def test_ci_builds_every_production_image_with_deployment_inputs() -> None:
     assert "name: Production Artifacts" in workflow
 
 
-def test_ci_parallelizes_safe_backend_tests_and_serializes_migrations(tmp_path) -> None:
+def test_ci_parallelizes_safe_backend_tests_and_serializes_migrations() -> None:
     workflow = CI_WORKFLOW.read_text()
     pyproject = (ROOT / "apps/api/pyproject.toml").read_text()
 
     assert '"pytest-xdist==3.9.0"' in pyproject
-    assert "--ignore-glob 'tests/test_migration_*.py'" in workflow
     assert "-n 4 --dist loadscope" in workflow
-    assert "tests/test_migration_*.py" in workflow
     jobs = yaml.safe_load(workflow)["jobs"]
     groups = jobs["backend-test-groups"]["strategy"]["matrix"]["group"]
-    assert groups == ["parallel-1", "parallel-2", "parallel-3", "parallel-4", "serial"]
-    assert '"${test_files[@]}"' in workflow
     assert "COVERAGE_FILE: .coverage.${{ matrix.group }}" in workflow
     assert jobs["backend-tests"]["needs"] == ["changes", "backend-test-groups"]
     assert 'test "$GROUP_RESULT" = success' in workflow
@@ -236,46 +232,82 @@ def test_ci_parallelizes_safe_backend_tests_and_serializes_migrations(tmp_path) 
     coverage = tomllib.loads(pyproject)["tool"]["coverage"]["report"]
     assert coverage["fail_under"] > 0
 
-    # Execute the workflow's partitioner: each safe file must run exactly once.
-    command = next(
-        step["run"]
-        for step in jobs["backend-test-groups"]["steps"]
-        if step.get("name") == "Run parallel-safe tests"
-    )
-    select = 'python scripts/ci_test_shards.py select "${TEST_GROUP#parallel-}" 4'
-    assert f"{select} > /tmp/backend-test-files" in command
+    # Each kind of group passes its own count, and the matrix lists exactly those groups.
+    steps = {step.get("name"): step for step in jobs["backend-test-groups"]["steps"]}
+    listed = []
+    for kind, name in (
+        ("parallel", "Run parallel-safe tests"),
+        ("serial", "Run shared-database tests serially"),
+    ):
+        step = steps[name]
+        assert step["if"] == f"startsWith(matrix.group, '{kind}-')"
+        assert step["env"] == {"TEST_GROUP": "${{ matrix.group }}"}
+        assert "pytest tests -p scripts.ci_test_shards" in step["run"]
+        count = re.search(r'--ci-group "\$\{TEST_GROUP\}/(\d+)"', step["run"])
+        assert count is not None
+        listed += [f"{kind}-{index}" for index in range(1, int(count[1]) + 1)]
+    assert groups == listed
+
+
+def test_ci_groups_collect_each_backend_test_file_once(tmp_path) -> None:
     safe_files = {f"tests/test_{name}.py" for name in ("a", "b", "c", "d", "e")}
     safe_files.add("tests/nested/test_f.py")
-    for path in safe_files | {
+    serial_files = {
         "tests/test_migration_schema.py",
         "tests/test_email_delivery_outbox.py",
         "tests/test_ops_cli_integration.py",
         "tests/test_cli_backfill_permissions.py",
         "tests/test_sync_scheduler_global_scans.py",
-        "tests/conftest.py",
-    }:
+    }
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    for path in safe_files | serial_files:
         file = tmp_path / path
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.touch()
-    selected = []
-    for group in groups[:-1]:
-        result = subprocess.run(
-            [
-                "bash",
-                "-c",
-                select.replace("python scripts/", f"{sys.executable} {API_ROOT}/scripts/"),
-            ],
+        file.write_text("def test_one():\n    pass\n")
+
+    def collect(group: str) -> subprocess.CompletedProcess[str]:
+        command = [sys.executable, "-m", "pytest", "tests", "-p", "scripts.ci_test_shards"]
+        return subprocess.run(
+            [*command, "--ci-group", group, "--collect-only", "-q", "-p", "no:cacheprovider"],
             cwd=tmp_path,
-            env={**os.environ, "TEST_GROUP": group},
-            check=True,
+            env={**os.environ, "PYTHONPATH": str(API_ROOT)},
             capture_output=True,
             text=True,
         )
-        shard = result.stdout.splitlines()
-        assert shard
-        selected.extend(shard)
-    assert set(selected) == safe_files
-    assert len(selected) == len(safe_files)
+
+    for kind, count, expected in (("parallel", 3, safe_files), ("serial", 2, serial_files)):
+        collected = []
+        for index in range(1, count + 1):
+            result = collect(f"{kind}-{index}/{count}")
+            assert result.returncode == 0, result.stdout + result.stderr
+            files = re.findall(r"^(tests/\S+\.py)::test_one$", result.stdout, re.MULTILINE)
+            assert files
+            collected.extend(files)
+        assert sorted(collected) == sorted(expected)
+
+    # The workers filter too: a run with xdist executes the same files.
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "tests", "-p", "scripts.ci_test_shards"]
+        + ["--ci-group", "serial-1/1", "-n", "2", "-v", "-p", "no:cacheprovider"],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(API_ROOT)},
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    passed = re.findall(r"PASSED (tests/\S+\.py)::test_one", run.stdout)
+    assert sorted(passed) == sorted(serial_files)
+
+    # Pytest never enters tests/build, so a test file there must fail its group.
+    hidden = tmp_path / "tests/build/test_hidden.py"
+    hidden.parent.mkdir()
+    hidden.write_text("def test_one():\n    pass\n")
+    assert collect("parallel-1/1").returncode == pytest.ExitCode.USAGE_ERROR
+    hidden.unlink()
+
+    # A wrong group must fail the job, not run every test or none.
+    for group in ("parallel-4/3", "parallel-0/3", "serial", "other-1/2"):
+        assert collect(group).returncode == pytest.ExitCode.USAGE_ERROR
 
 
 def test_backend_shards_balance_recorded_durations(tmp_path) -> None:
@@ -288,12 +320,12 @@ def test_backend_shards_balance_recorded_durations(tmp_path) -> None:
         ["tests/test_b.py", "tests/test_new.py"],
     ]
 
-    # Each file also costs FILE_OVERHEAD_SECONDS, so seven small files outweigh one 10s file.
-    small = [f"tests/test_s{index}.py" for index in range(7)]
-    durations = {"tests/test_big.py": 10.0} | dict.fromkeys(small, 0.5)
-    assert ci_test_shards.FILE_OVERHEAD_SECONDS == 1.5
+    # Each file also costs FILE_OVERHEAD_SECONDS, so four small files outweigh one 1s file.
+    small = [f"tests/test_s{index}.py" for index in range(5)]
+    durations = {"tests/test_big.py": 1.0} | dict.fromkeys(small, 0.1)
+    assert ci_test_shards.FILE_OVERHEAD_SECONDS == 0.2
     shards = ci_test_shards.assign_shards([*durations], durations, 2)
-    assert shards == [["tests/test_big.py", small[6]], small[:6]]
+    assert shards == [["tests/test_big.py", small[4]], small[:4]]
 
     report = tmp_path / "junit.xml"
     report.write_text(
@@ -309,13 +341,26 @@ def test_backend_shards_balance_recorded_durations(tmp_path) -> None:
     }
 
 
-def test_backend_test_durations_cover_current_parallel_files() -> None:
+def test_backend_test_durations_cover_current_files() -> None:
     recorded = json.loads(ci_test_shards.DURATIONS.read_text())
-    current = ci_test_shards.parallel_safe_files(API_ROOT / "tests")
+    current = [
+        file
+        for kind in ("parallel", "serial")
+        for file in ci_test_shards.group_files(API_ROOT / "tests", kind)
+    ]
     current = [str(Path(file).relative_to(API_ROOT)) for file in current]
     # New files fall back to the median; refresh the file when many are missing.
     missing = set(current) - set(recorded)
     assert len(missing) <= len(current) // 10, sorted(missing)
+
+
+def test_ci_checks_the_lockfile_before_uv_can_update_it() -> None:
+    steps = yaml.safe_load(CI_WORKFLOW.read_text())["jobs"]["security-scans"]["steps"]
+    commands = [step.get("run", "") for step in steps]
+
+    check = commands.index("uv lock --check")
+    assert not any("uv run" in command for command in commands[:check])
+    assert any("pip_audit_guard.py" in command for command in commands[check:])
 
 
 def test_ci_isolates_global_database_assertions_from_parallel_workers() -> None:
@@ -325,17 +370,15 @@ def test_ci_isolates_global_database_assertions_from_parallel_workers() -> None:
         0
     ]
 
-    assert "--ignore tests/test_email_delivery_outbox.py" in parallel
-    assert "tests/test_email_delivery_outbox.py" in serial
-    assert "--ignore tests/test_ops_cli_integration.py" in parallel
-    assert "tests/test_ops_cli_integration.py" in serial
-    assert "--ignore tests/test_cli_backfill_permissions.py" in parallel
-    assert "tests/test_cli_backfill_permissions.py" in serial
-    assert "--ignore tests/test_sync_scheduler_global_scans.py" in parallel
-    assert "tests/test_sync_scheduler_global_scans.py" in serial
+    assert ci_test_shards.SERIAL_FILES == {
+        "test_cli_backfill_permissions.py",
+        "test_email_delivery_outbox.py",
+        "test_ops_cli_integration.py",
+        "test_sync_scheduler_global_scans.py",
+    }
+    assert all((API_ROOT / "tests" / name).is_file() for name in ci_test_shards.SERIAL_FILES)
+    assert ci_test_shards.is_serial("test_migration_20260905_match_cases.py")
     assert "-n 4" not in serial
-    assert "if: startsWith(matrix.group, 'parallel-')" in parallel
-    assert "if: matrix.group == 'serial'" in serial
     assert "--cov-fail-under=0" in parallel
     assert "--cov-fail-under=0" in serial
 
