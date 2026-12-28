@@ -387,6 +387,8 @@ def list_intended_parents_for_session(
     )
     pages = (total + per_page - 1) // per_page  # ceiling division
 
+    # Serialize before the audit commit, which expires each intended parent.
+    list_items = [IntendedParentListItem.model_validate(ip) for ip in items]
     phi_access_service.log_phi_access(
         db=db,
         org_id=session.org_id,
@@ -411,7 +413,7 @@ def list_intended_parents_for_session(
     )
 
     return {
-        "items": [IntendedParentListItem.model_validate(ip) for ip in items],
+        "items": list_items,
         "total": total,
         "page": page,
         "per_page": per_page,

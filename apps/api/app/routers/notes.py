@@ -45,7 +45,12 @@ def list_notes(
     # Access control: checks ownership + post-approval permission
     check_surrogate_access(surrogate, session.role, session.user_id, db=db, org_id=session.org_id)
 
-    notes = note_service.list_notes(db, session.org_id, "surrogate", surrogate_id)
+    # Serialize before the audit commit: a commit expires each note, and the next read
+    # would load the notes one by one.
+    notes = [
+        note_service.to_note_read(n)
+        for n in note_service.list_notes(db, session.org_id, "surrogate", surrogate_id)
+    ]
 
     from app.services import audit_service
 
@@ -70,7 +75,7 @@ def list_notes(
     )
     db.commit()
 
-    return [note_service.to_note_read(n) for n in notes]
+    return notes
 
 
 @router.post(

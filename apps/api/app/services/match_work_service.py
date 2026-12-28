@@ -349,21 +349,6 @@ def list_work(
         .all()
     )
     activities = _list_activity(db, session, match, attempt_id, page)
-    task_result = (
-        task_service.list_tasks_for_session(
-            db,
-            None,
-            session,
-            match_id=match_id,
-            attempt_id=attempt_id,
-            include_record_history=not attempt_id,
-            per_page=200,
-            page=page,
-            exclude_approvals=True,
-        )
-        if can_tasks
-        else None
-    )
     note_items = [
         {
             "id": str(n.id),
@@ -393,25 +378,43 @@ def list_work(
                 "scope": "case",
             }
         )
+    file_items = [
+        {
+            "id": str(f.id),
+            "filename": f.filename,
+            "file_size": f.file_size,
+            "created_at": f.created_at,
+            "scope": "case" if f.match_id else "record",
+            "source": "donor"
+            if f.donor_id
+            else "surrogate"
+            if f.surrogate_id
+            else "ip"
+            if f.intended_parent_id
+            else "match",
+        }
+        for f in files[:200]
+    ]
+    # The task list commits its audit event, which expires the notes, files, and match.
+    # Read them first.
+    task_result = (
+        task_service.list_tasks_for_session(
+            db,
+            None,
+            session,
+            match_id=match_id,
+            attempt_id=attempt_id,
+            include_record_history=not attempt_id,
+            per_page=200,
+            page=page,
+            exclude_approvals=True,
+        )
+        if can_tasks
+        else None
+    )
     return {
         "notes": note_items,
-        "files": [
-            {
-                "id": str(f.id),
-                "filename": f.filename,
-                "file_size": f.file_size,
-                "created_at": f.created_at,
-                "scope": "case" if f.match_id else "record",
-                "source": "donor"
-                if f.donor_id
-                else "surrogate"
-                if f.surrogate_id
-                else "ip"
-                if f.intended_parent_id
-                else "match",
-            }
-            for f in files[:200]
-        ],
+        "files": file_items,
         "tasks": [
             {
                 "id": str(t.id),

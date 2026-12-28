@@ -152,6 +152,8 @@ def list_donors(
         )
     except ValueError as exc:
         _raise_domain_error(exc)
+    # Serialize before the audit commit, which expires each donor.
+    donors = [DonorRead.model_validate(item) for item in items]
     phi_access_service.log_phi_access(
         db=db,
         org_id=session.org_id,
@@ -163,7 +165,7 @@ def list_donors(
         details={"count": len(items), "donor_type": donor_type},
     )
     return DonorListResponse(
-        items=[DonorRead.model_validate(item) for item in items],
+        items=donors,
         total=total,
         page=page,
         per_page=per_page,

@@ -11,7 +11,9 @@ def _create_engine_with_settings(config: Settings, *, metrics: bool = False):
 
     connect_args = {}
     if backend.startswith("postgresql"):
-        connect_args["options"] = "-c timezone=utc"
+        # JIT compiles each query again on every execution. The record-scope queries have
+        # high cost estimates, so compilation took up to 10 s for queries that run in 0.1 s.
+        connect_args["options"] = "-c timezone=utc -c jit=off"
         connect_args["connect_timeout"] = config.DB_CONNECT_TIMEOUT
         if metrics:
             connect_args["connect_timeout"] = 2

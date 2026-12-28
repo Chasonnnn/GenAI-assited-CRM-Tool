@@ -179,7 +179,7 @@ async def test_list_surrogates_endpoint_uses_batched_activity_query(
     assert response.status_code == 200, response.text
     # Metrics use a separate engine and are excluded from request-pool SQL.
     assert sum("organization_permission_policies" in stmt for stmt in counter["statements"]) == 2
-    assert counter["n"] == 8, "\n".join(counter["statements"])
+    assert counter["n"] == 7, "\n".join(counter["statements"])
     assert any("surrogate_activity_log" in stmt for stmt in counter["statements"])
 
 

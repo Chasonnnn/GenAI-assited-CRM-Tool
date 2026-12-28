@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from unittest.mock import Mock
 
 import pytest
+from sqlalchemy import event
 
 from app.db.enums import NotificationTier, NotificationType, OwnerType, TaskStatus, TaskType
 from app.db.models import (
@@ -358,6 +360,49 @@ async def test_tier_endpoints_hide_retired_claim_notices_and_preserve_other_noti
     db.expire_all()
     assert db.get(Notification, claim.id).read_at is None
     assert db.get(Notification, read_claim.id).read_at is not None
+
+
+def test_counts_use_time_before_donor_lookup(db, test_org, test_user, monkeypatch):
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    _notify(
+        db,
+        test_org.id,
+        test_user.id,
+        NotificationType.SURROGATE_ASSIGNED,
+        entity_type="surrogate",
+        entity_id=uuid.uuid4(),
+        created_at=start - notification_service.READ_CLEARED_ACTION_WINDOW + timedelta(seconds=1),
+    )
+    clock = Mock()
+    clock.now.return_value = start
+
+    def check_access(*_args):
+        clock.now.return_value = start + timedelta(seconds=2)
+        return True
+
+    monkeypatch.setattr(notification_service, "datetime", clock)
+    monkeypatch.setattr(notification_service, "_user_can_view_donors", check_access)
+    assert _action_count(db, test_user, test_org) == 1
+    clock.now.assert_called_once_with(UTC)
+
+
+def test_counts_check_open_actions_in_where(db, test_org, test_user):
+    # In an aggregate FILTER, PostgreSQL runs the superseded-item lookup once per row:
+    # 3.6 s for 10,000 notifications. In WHERE it can use one anti-join: 24 ms.
+    statements = []
+
+    def record(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    bind = db.get_bind()
+    event.listen(bind, "before_cursor_execute", record)
+    try:
+        notification_service.get_notification_counts(db, test_user.id, test_org.id)
+    finally:
+        event.remove(bind, "before_cursor_execute", record)
+
+    [counts_sql] = [s for s in statements if "FROM notifications" in s]
+    assert "FILTER" not in counts_sql
 
 
 def test_counts_and_action_list_exclude_other_organizations(db, test_org, test_user):
