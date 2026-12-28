@@ -1,10 +1,5 @@
-/* global process, require, module, __dirname */
-/* eslint-disable @typescript-eslint/no-require-imports */
+/* global process, module, __dirname */
 
-const withBundleAnalyzer =
-  process.env.ANALYZE === "true"
-    ? require("@next/bundle-analyzer")({ enabled: true })
-    : (config) => config;
 const enableInstantNavigations =
   process.env.NEXT_ENABLE_INSTANT_NAVIGATIONS === "true";
 const enableOfflineRetry =
@@ -12,7 +7,7 @@ const enableOfflineRetry =
 const enableRustReactCompiler =
   process.env.NEXT_EXPERIMENTAL_RUST_REACT_COMPILER === "true";
 
-module.exports = withBundleAnalyzer({
+module.exports = {
   output: "standalone",
   // Keep agent instructions in the repository root.
   agentRules: false,
@@ -121,4 +116,4 @@ module.exports = withBundleAnalyzer({
   turbopack: {
     root: __dirname, // Explicitly set root to silence multi-lockfile warning
   },
-});
+};

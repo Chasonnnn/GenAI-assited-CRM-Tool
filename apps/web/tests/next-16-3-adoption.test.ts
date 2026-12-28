@@ -55,6 +55,17 @@ describe("Next.js 16.3 adoption contracts", () => {
         expect(adoptionConfig.experimental.turbopackRustReactCompiler).toBe(true)
     })
 
+    it("builds production with Turbopack and the stable React Compiler", () => {
+        const packageJson = JSON.parse(
+            readFileSync(join(process.cwd(), "package.json"), "utf8"),
+        ) as { scripts: Record<string, string> }
+        delete require.cache[require.resolve("../next.config.js")]
+        const config = require("../next.config.js")
+
+        expect(packageJson.scripts.build).toBe("next build")
+        expect(config.reactCompiler).toBe(true)
+    })
+
     it("keeps Next's generated route validator in the standalone type-check", () => {
         const tsconfig = JSON.parse(
             readFileSync(join(process.cwd(), "tsconfig.json"), "utf8"),

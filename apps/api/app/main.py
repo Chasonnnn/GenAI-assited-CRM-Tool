@@ -24,6 +24,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.core import migrations as db_migrations
+from app.core.compression import ResponseCompressionMiddleware
 from app.core.config import settings
 from app.core.csrf import CSRF_COOKIE_NAME, CSRF_HEADER, set_csrf_cookie, validate_csrf
 from app.core.deps import COOKIE_NAME
@@ -329,7 +330,15 @@ class MutationAuditFallbackMiddleware:
                 reset_request_audit_context(context_token)
 
 
-# Innermost user middleware (only ProxyHeadersMiddleware, plain ASGI, sits inside it).
+# Neither Cloud Run nor the load balancer compresses API responses. Starlette skips
+# event streams, media, and responses that already set Content-Encoding (see
+# utils/sse.py). Level 5 keeps most of the size reduction of the default level 9 for
+# less CPU on a one-vCPU instance. This stays inside the BaseHTTPMiddleware layers:
+# they turn each body into a stream, which hides its size from minimum_size.
+app.add_middleware(ResponseCompressionMiddleware, minimum_size=1024, compresslevel=5)
+
+
+# Innermost audit layer (only ResponseCompressionMiddleware and ProxyHeadersMiddleware, plain ASGI, sit inside it).
 # A BaseHTTPMiddleware between it and the routes would forward the last body message
 # before the handler's background tasks wait, so the Session close could race the
 # fallback write. tests/test_middleware_off_loop.py pins this position.

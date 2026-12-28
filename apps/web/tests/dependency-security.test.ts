@@ -54,7 +54,6 @@ describe("Dependency security guards", () => {
         ["sharp", "0.35.6"],
         ["@tiptap/core", "3.30.5"],
         ["baseline-browser-mapping", "2.11.0"],
-        ["happy-dom", "21.0.4"],
         ["zod", "4.6.7"],
         ["engine.io", "6.6.13"],
         // markdown-it 15.1.0 requires linkify-it 6.1.2, which fixes denial of service in URL matching.
@@ -170,19 +169,14 @@ describe("Dependency security guards", () => {
         expect(compareVersions(vitestVersion!, "4.1.11")).toBeGreaterThanOrEqual(0)
     })
 
-    it("pins Next and its bundle analyzer to the patched release", () => {
+    it("pins Next to the patched release", () => {
         const packageJson = JSON.parse(
             readFileSync(join(process.cwd(), "package.json"), "utf8"),
         ) as PackageJson
         const nextVersion = packageJson.dependencies?.next?.replace(/^[^\d]*/, "")
-        const bundleAnalyzerVersion = packageJson.devDependencies?.[
-            "@next/bundle-analyzer"
-        ]?.replace(/^[^\d]*/, "")
 
         expect(nextVersion).toBeDefined()
-        expect(bundleAnalyzerVersion).toBeDefined()
-        expect(compareVersions(nextVersion!, "16.5.2")).toBeGreaterThanOrEqual(0)
-        expect(compareVersions(bundleAnalyzerVersion!, "16.5.2")).toBeGreaterThanOrEqual(0)
+        expect(compareVersions(nextVersion!, "16.5.3")).toBeGreaterThanOrEqual(0)
     })
 
     it("holds React and TypeScript on the validated compatibility line", () => {
@@ -227,8 +221,10 @@ describe("Dependency security guards", () => {
         }
     })
 
-    // react-email 6.11.20 dropped glob, so these packages are absent. If one returns, it must be patched.
+    // react-email 6.11.20 dropped glob, and @react-email/editor 1.9 dropped @tiptap/html (happy-dom),
+    // so these packages are absent. If one returns, it must be patched.
     it.each([
+        ["happy-dom", "21.0.4"],
         ["brace-expansion", "5.0.12"],
         ["glob", "14.0.6"],
         ["minimatch", "11.0.8"],
