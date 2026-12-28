@@ -45,6 +45,12 @@ from app.utils.normalization import normalize_email
 from app.utils.pagination import PaginationParams
 
 
+@pytest.fixture(autouse=True)
+def _purge_enabled(monkeypatch):
+    """These tests check the purge itself, which is off by default."""
+    monkeypatch.setattr(settings, "DATA_PURGE_ENABLED", True)
+
+
 def _pending_audit_logs(db) -> list[AuditLog]:
     return [obj for obj in db.new if isinstance(obj, AuditLog)]
 
@@ -238,9 +244,9 @@ def test_default_retention_policies_include_donors(db, test_org):
         for policy in compliance_service.list_retention_policies(db, test_org.id)
     }
     assert policies["donors"].retention_days == settings.DEFAULT_RETENTION_DAYS
-    assert policies["donors"].is_active is True
+    assert policies["donors"].is_active is False
     assert policies["donor_leads"].retention_days == settings.DEFAULT_RETENTION_DAYS
-    assert policies["donor_leads"].is_active is True
+    assert policies["donor_leads"].is_active is False
 
 
 def test_donor_lead_retention_purges_unconverted_sources_and_preserves_held_pair(

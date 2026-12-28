@@ -403,6 +403,8 @@ class Settings(BaseSettings):
     EXPORT_URL_TTL_SECONDS: int = 3600
     EXPORT_MAX_RECORDS: int = 50000
     EXPORT_RATE_LIMIT_PER_HOUR: int = 5
+    # While false, no retention purge deletes records, whatever starts it.
+    DATA_PURGE_ENABLED: bool = False
     DEFAULT_RETENTION_DAYS: int = 2190  # 6 years
 
     # Attachment Storage

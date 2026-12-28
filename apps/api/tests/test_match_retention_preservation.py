@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.core.config import settings
 from app.db.models import (
     Appointment,
     Attachment,
@@ -25,6 +26,12 @@ from tests.test_compliance import _create_archived_donor
 from tests.test_tasks_match_scope import _create_intended_parent, _create_surrogate
 
 OLD = datetime.now(UTC) - timedelta(days=60)
+
+
+@pytest.fixture(autouse=True)
+def _purge_enabled(monkeypatch):
+    """These tests check the purge itself, which is off by default."""
+    monkeypatch.setattr(settings, "DATA_PURGE_ENABLED", True)
 
 
 def _policy(db, org_id, *types):

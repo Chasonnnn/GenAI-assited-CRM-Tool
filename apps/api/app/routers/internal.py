@@ -380,7 +380,12 @@ def data_purge_schedule(x_internal_secret: Annotated[str, "fastapi_param"] = Hea
     """Schedule data purge jobs for all organizations."""
     verify_internal_secret(x_internal_secret)
 
-    from app.services import job_service
+    from app.services import compliance_service, job_service
+
+    try:
+        compliance_service.ensure_data_purge_enabled()
+    except compliance_service.DataPurgeDisabledError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     orgs_processed = 0
     jobs_created = 0

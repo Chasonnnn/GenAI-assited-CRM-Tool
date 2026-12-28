@@ -2,9 +2,18 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import update
 
+from app.core.config import settings
+from app.db.models import DataRetentionPolicy
 from app.services import compliance_service
+
+
+@pytest.fixture(autouse=True)
+def _purge_enabled(monkeypatch):
+    """These tests check the purge itself, which is off by default."""
+    monkeypatch.setattr(settings, "DATA_PURGE_ENABLED", True)
 
 
 def test_default_retention_policies_include_all_messaging_records(db, test_org):
@@ -143,6 +152,9 @@ def test_messaging_media_purge_schedules_durable_application_storage_removal(
     db.commit()
     asset_id = asset.id
     compliance_service.seed_default_retention_policies(db, test_org.id)
+    db.query(DataRetentionPolicy).filter_by(
+        organization_id=test_org.id, entity_type="messaging_media_assets"
+    ).update({"is_active": True})
 
     results = compliance_service.execute_purge(db, test_org.id, test_user.id)
 

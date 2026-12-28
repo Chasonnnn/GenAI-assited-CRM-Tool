@@ -158,6 +158,7 @@ async def test_internal_scheduled_endpoints(client, db, monkeypatch, test_org):
     assert approval_expiry.status_code == 200
     assert approval_expiry.json()["jobs_created"] == 1
 
+    monkeypatch.setattr(internal_router.settings, "DATA_PURGE_ENABLED", True)
     data_purge = await client.post(
         "/internal/scheduled/data-purge",
         headers={"X-Internal-Secret": "secret"},
