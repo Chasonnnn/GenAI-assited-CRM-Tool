@@ -33,7 +33,7 @@ def _configure_ready_route(db, test_org, *, purpose: str) -> None:
     settings.api_key_sid_encrypted = twilio_settings_service.encrypt_credential("SK" + "2" * 32)
     settings.api_secret_encrypted = twilio_settings_service.encrypt_credential("secret")
     settings.auth_token_encrypted = twilio_settings_service.encrypt_credential("auth-token")
-    settings.legal_messaging_brand = "EWI Surrogacy"
+    settings.legal_messaging_brand = "ABC Surrogacy"
     settings.operational_disclosure = "Operational SMS disclosure"
     settings.promotional_disclosure = "Promotional SMS disclosure"
     settings.sms_terms_url = "https://example.org/sms-terms"
@@ -216,7 +216,7 @@ def test_messaging_campaign_materializes_promotional_outbox_occurrence(
     from app.schemas.campaign import CampaignCreate
     from app.services import campaign_service
 
-    body = "EWI Surrogacy opportunities. Msg & data rates may apply. HELP. Reply STOP to opt out."
+    body = "ABC Surrogacy opportunities. Msg & data rates may apply. HELP. Reply STOP to opt out."
     template = _published_message_template(
         db,
         test_org,
@@ -291,7 +291,7 @@ def test_messaging_campaign_rejects_stale_contact_after_entity_phone_changes(
         test_org,
         test_user,
         purpose="promotional",
-        body="EWI Surrogacy opportunities. Reply STOP to opt out.",
+        body="ABC Surrogacy opportunities. Reply STOP to opt out.",
     )
     template.is_enrollment_confirmation = True
     surrogate = _messaging_surrogate(db, test_org, test_user, default_stage)
@@ -351,7 +351,7 @@ async def test_messaging_campaign_retry_stays_in_durable_outbox(
         test_org,
         test_user,
         purpose="promotional",
-        body="EWI Surrogacy promotional texts. Reply STOP to opt out.",
+        body="ABC Surrogacy promotional texts. Reply STOP to opt out.",
     )
     campaign = campaign_service.create_campaign(
         db,
@@ -428,7 +428,7 @@ async def test_messaging_campaign_delete_requires_messaging_operator(
         test_org,
         test_user,
         purpose="promotional",
-        body="EWI Surrogacy promotional texts. Reply STOP to opt out.",
+        body="ABC Surrogacy promotional texts. Reply STOP to opt out.",
     )
     campaign = campaign_service.create_campaign(
         db,
@@ -497,7 +497,7 @@ def test_send_message_workflow_materializes_deterministic_outbox_without_inline_
     from app.db.models import MessageDelivery
     from app.services.workflow_engine_adapters import DefaultWorkflowDomainAdapter
 
-    body = "EWI Surrogacy operational updates. Msg & data rates may apply. HELP. Reply STOP to opt out."
+    body = "ABC Surrogacy operational updates. Msg & data rates may apply. HELP. Reply STOP to opt out."
     template = _published_message_template(
         db,
         test_org,

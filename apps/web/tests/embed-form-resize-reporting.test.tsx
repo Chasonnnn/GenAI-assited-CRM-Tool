@@ -40,14 +40,14 @@ describe("useEmbedFormResizeReporting", () => {
             const { unmount } = renderHook(() =>
                 useEmbedFormResizeReporting(
                     containerRef,
-                    "https://www.ewisurrogacy.com",
+                    "https://www.abc-surrogacy.example",
                 ),
             )
 
             expect(observe).toHaveBeenCalledWith(element)
             expect(postMessage).toHaveBeenCalledWith(
                 { type: "sf:form:resize", height: 124 },
-                "https://www.ewisurrogacy.com",
+                "https://www.abc-surrogacy.example",
             )
 
             unmount()

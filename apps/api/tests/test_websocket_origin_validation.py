@@ -16,10 +16,10 @@ def test_validate_websocket_origin_allows_org_domain(db, test_org, monkeypatch):
     from app.routers import websocket as websocket_router
 
     monkeypatch.setattr(settings, "PLATFORM_BASE_DOMAIN", "surrogacyforce.com", raising=False)
-    test_org.slug = "ewi"
+    test_org.slug = "abc"
     db.commit()
 
-    assert websocket_router.validate_websocket_origin("https://ewi.surrogacyforce.com", db) is True
+    assert websocket_router.validate_websocket_origin("https://abc.surrogacyforce.com", db) is True
 
 
 def test_validate_websocket_origin_rejects_unknown_domain(db, test_org, monkeypatch):
@@ -27,7 +27,7 @@ def test_validate_websocket_origin_rejects_unknown_domain(db, test_org, monkeypa
     from app.routers import websocket as websocket_router
 
     monkeypatch.setattr(settings, "PLATFORM_BASE_DOMAIN", "surrogacyforce.com", raising=False)
-    test_org.slug = "ewi"
+    test_org.slug = "abc"
     db.commit()
 
     assert websocket_router.validate_websocket_origin("https://evil.com", db) is False
@@ -50,7 +50,7 @@ async def test_reject_websocket_logs_safe_close_reason(caplog):
             websocket,
             code=4001,
             reason="Authentication required",
-            origin="https://ewi.surrogacyforce.com",
+            origin="https://abc.surrogacyforce.com",
         )
 
     assert websocket.closed == {"code": 4001, "reason": "Authentication required"}
@@ -66,5 +66,5 @@ async def test_reject_websocket_logs_safe_close_reason(caplog):
     assert record.error_code == "websocket_authentication_required"
     assert record.websocket_close_code == 4001
     assert record.websocket_close_reason == "Authentication required"
-    assert record.origin_host == "ewi.surrogacyforce.com"
+    assert record.origin_host == "abc.surrogacyforce.com"
     assert "cookie" not in str(record.__dict__).lower()

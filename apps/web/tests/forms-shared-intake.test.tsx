@@ -264,14 +264,14 @@ describe('Shared Intake Public Page', () => {
             ...baseForm,
             form_schema: {
                 ...baseForm.form_schema,
-                logo_url: 'https://cdn.example.com/ewi-logo.png',
+                logo_url: 'https://cdn.example.com/abc-logo.png',
             },
         })
 
         render(<PublicIntakeFormClient slug="event-abc" />)
 
         const logo = await screen.findByRole('img', { name: 'Event Intake Form logo' })
-        expect(logo).toHaveAttribute('src', 'https://cdn.example.com/ewi-logo.png')
+        expect(logo).toHaveAttribute('src', 'https://cdn.example.com/abc-logo.png')
         expect(screen.queryByText('E')).not.toBeInTheDocument()
     })
 
@@ -314,7 +314,7 @@ describe('Shared Intake Public Page', () => {
             ...baseForm,
             form_schema: {
                 ...baseForm.form_schema,
-                logo_url: 'https://cdn.example.com/ewi-logo.png',
+                logo_url: 'https://cdn.example.com/abc-logo.png',
             },
             agency_name: 'Sunrise Surrogacy',
             agency_logo_url: '/forms/public/org-1/signature-logo',
@@ -323,7 +323,7 @@ describe('Shared Intake Public Page', () => {
         render(<PublicIntakeFormClient slug="event-abc" />)
 
         const logo = await screen.findByRole('img', { name: 'Sunrise Surrogacy logo' })
-        expect(logo).toHaveAttribute('src', 'https://cdn.example.com/ewi-logo.png')
+        expect(logo).toHaveAttribute('src', 'https://cdn.example.com/abc-logo.png')
         expect(screen.getAllByRole('img')).toHaveLength(1)
     })
 
@@ -739,7 +739,7 @@ describe('Shared Intake Public Page', () => {
             vi.setSystemTime(new Date('2026-09-27T12:00:00.123Z'))
             Object.defineProperty(document, 'referrer', {
                 configurable: true,
-                value: 'https://www.ewisurrogacy.com/egg-donors?utm_source=facebook',
+                value: 'https://www.abc-surrogacy.example/egg-donors?utm_source=facebook',
             })
         })
 
@@ -761,7 +761,7 @@ describe('Shared Intake Public Page', () => {
                 fbclid: 'click-abc',
                 ad_id: 'ad-9',
                 fbc: `fb.1.${Date.parse('2026-09-27T12:00:00.123Z')}.click-abc`,
-                referrer: 'https://www.ewisurrogacy.com/egg-donors',
+                referrer: 'https://www.abc-surrogacy.example/egg-donors',
                 landing_url: landingUrl,
             })
             await screen.findByText(/added to intake review/i)

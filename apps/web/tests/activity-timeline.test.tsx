@@ -639,7 +639,7 @@ describe('ActivityTimeline', () => {
                 id: 'a1',
                 activity_type: 'email_bounced',
                 details: {
-                    subject: 'Welcome to EWI',
+                    subject: 'Welcome to ABC',
                     reason: 'bounced',
                     bounce_type: 'hard',
                     provider: 'resend',
@@ -658,7 +658,7 @@ describe('ActivityTimeline', () => {
             />
         )
 
-        expect(screen.getByText(/subject: welcome to ewi/i)).toBeInTheDocument()
+        expect(screen.getByText(/subject: welcome to abc/i)).toBeInTheDocument()
         expect(screen.getByText(/reason: bounced/i)).toBeInTheDocument()
         expect(screen.getByText(/hard bounce/i)).toBeInTheDocument()
         expect(screen.getByText(/via resend/i)).toBeInTheDocument()

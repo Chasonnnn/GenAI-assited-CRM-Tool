@@ -263,7 +263,7 @@ def test_build_website_lead_payload_uses_website_shape_without_sensitive_fields(
     event_time = datetime(2026, 3, 8, 4, 0, 0, tzinfo=UTC)
     payload = meta_crm_dataset_service.build_website_lead_event_payload(
         event_time=event_time,
-        event_source_url="https://ewi-surrogacy.com",
+        event_source_url="https://abc-surrogacy.example",
         include_hashed_pii=True,
         email="Lead@example.com",
         phone="+1 (555) 123-4567",
@@ -281,7 +281,7 @@ def test_build_website_lead_payload_uses_website_shape_without_sensitive_fields(
     assert event_data["event_time"] == int(event_time.timestamp())
     assert event_data["event_id"] == "sf_lead_submission-1"
     assert event_data["action_source"] == "website"
-    assert event_data["event_source_url"] == "https://ewi-surrogacy.com"
+    assert event_data["event_source_url"] == "https://abc-surrogacy.example"
     assert event_data["custom_data"] == {
         "content_name": "lead_capture",
         "content_category": "intake",
@@ -321,7 +321,7 @@ def test_enqueue_website_lead_event_skips_without_match_keys(db, test_org):
         organization_id=test_org.id,
         lead_id="intake-lead-1",
         submission_id=submission_id,
-        event_source_url="https://ewi-surrogacy.com",
+        event_source_url="https://abc-surrogacy.example",
         attribution={},
         email="lead@example.com",
         phone="+1 (555) 123-4567",
@@ -372,7 +372,7 @@ def test_enqueue_website_lead_event_is_submission_owned_and_can_attach_lead_late
         organization_id=test_org.id,
         submission_id=submission_id,
         intake_lead_id=None,
-        event_source_url="https://ewi-surrogacy.com",
+        event_source_url="https://abc-surrogacy.example",
         attribution={"fbc": "fb.1.1772942400.test-click"},
         email="lead@example.com",
         phone=None,
@@ -457,7 +457,7 @@ def test_enqueue_website_lead_event_publishes_job_and_monitor_atomically(
         db,
         organization_id=test_org.id,
         submission_id=submission_id,
-        event_source_url="https://ewi-surrogacy.com",
+        event_source_url="https://abc-surrogacy.example",
         attribution={"fbc": "fb.1.1772942400.test-click"},
         email="lead@example.com",
         phone=None,
@@ -502,7 +502,7 @@ def test_enqueue_website_lead_event_rolls_back_job_when_monitor_persistence_fail
             isolated_db,
             organization_id=organization_id,
             submission_id=submission_id,
-            event_source_url="https://ewi-surrogacy.com",
+            event_source_url="https://abc-surrogacy.example",
             attribution={"fbc": "fb.1.1772942400.test-click"},
             email="lead@example.com",
             phone=None,
@@ -555,7 +555,7 @@ def test_enqueue_website_lead_event_skips_donor_submissions(db, test_org, lead_k
         db,
         organization_id=test_org.id,
         submission_id=submission_id,
-        event_source_url="https://ewi-surrogacy.com",
+        event_source_url="https://abc-surrogacy.example",
         attribution={"fbc": "fb.1.1772942400.test-click"},
         email="donor@example.com",
         phone=None,
@@ -600,7 +600,7 @@ def test_enqueue_website_lead_event_rejects_cross_org_submission(db, test_org):
         db,
         organization_id=test_org.id,
         submission_id=submission_id,
-        event_source_url="https://ewi-surrogacy.com",
+        event_source_url="https://abc-surrogacy.example",
         attribution={"fbc": "fb.1.1772942400.test-click"},
         email="lead@example.com",
         phone=None,

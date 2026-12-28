@@ -30,7 +30,7 @@ def _configure_route(db, test_org, purpose: str = "operational"):
         "restricted-media-secret"
     )
     settings.auth_token_encrypted = twilio_settings_service.encrypt_credential(AUTH_TOKEN)
-    settings.legal_messaging_brand = "EWI Surrogacy"
+    settings.legal_messaging_brand = "ABC Surrogacy"
     settings.operational_disclosure = "Operational SMS disclosure"
     settings.promotional_disclosure = "Promotional SMS disclosure"
     settings.sms_terms_url = "https://example.org/sms-terms"
@@ -211,7 +211,7 @@ async def test_unordered_status_callbacks_preserve_monotonic_delivery_state(
         organization_id=test_org.id,
         contact_id=consent.contact_id,
         purpose="operational",
-        body="EWI operational. Frequency varies. Msg & data rates apply. HELP. STOP.",
+        body="ABC operational. Frequency varies. Msg & data rates apply. HELP. STOP.",
         idempotency_key="status-delivery-1",
         source_type="workflow",
         source_id=None,
@@ -290,7 +290,7 @@ async def test_status_callback_arriving_before_send_commit_is_replayed_after_sid
         organization_id=test_org.id,
         contact_id=consent.contact_id,
         purpose="operational",
-        body="EWI operational. Frequency varies. HELP. STOP.",
+        body="ABC operational. Frequency varies. HELP. STOP.",
         idempotency_key="status-race-delivery",
         source_type="workflow",
         source_id=None,

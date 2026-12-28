@@ -51,7 +51,7 @@ def _ready_claim(
     route.sender_phone_last4 = SENDER[-4:]
     route.a2p_status = "approved"
     route.advanced_opt_out_status = "verified"
-    settings.legal_messaging_brand = "EWI Surrogacy"
+    settings.legal_messaging_brand = "ABC Surrogacy"
     settings.operational_disclosure = "Operational SMS disclosure"
     settings.promotional_disclosure = "Promotional SMS disclosure"
     settings.sms_terms_url = "https://example.org/sms-terms"
@@ -116,7 +116,7 @@ def _ready_claim(
         organization_id=test_org.id,
         contact_id=consent.contact_id,
         purpose=purpose,
-        body="EWI operational enrollment. Frequency varies. Msg & data rates apply. HELP. STOP.",
+        body="ABC operational enrollment. Frequency varies. Msg & data rates apply. HELP. STOP.",
         idempotency_key="dispatch-occurrence-1",
         source_type="workflow",
         source_id=None,
@@ -637,7 +637,7 @@ def _record_prior_promotional_sends(db, test_org, contact_id, started_times) -> 
             organization_id=test_org.id,
             contact_id=contact_id,
             purpose="promotional",
-            body=f"EWI Surrogacy info session {index}. Reply STOP to opt out.",
+            body=f"ABC Surrogacy info session {index}. Reply STOP to opt out.",
             idempotency_key=f"florida-cap-{index}",
             source_type="workflow",
             source_id=None,
@@ -720,7 +720,7 @@ def test_florida_cap_lets_three_of_four_concurrent_claims_send(db, test_org, mon
             organization_id=test_org.id,
             contact_id=first.contact_id,
             purpose="promotional",
-            body=f"EWI Surrogacy info session {index}. Reply STOP to opt out.",
+            body=f"ABC Surrogacy info session {index}. Reply STOP to opt out.",
             idempotency_key=f"florida-batch-{index}",
             source_type="workflow",
             source_id=None,

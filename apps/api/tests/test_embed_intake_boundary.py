@@ -15,7 +15,7 @@ from tests.test_hosted_donor_forms import _create_donor_form
 
 EMBED_SETTINGS = {
     "embed_enabled": True,
-    "allowed_embed_origins": ["https://www.ewisurrogacy.com"],
+    "allowed_embed_origins": ["https://www.abc-surrogacy.example"],
     "tracking_mode": "internal_only",
     "consent_text": "I agree to be contacted about my inquiry.",
 }

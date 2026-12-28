@@ -36,7 +36,7 @@ describe("agency time rendering", () => {
     it("server-renders invitation timestamps as deterministic UTC fallback labels", () => {
         const html = renderToString(
             <AgencyInvitesTab
-                orgName="EWI"
+                orgName="ABC"
                 invites={[
                     {
                         id: "invite_1",

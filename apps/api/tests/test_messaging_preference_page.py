@@ -11,13 +11,13 @@ PHONE = "+14155550110"
 
 def _configured_contact(db, test_org):
     settings = twilio_settings_service.get_or_create_settings(db, test_org.id)
-    settings.legal_messaging_brand = "EWI Surrogacy"
+    settings.legal_messaging_brand = "ABC Surrogacy"
     settings.operational_disclosure = (
-        "EWI Surrogacy operational texts. Frequency varies. Msg & data rates may apply. "
+        "ABC Surrogacy operational texts. Frequency varies. Msg & data rates may apply. "
         "Reply STOP to opt out or HELP for help."
     )
     settings.promotional_disclosure = (
-        "EWI Surrogacy promotional texts. Frequency varies. Msg & data rates may apply. "
+        "ABC Surrogacy promotional texts. Frequency varies. Msg & data rates may apply. "
         "Reply STOP to opt out or HELP for help."
     )
     settings.sms_terms_url = "https://example.com/sms-terms"
@@ -55,7 +55,7 @@ async def test_public_preference_get_is_masked_and_returns_exact_disclosures(cli
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["legal_brand"] == "EWI Surrogacy"
+    assert payload["legal_brand"] == "ABC Surrogacy"
     assert payload["masked_phone"] == "••• ••• 0110"
     assert PHONE not in response.text
     assert payload["sms_terms_url"] == settings.sms_terms_url

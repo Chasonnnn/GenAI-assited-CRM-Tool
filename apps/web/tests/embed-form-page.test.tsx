@@ -35,14 +35,14 @@ describe("embed form server page", () => {
             await renderPage({
                 params: Promise.resolve({ slug: "lead-form" }),
                 searchParams: Promise.resolve({
-                    parent_origin: "https://www.ewisurrogacy.com",
+                    parent_origin: "https://www.abc-surrogacy.example",
                 }),
             })
         )
 
         expect(screen.getByTestId("embed-page-props")).toHaveAttribute(
             "data-parent-origin",
-            "https://www.ewisurrogacy.com"
+            "https://www.abc-surrogacy.example"
         )
     })
 })
