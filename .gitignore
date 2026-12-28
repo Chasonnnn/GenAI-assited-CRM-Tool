@@ -17,6 +17,7 @@ dist/
 build/
 *.egg-info/
 .exports/
+/output/
 apps/web/node-compile-cache/
 
 # IDE

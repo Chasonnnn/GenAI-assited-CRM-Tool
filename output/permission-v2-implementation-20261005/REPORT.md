@@ -19,7 +19,7 @@ Migration `20261005_0100_under_review_scope` adds a surrogate-only `under_review
 
 Release does not activate V1 organizations or bulk-convert existing V2 data. Existing V2 records normalize through relevant mutation paths. Bulk conversion outside reviewed V1-to-V2 activation requires a separate reviewed operation.
 
-The saved EWI decisions remain unapplied. Production permissions, workflows, and campaigns were not changed. No message was sent or replayed.
+The saved organization decisions remain unapplied. Production permissions, workflows, and campaigns were not changed. No message was sent or replayed.
 
 ## Validation
 
@@ -70,4 +70,4 @@ Evidence: [pool detail](shared-pool-detail.jpg), [activation confirmation](activ
 
 Task-owned API and frontend processes exited. Ports 8000 and 3000 closed. The synthetic QA database, copied frontend, and temporary keys were removed. Existing PostgreSQL containers were preserved.
 
-Push, CI, deployment, fresh EWI review, and production activation remain separate gates. After release, reconcile the saved handoff decisions against current ownership and fingerprints. Recheck workflow configuration, pending executions, campaigns, and permission differences before activation.
+Push, CI, deployment, fresh organization review, and production activation remain separate gates. After release, reconcile the saved handoff decisions against current ownership and fingerprints. Recheck workflow configuration, pending executions, campaigns, and permission differences before activation.
