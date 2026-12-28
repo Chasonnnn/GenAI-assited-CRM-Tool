@@ -50,11 +50,15 @@ def test_zap_scan_result_decides_the_step(tmp_path, scan_exit):
     scan = next(step for step in steps if step.get("name") == "OWASP ZAP baseline (DAST)")
     assert not scan.get("continue-on-error")
     docker = tmp_path / "docker"
-    docker.write_text(f'#!/bin/sh\necho "$@" > {tmp_path}/arguments\nexit {scan_exit}\n')
+    docker.write_text(f'#!/bin/sh\necho "$@" > "$ARGUMENTS_FILE"\nexit {scan_exit}\n')
     docker.chmod(0o755)
     result = subprocess.run(
         ["bash", "-e", "-c", scan["run"].replace("${{ github.workspace }}", str(tmp_path))],
-        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "ARGUMENTS_FILE": str(tmp_path / "arguments"),
+        },
     )
     assert result.returncode == scan_exit
     # "-I" makes the scanner exit 0 when it finds a warning.
