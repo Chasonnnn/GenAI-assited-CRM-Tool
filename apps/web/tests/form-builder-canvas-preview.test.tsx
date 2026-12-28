@@ -49,8 +49,6 @@ describe("FormBuilderCanvasPreview", () => {
         expect(screen.getByRole("region", { name: "Section 2" })).toContainElement(screen.getByLabelText("Notes"))
         expect(screen.getByLabelText("Full Name").closest(".min-w-0")).not.toHaveClass("sm:col-span-2")
         expect(screen.getByLabelText("Notes").closest(".min-w-0")).toHaveClass("sm:col-span-2")
-        expect(screen.queryByRole("button", { name: "Previous" })).not.toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: /next|final page/i })).not.toBeInTheDocument()
     })
 
     it("pairs Yes/No questions in one row and keeps longer choices full width", () => {

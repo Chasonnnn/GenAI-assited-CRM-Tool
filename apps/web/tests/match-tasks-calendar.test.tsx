@@ -212,9 +212,7 @@ describe('MatchTasksCalendar with empty state', () => {
     it('requests the whole match with its record history', () => {
         render(<MatchTasksCalendar matchId="match1" />)
         expect(mockUseTasks).toHaveBeenCalledWith(expect.objectContaining({ match_id: 'match1', include_record_history: true }))
-        expect(requiredAt(mockUseTasks.mock.calls, 0)[0]).not.toHaveProperty('attempt_id')
         expect(mockUseAppointments).toHaveBeenCalledWith(expect.objectContaining({ match_id: 'match1', include_record_history: true }))
-        expect(requiredAt(mockUseAppointments.mock.calls, 0)[0]).not.toHaveProperty('attempt_id')
         expect(requiredAt(mockUseAppointments.mock.calls, 0)[0]).not.toHaveProperty('surrogate_id')
         expect(requiredAt(mockUseAppointments.mock.calls, 0)[0]).not.toHaveProperty('intended_parent_id')
     })

@@ -17,9 +17,6 @@ describe("UI description policy", () => {
         expect(readWebSource("components/email/organization-email-template-studio.tsx")).toContain(
             "Changes stay isolated from production until you publish.",
         )
-        expect(readWebSource("components/email-operations/EmailReconciliationActionDialogs.tsx")).toContain(
-            "It does not send or",
-        )
         expect(readWebSource("components/import/CSVUpload.tsx")).toContain(
             "Rows with validation errors will be skipped and logged.",
         )

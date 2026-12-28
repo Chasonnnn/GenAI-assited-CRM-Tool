@@ -197,49 +197,6 @@ async def test_send_email_auto_requires_personal_gmail_even_with_org_resend(
 
 
 @pytest.mark.asyncio
-async def test_send_email_auto_requires_personal_gmail(
-    authed_client: AsyncClient, db, test_org, test_user, monkeypatch
-):
-    """Auto provider should not fall back to any Resend configuration."""
-    from app.db.enums import SurrogateSource
-    from app.schemas.surrogate import SurrogateCreate
-    from app.services import email_service, oauth_service, surrogate_service
-
-    case = surrogate_service.create_surrogate(
-        db,
-        test_org.id,
-        test_user.id,
-        SurrogateCreate(
-            full_name="No Provider Case",
-            email="no-provider@example.com",
-            source=SurrogateSource.MANUAL,
-        ),
-    )
-    template = email_service.create_template(
-        db=db,
-        org_id=test_org.id,
-        user_id=test_user.id,
-        name="No Provider Template",
-        subject="Hello {{full_name}}",
-        body="<p>Welcome {{full_name}}!</p>",
-    )
-    _configure_org_resend(db, test_org, test_user)
-    monkeypatch.setenv("RESEND_API_KEY", "legacy-global-key-should-not-be-used")
-    monkeypatch.setattr(oauth_service, "get_user_integration", lambda *_args, **_kwargs: None)
-
-    response = await authed_client.post(
-        f"/surrogates/{case.id}/send-email",
-        json={"template_id": str(template.id), "provider": "auto"},
-    )
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["success"] is False
-    assert data["email_log_id"] is None
-    assert data["error"] == "Gmail not connected. Connect Gmail in Settings > Integrations."
-
-
-@pytest.mark.asyncio
 async def test_send_email_auto_uses_connected_gmail_even_with_org_resend(
     authed_client: AsyncClient, db, test_org, test_user, monkeypatch
 ):

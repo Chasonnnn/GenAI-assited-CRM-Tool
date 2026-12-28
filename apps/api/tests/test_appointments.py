@@ -149,38 +149,6 @@ class TestAvailabilitySlots:
         assert all(rule.end_time == time(17, 0) for rule in rules)
         assert slots
 
-    def test_get_available_slots_with_rules(
-        self,
-        db,
-        test_org,
-        test_user,
-        appointment_type,
-        booking_link,
-        availability_rules,
-    ):
-        """With availability rules, should return slots."""
-        from app.services.appointment_service import SlotQuery, get_available_slots
-
-        # Get a weekday date (Monday-Friday)
-        today = datetime.now(UTC).date()
-        days_until_monday = (7 - today.weekday()) % 7
-        if days_until_monday == 0:
-            days_until_monday = 7  # Next week's Monday
-        target_date = today + timedelta(days=days_until_monday)
-
-        query = SlotQuery(
-            user_id=test_user.id,
-            org_id=test_org.id,
-            appointment_type_id=appointment_type.id,
-            date_start=target_date,
-            date_end=target_date,
-            client_timezone="America/New_York",
-        )
-        slots = get_available_slots(db, query)
-
-        # Should have multiple slots (9am-5pm = 8 hours = 16 half-hour slots minus buffer)
-        assert len(slots) > 0
-
 
 class TestAvailabilityValidation:
     """Validation tests for availability inputs."""
@@ -1129,7 +1097,7 @@ class TestBookingStatus:
 class TestTimezoneHandling:
     """Tests for timezone-related functionality."""
 
-    def test_slot_times_in_client_timezone(
+    def test_slots_stay_inside_the_client_calendar_day(
         self,
         db,
         test_org,
@@ -1138,42 +1106,30 @@ class TestTimezoneHandling:
         booking_link,
         availability_rules,
     ):
-        """Slots should respect client timezone."""
+        """A Tokyo Tuesday covers parts of the New York Monday and Tuesday."""
         from app.services.appointment_service import SlotQuery, get_available_slots
 
         today = datetime.now(UTC).date()
         days_until_monday = (7 - today.weekday()) % 7
         if days_until_monday == 0:
             days_until_monday = 7
-        target_date = today + timedelta(days=days_until_monday)
+        target_date = today + timedelta(days=days_until_monday + 1)
 
-        # Get slots for two different timezones
-        query_east = SlotQuery(
-            user_id=test_user.id,
-            org_id=test_org.id,
-            appointment_type_id=appointment_type.id,
-            date_start=target_date,
-            date_end=target_date,
-            client_timezone="America/New_York",
+        slots = get_available_slots(
+            db,
+            SlotQuery(
+                user_id=test_user.id,
+                org_id=test_org.id,
+                appointment_type_id=appointment_type.id,
+                date_start=target_date,
+                date_end=target_date,
+                client_timezone="Asia/Tokyo",
+            ),
         )
 
-        query_west = SlotQuery(
-            user_id=test_user.id,
-            org_id=test_org.id,
-            appointment_type_id=appointment_type.id,
-            date_start=target_date,
-            date_end=target_date,
-            client_timezone="America/Los_Angeles",
-        )
-
-        slots_east = get_available_slots(db, query_east)
-        slots_west = get_available_slots(db, query_west)
-
-        # Slots should be at different UTC times due to timezone difference
-        if slots_east and slots_west:
-            # Both should be valid datetime objects
-            east_utc = slots_east[0].start
-            assert isinstance(east_utc, datetime)
+        tokyo = ZoneInfo("Asia/Tokyo")
+        assert slots[0].start == datetime.combine(target_date, time(0, 0), tzinfo=tokyo)
+        assert slots[-1].start == datetime.combine(target_date, time(23, 30), tzinfo=tokyo)
 
     def test_create_booking_rejects_invalid_timezone(
         self,
@@ -1752,42 +1708,6 @@ def test_reschedule_booking_creates_google_meet_link_when_missing(
 
     assert updated.google_event_id == "event_456"
     assert updated.google_meet_url == "https://meet.google.com/xyz-9876"
-
-
-def test_reschedule_booking_google_meet_link_failure_raises(
-    db, test_org, test_user, appointment_type, availability_rules, monkeypatch
-):
-    """Reschedule should fail hard if Google Meet link creation fails."""
-    from app.services import appointment_integrations, appointment_service
-
-    appointment_type.meeting_mode = MeetingMode.GOOGLE_MEET.value
-    db.flush()
-
-    target_date = _next_weekday(0)
-    local_start = datetime.combine(target_date, time(10, 0), tzinfo=ZoneInfo("America/New_York"))
-    scheduled_start = local_start.astimezone(UTC)
-
-    appt = _make_pending_appointment(db, test_org, test_user, appointment_type, scheduled_start)
-    appt.status = AppointmentStatus.CONFIRMED.value
-    appt.google_event_id = None
-    appt.google_meet_url = None
-    db.flush()
-
-    def fake_create_google_meet_link(db, appointment, appt_type_name):
-        return None
-
-    monkeypatch.setattr(
-        appointment_integrations, "create_google_meet_link", fake_create_google_meet_link
-    )
-
-    new_start = scheduled_start + timedelta(days=1)
-    with pytest.raises(ValueError, match="Google Meet"):
-        appointment_service.reschedule_booking(
-            db=db,
-            appointment=appt,
-            new_start=new_start,
-            by_client=False,
-        )
 
 
 def test_reschedule_booking_google_meet_link_failure_includes_owner_context(

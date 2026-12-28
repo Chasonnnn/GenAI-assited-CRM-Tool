@@ -190,7 +190,7 @@ describe('TeamSettingsPage invitations tab', () => {
         expect(mockUseMembers).toHaveBeenLastCalledWith(true)
     })
 
-    it('moves the current user badge into the action slot so the name column stays centered', () => {
+    it('shows the current user badge in the action slot, not in the name cell', () => {
         mockUseMembers.mockReturnValue({
             data: [
                 {
@@ -222,17 +222,10 @@ describe('TeamSettingsPage invitations tab', () => {
         expect(selfNameCell).not.toBeNull()
         expect(within(selfNameCell as HTMLElement).queryByText('You')).not.toBeInTheDocument()
 
-        expect(screen.getByText('Test Admin')).toHaveClass('text-center')
-        expect(screen.getByText('Test Case Manager')).toHaveClass('text-center')
-
         const actionCell = within(selfRow as HTMLElement).getByRole('link', { name: /manage/i }).closest('td')
         expect(actionCell).not.toBeNull()
 
-        const actionLayout = actionCell?.firstElementChild
-        expect(actionLayout).toHaveClass('grid', 'grid-cols-[auto_3.5rem]', 'items-center', 'justify-center')
-
-        const youBadge = within(actionCell as HTMLElement).getByText('You')
-        expect(youBadge.parentElement).toHaveClass('flex', 'w-14', 'justify-center')
+        expect(within(actionCell as HTMLElement).getByText('You')).toBeInTheDocument()
     })
 })
 

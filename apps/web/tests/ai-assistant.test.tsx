@@ -216,12 +216,10 @@ describe('AIAssistantPage', () => {
         expect(await screen.findByRole("button", { name: /reject action/i })).toBeInTheDocument()
     })
 
-    it('shows global-only mode without raw selector values and records history', async () => {
+    it('shows global-only mode and records history', async () => {
         render(<AIAssistantPage />)
 
         expect(screen.getByText('Global mode')).toBeInTheDocument()
-        expect(screen.queryByText('__global__')).not.toBeInTheDocument()
-        expect(screen.queryByText(/S12345/)).not.toBeInTheDocument()
 
         const input = screen.getByRole('textbox')
         fireEvent.change(input, { target: { value: 'Hello there' } })

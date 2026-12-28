@@ -201,7 +201,7 @@ describe("SurrogateTasksCalendar load states", () => {
         expect(onRetry).toHaveBeenCalledTimes(1)
     })
 
-    it("shows a first-run empty state without helper copy or a second create action", () => {
+    it("shows a first-run empty state with one create action", () => {
         render(
             <SurrogateTasksCalendar
                 surrogateId="s1"
@@ -212,7 +212,6 @@ describe("SurrogateTasksCalendar load states", () => {
         )
 
         expect(screen.getByText("No tasks yet")).toBeInTheDocument()
-        expect(screen.queryByText(/track work for this surrogate/i)).not.toBeInTheDocument()
         expect(screen.getAllByRole("button", { name: /add .*task/i })).toHaveLength(1)
     })
 })

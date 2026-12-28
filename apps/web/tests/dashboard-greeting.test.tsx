@@ -35,7 +35,7 @@ describe("getGreeting", () => {
 
 describe("getFirstName", () => {
     it("takes the first word of the display name", () => {
-        expect(getFirstName("  Haocheng Zhang ")).toBe("Haocheng")
+        expect(getFirstName("  Casey Client ")).toBe("Casey")
         expect(getFirstName("")).toBeNull()
         expect(getFirstName(undefined)).toBeNull()
     })
@@ -53,27 +53,27 @@ describe("DashboardGreeting", () => {
     })
 
     it("greets by time of day on the first visit and records the visit per user", () => {
-        render(<DashboardGreeting userId="user-1" displayName="Haocheng Zhang" />)
+        render(<DashboardGreeting userId="user-1" displayName="Casey Client" />)
 
-        expect(screen.getByText("Good morning, Haocheng")).toBeInTheDocument()
+        expect(screen.getByText("Good morning, Casey")).toBeInTheDocument()
         expect(window.localStorage.getItem("dashboard-last-visit-user-1")).toBe(String(at(9).getTime()))
     })
 
     it("says welcome back after a recent visit and keeps the greeting stable on re-render", () => {
         window.localStorage.setItem("dashboard-last-visit-user-1", String(at(8).getTime()))
 
-        const { rerender } = render(<DashboardGreeting userId="user-1" displayName="Haocheng Zhang" />)
-        rerender(<DashboardGreeting userId="user-1" displayName="Haocheng Zhang" />)
+        const { rerender } = render(<DashboardGreeting userId="user-1" displayName="Casey Client" />)
+        rerender(<DashboardGreeting userId="user-1" displayName="Casey Client" />)
 
-        expect(screen.getByText("Welcome back, Haocheng")).toBeInTheDocument()
+        expect(screen.getByText("Welcome back, Casey")).toBeInTheDocument()
     })
 
     it("does not use another user's last visit", () => {
         window.localStorage.setItem("dashboard-last-visit-user-2", String(at(8).getTime()))
 
-        render(<DashboardGreeting userId="user-1" displayName="Haocheng Zhang" />)
+        render(<DashboardGreeting userId="user-1" displayName="Casey Client" />)
 
-        expect(screen.getByText("Good morning, Haocheng")).toBeInTheDocument()
+        expect(screen.getByText("Good morning, Casey")).toBeInTheDocument()
     })
 
     it("falls back to the time of day when storage is unavailable", () => {

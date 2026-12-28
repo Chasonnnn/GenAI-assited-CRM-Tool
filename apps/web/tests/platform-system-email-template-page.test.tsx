@@ -542,7 +542,6 @@ describe("PlatformSystemEmailTemplatePage", () => {
         render(<PlatformSystemEmailTemplatePage />)
 
         // The only agency is selected by default, so no raw organization id is typed.
-        expect(screen.queryByLabelText("Organization ID")).not.toBeInTheDocument()
         await waitFor(() => expect(screen.getByLabelText("Agency")).toHaveTextContent("Acme Surrogacy"))
         fireEvent.change(screen.getByLabelText("Test email"), {
             target: { value: "qa@example.com" },

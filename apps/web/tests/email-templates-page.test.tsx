@@ -706,7 +706,6 @@ describe("EmailTemplatesPage", () => {
         fireEvent.click(screen.getByRole("button", { name: "Preview" }))
 
         expect(await screen.findByText("Welcome to Test Org")).toBeInTheDocument()
-        expect(screen.queryByText(/ABC Surrogacy/)).not.toBeInTheDocument()
     })
 
     it("clears library preview state when the preview dialog closes", async () => {
@@ -735,7 +734,6 @@ describe("EmailTemplatesPage", () => {
         fireEvent.click(screen.getByRole("button", { name: /Create Org Template/i }))
 
         expect(mockRouterPush).toHaveBeenCalledWith("/automation/email-templates/org/new")
-        expect(screen.queryByRole("heading", { name: "Create Template" })).not.toBeInTheDocument()
     })
 
     it("routes empty-state organization template creation to the Studio", () => {
@@ -747,7 +745,6 @@ describe("EmailTemplatesPage", () => {
         fireEvent.click(createButtons[1]!)
 
         expect(mockRouterPush).toHaveBeenCalledWith("/automation/email-templates/org/new")
-        expect(screen.queryByRole("heading", { name: "Create Template" })).not.toBeInTheDocument()
     })
 
     it("routes organization template editing to the Studio", async () => {
@@ -760,7 +757,6 @@ describe("EmailTemplatesPage", () => {
         expect(mockRouterPush).toHaveBeenCalledWith(
             "/automation/email-templates/org/tpl_org_1",
         )
-        expect(screen.queryByRole("heading", { name: "Edit Template" })).not.toBeInTheDocument()
     })
 
     it("opens an editable organization template from its title", () => {
@@ -789,7 +785,6 @@ describe("EmailTemplatesPage", () => {
         expect(mockRouterPush).toHaveBeenCalledWith(
             "/automation/email-templates/personal/new",
         )
-        expect(screen.queryByRole("heading", { name: "Create Template" })).not.toBeInTheDocument()
     })
 
     it("shows and resumes an unpublished organization draft", () => {
@@ -905,7 +900,6 @@ describe("EmailTemplatesPage", () => {
         expect(mockRouterPush).toHaveBeenCalledWith(
             "/automation/email-templates/personal/tpl_personal_1",
         )
-        expect(screen.queryByRole("heading", { name: "Edit Template" })).not.toBeInTheDocument()
     })
 
     it("shows and resumes an unpublished personal draft", () => {
@@ -1140,7 +1134,6 @@ describe("EmailTemplatesPage", () => {
         mockUseEffectivePermissions.mockReturnValue({ data: { policy_version: 2, permissions: ["view_email_templates"] } })
         render(<EmailTemplatesPage />)
         expect(screen.getByRole("button", { name: "Create Template" })).toBeDisabled()
-        expect(screen.queryByRole("button", { name: "Create Your First Template" })).not.toBeInTheDocument()
     })
 
     it("disables copying platform templates to the organization for personal-only Intake access", async () => {

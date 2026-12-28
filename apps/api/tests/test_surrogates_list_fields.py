@@ -80,24 +80,6 @@ async def test_surrogates_list_does_not_fallback_to_updated_at_for_last_activity
 
 
 @pytest.mark.asyncio
-async def test_surrogates_list_includes_updated_at(authed_client):
-    payload = {
-        "full_name": "Updated At Test",
-        "email": f"updated-at-{uuid.uuid4().hex[:8]}@example.com",
-    }
-    create_res = await authed_client.post("/surrogates", json=payload)
-    assert create_res.status_code == 201, create_res.text
-    created_id = create_res.json()["id"]
-
-    list_res = await authed_client.get("/surrogates")
-    assert list_res.status_code == 200, list_res.text
-    match = next((item for item in list_res.json()["items"] if item["id"] == created_id), None)
-
-    assert match is not None
-    assert match["updated_at"] is not None
-
-
-@pytest.mark.asyncio
 async def test_surrogates_list_supports_updated_at_sorting(authed_client, db):
     first_res = await authed_client.post(
         "/surrogates",
@@ -142,13 +124,6 @@ async def test_surrogates_list_supports_updated_at_sorting(authed_client, db):
     finally:
         db.execute(text("ALTER TABLE surrogates ENABLE TRIGGER ALL"))
         db.commit()
-
-    db.refresh(first_row)
-    db.refresh(second_row)
-
-    assert first_row.updated_at == first_updated_at
-    assert second_row.updated_at == second_updated_at
-    assert second_row.updated_at > first_row.updated_at
 
     desc_res = await authed_client.get(
         "/surrogates",

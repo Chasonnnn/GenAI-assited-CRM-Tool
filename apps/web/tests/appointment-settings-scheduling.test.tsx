@@ -158,7 +158,6 @@ describe("AppointmentSettings scheduling fixes", () => {
         render(<AppointmentSettings />)
 
         expect(screen.getByRole("button", { name: "Preview booking page" })).toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: "Preview Booking Page" })).not.toBeInTheDocument()
     })
 
     it("shows a neutral empty state with a create action for appointment types", () => {

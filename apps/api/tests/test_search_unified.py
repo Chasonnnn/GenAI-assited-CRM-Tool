@@ -60,10 +60,8 @@ def test_global_search_applies_branch_limits_without_wrapper_subqueries(
         offset=0,
     )
 
-    assert captured_statements
     sql = next(
         str(statement).upper() for statement in captured_statements if "UNION ALL" in str(statement)
     )
-    assert "UNION ALL" in sql
     assert sql.count("LIMIT") >= 2
     assert "CAST(ANON_" not in sql

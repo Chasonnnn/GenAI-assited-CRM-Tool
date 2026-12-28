@@ -458,7 +458,6 @@ class TestWorkflowValidation:
         )
         result = validate_workflow(db, test_org.id, workflow)
         assert result.valid
-        assert not any("Template ID does not exist" in e for e in result.errors)
 
     def test_validate_org_scope_rejects_personal_template(self, db, test_org, test_user):
         """Org workflows should not use personal templates."""

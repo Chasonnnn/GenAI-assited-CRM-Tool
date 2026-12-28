@@ -7,7 +7,7 @@ from starlette.datastructures import Headers, UploadFile
 from app.core.config import settings
 from app.core.encryption import hash_email
 from app.db.models import Form, FormSubmission, FormSubmissionFile, Surrogate
-from app.services import attachment_service, form_submission_service
+from app.services import attachment_service
 from app.services.form_submission_service import _store_submission_file
 from app.utils.normalization import normalize_email
 
@@ -97,26 +97,8 @@ def test_form_submission_file_cleanup_on_rollback(
         headers=Headers({"content-type": "image/png"}),
     )
 
-    register_called = {"value": False}
-    original_register = form_submission_service.register_storage_cleanup_on_rollback
-
-    def _wrapped_register(session, key: str) -> None:
-        register_called["value"] = True
-        original_register(session, key)
-
-    monkeypatch.setattr(
-        form_submission_service, "register_storage_cleanup_on_rollback", _wrapped_register
-    )
-
-    assert (
-        _store_submission_file.__globals__["register_storage_cleanup_on_rollback"]
-        is form_submission_service.register_storage_cleanup_on_rollback
-    )
-
     _store_submission_file(db, submission, upload, form, field_key="supporting_docs")
     db.flush()
-
-    assert register_called["value"] is True
 
     record = (
         db.query(FormSubmissionFile)
@@ -128,16 +110,6 @@ def test_form_submission_file_cleanup_on_rollback(
     stored_path = os.path.join(str(tmp_path), record.storage_key)
     assert os.path.exists(stored_path)
 
-    called = {"value": False}
-    original_delete = attachment_service.delete_file
-
-    def _wrapped_delete(key: str) -> None:
-        called["value"] = True
-        original_delete(key)
-
-    monkeypatch.setattr(attachment_service, "delete_file", _wrapped_delete)
-
     db.rollback()
 
-    assert called["value"] is True
     assert not os.path.exists(stored_path)

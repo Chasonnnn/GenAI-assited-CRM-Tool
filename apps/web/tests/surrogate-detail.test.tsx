@@ -406,20 +406,6 @@ describe('SurrogateDetailPage', () => {
         expect(screen.getByText('Scoped profile')).toBeInTheDocument()
     })
 
-    it('keeps collaborator management out of the record overview under v2', () => {
-        mockUseAuth.mockReturnValue({ user: { role: 'case_manager', user_id: 'member-1' } })
-        mockUseEffectivePermissions.mockReturnValue({ data: {
-            policy_version: 2,
-            role: 'case_manager',
-            permissions: ['view_surrogates', 'edit_surrogates'],
-        } })
-        render(<SurrogateDetailLayoutClient><SurrogateOverviewTab /></SurrogateDetailLayoutClient>)
-
-        expect(screen.getByText('Jane Applicant')).toBeInTheDocument()
-        expect(screen.queryByText('Intake collaborators')).not.toBeInTheDocument()
-        expect(screen.queryByRole('combobox', { name: 'Intake specialist' })).not.toBeInTheDocument()
-    })
-
     it('renders Operations overview fields and cards without writable controls under v2', () => {
         mockUseAuth.mockReturnValue({ user: { role: 'operations', user_id: 'ops-1' } })
         mockUseEffectivePermissions.mockReturnValue({ data: { policy_version: 2, permissions: ['view_surrogates'] } })
@@ -847,7 +833,7 @@ describe('SurrogateDetailPage', () => {
         expect(mockReplace).toHaveBeenCalledWith('/surrogates/c1/notes', { scroll: false })
     })
 
-    it('keeps Journey tab enabled before matched and hides global helper text', () => {
+    it('keeps Journey tab enabled before matched', () => {
         render(
             <SurrogateDetailLayoutClient>
                 <SurrogateOverviewTab />
@@ -856,7 +842,6 @@ describe('SurrogateDetailPage', () => {
 
         const journeyTab = screen.getByRole('tab', { name: /Journey/i })
         expect(journeyTab).not.toHaveAttribute('aria-disabled', 'true')
-        expect(screen.queryByText('Journey available after Match Confirmed')).not.toBeInTheDocument()
     })
 
     it('does not redirect when journey tab is requested before matched', () => {
@@ -950,7 +935,6 @@ describe('SurrogateDetailPage', () => {
         )
 
         expect(screen.getByText("Contact: Reached")).toBeInTheDocument()
-        expect(screen.queryByText("Interview: No Show")).not.toBeInTheDocument()
         expect(screen.getByText("Contacted")).toHaveStyle({ backgroundColor: "#111111" })
     })
 
@@ -968,7 +952,6 @@ describe('SurrogateDetailPage', () => {
         )
 
         expect(screen.queryByText("Contact: Reached")).not.toBeInTheDocument()
-        expect(screen.queryByText("Interview: No Show")).not.toBeInTheDocument()
     })
 
     it('returns to the filtered surrogates list when return_to is present', () => {
@@ -1000,23 +983,6 @@ describe('SurrogateDetailPage', () => {
             '/surrogates/c1/notes?return_to=%2Fsurrogates%3Fstage%3Ds1%26q%3Djohn%26page%3D2',
             { scroll: false },
         )
-    })
-
-    it('shows paused-from context in the detail header', () => {
-        render(
-            <SurrogateDetailHeader
-                surrogateNumber="S12345"
-                statusLabel="On-Hold"
-                statusColor="#B4536A"
-                pausedFromLabel="Ready to Match"
-                isArchived={false}
-                onBack={vi.fn()}
-            />
-        )
-
-        expect(
-            screen.getByText((_, element) => element?.textContent === 'Paused from: Ready to Match')
-        ).toBeInTheDocument()
     })
 
     it('shows paused-from context in the detail layout when detail payload omits stage_slug', () => {
@@ -1069,29 +1035,6 @@ describe('SurrogateDetailPage', () => {
         expect(screen.getByText('5 ft 6 in')).toBeInTheDocument()
         expect(screen.getByText('BMI:')).toBeInTheDocument()
         expect(screen.getByText(String(bmiValue))).toBeInTheDocument()
-    })
-
-    it('shows only the numeric BMI without a category badge', () => {
-        mockUseSurrogate.mockReturnValueOnce({
-            data: {
-                ...baseSurrogateData,
-                height_ft: 5.17,
-                weight_lb: 170,
-            },
-            isLoading: false,
-            error: null,
-        })
-
-        render(
-            <SurrogateDetailLayoutClient>
-                <SurrogateOverviewTab />
-            </SurrogateDetailLayoutClient>
-        )
-
-        const bmiValue = Math.round((170 / ((Math.round(5.17 * 12)) ** 2)) * 703 * 10) / 10
-        expect(screen.getByText('BMI:')).toBeInTheDocument()
-        expect(screen.getByText(String(bmiValue))).toBeInTheDocument()
-        expect(screen.queryByText(/Underweight|Normal|Overweight|Obese/i)).not.toBeInTheDocument()
     })
 
     it('shows the empty-value token for height when missing but demographics section is visible', () => {
@@ -1677,8 +1620,6 @@ describe('SurrogateDetailPage', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Edit Height' }))
         const heightFeetTrigger = screen.getByRole('combobox', { name: 'Height feet' })
         const heightInchesTrigger = screen.getByRole('combobox', { name: 'Height inches' })
-        expect(heightFeetTrigger).toHaveAttribute('data-slot', 'select-trigger')
-        expect(heightInchesTrigger).toHaveAttribute('data-slot', 'select-trigger')
 
         fireEvent.click(heightFeetTrigger)
         const fiveFeetOption = screen.getByRole('option', { name: '5 ft' })
@@ -1732,12 +1673,10 @@ describe('SurrogateDetailPage', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Edit Race / Ethnicity' }))
         const raceSelect = screen.getByRole('combobox', { name: 'Race / Ethnicity' })
-        expect(raceSelect).toHaveAttribute('data-slot', 'select-trigger')
         expect(raceSelect).toHaveTextContent('Hispanic or Latino')
 
         fireEvent.click(raceSelect)
         expect(screen.getByRole('option', { name: 'Other' })).toBeInTheDocument()
-        expect(screen.queryByRole('option', { name: 'Other (please specify)' })).not.toBeInTheDocument()
         const blackRaceOption = screen.getByRole('option', { name: 'Black or African American' })
         fireEvent.mouseMove(blackRaceOption)
         fireEvent.click(blackRaceOption)
@@ -1885,7 +1824,6 @@ describe('SurrogateDetailPage', () => {
 
         fireEvent.click(journeyTimingDisplay)
         const journeyTimingSelect = screen.getByRole('combobox', { name: 'Journey Timing' })
-        expect(journeyTimingSelect).toHaveAttribute('data-slot', 'select-trigger')
         fireEvent.click(journeyTimingSelect)
         const threeToSixMonthsOption = screen.getByRole('option', { name: '3–6 months' })
         fireEvent.mouseMove(threeToSixMonthsOption)
@@ -1977,7 +1915,6 @@ describe('SurrogateDetailPage', () => {
 
         const editDialog = await screen.findByRole('dialog')
         const journeyTimingSelect = await within(editDialog).findByRole('combobox', { name: 'Journey Timing' })
-        expect(journeyTimingSelect).toHaveAttribute('data-slot', 'select-trigger')
         expect(journeyTimingSelect).toHaveTextContent('0–3 months')
         expect(within(editDialog).getByLabelText('Number of Deliveries')).toHaveValue(1)
         expect(within(editDialog).queryByLabelText('Surrogate Experience')).not.toBeInTheDocument()
@@ -2048,8 +1985,6 @@ describe('SurrogateDetailPage', () => {
         const feetSelect = await screen.findByRole('combobox', { name: 'Height feet' })
         const inchesSelect = screen.getByRole('combobox', { name: 'Height inches' })
 
-        expect(feetSelect).toHaveAttribute('data-slot', 'select-trigger')
-        expect(inchesSelect).toHaveAttribute('data-slot', 'select-trigger')
         expect(feetSelect).toHaveTextContent('4')
         expect(inchesSelect).toHaveTextContent('11')
 

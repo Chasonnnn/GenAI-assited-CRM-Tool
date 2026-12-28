@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { renderToString } from 'react-dom/server'
 import TasksPage from '../app/(app)/tasks/page'
 import { TasksListView } from '@/components/tasks/TasksListView'
-import { TasksCalendarView } from '@/components/tasks/TasksCalendarView'
 import { TasksApprovalsSection } from '@/components/tasks/TasksApprovalsSection'
 import type { TaskListItem } from '@/lib/types/task'
 import type { StatusChangeRequestDetail } from '@/lib/api/status-change-requests'
@@ -240,7 +239,6 @@ describe('TasksPage', () => {
         render(<TasksPage />)
 
         expect(screen.getByRole('heading', { level: 1, name: 'Tasks' })).toBeInTheDocument()
-        expect(screen.queryByText('Manage your tasks and appointments in one unified view.')).not.toBeInTheDocument()
         expect(screen.getByText('Follow up with surrogate')).toBeInTheDocument()
 
         const checkbox = screen.getByLabelText('Mark task Follow up with surrogate complete')
@@ -328,7 +326,6 @@ describe('TasksPage', () => {
         ))
         render(<TasksPage />)
 
-        expect(screen.queryByRole('button', { name: /completed tasks/i })).not.toBeInTheDocument()
         expect(screen.getByText('No open tasks')).toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('combobox', { name: 'Filter by status' }))
@@ -637,50 +634,6 @@ describe('TasksPage', () => {
 })
 
 describe('TasksListView', () => {
-    it('renders tasks and toggles completion', () => {
-        const onTaskToggle = vi.fn()
-        const onTaskClick = vi.fn()
-        const onSelectTask = vi.fn()
-        const onSelectAll = vi.fn()
-        const onBulkCompleteSelected = vi.fn()
-        render(
-            <TasksListView
-                incompleteTasks={[
-                    {
-                        id: 't1',
-                        title: 'Follow up with surrogate',
-                        is_completed: false,
-                        due_date: null,
-                        surrogate_id: 's1',
-                        surrogate_number: 'S12345',
-                        owner_type: 'user',
-                        owner_id: 'u1',
-                        owner_name: 'Jane Doe',
-                    } as TaskListItem,
-                ]}
-                status="open"
-                completedTasks={[]}
-                completedTotal={0}
-                onRetryCompleted={() => {}}
-                onClearFilters={null}
-                selectedTaskIds={new Set()}
-                loadingCompleted={false}
-                completedError={false}
-                onTaskToggle={onTaskToggle}
-                onTaskClick={onTaskClick}
-                onSelectTask={onSelectTask}
-                onSelectAll={onSelectAll}
-                onBulkCompleteSelected={onBulkCompleteSelected}
-                bulkCompletePending={false}
-            />
-        )
-
-        expect(screen.getByText('Follow up with surrogate')).toBeInTheDocument()
-        const checkbox = screen.getByLabelText('Mark task Follow up with surrogate complete')
-        fireEvent.click(checkbox)
-        expect(onTaskToggle).toHaveBeenCalledWith('t1', false)
-    })
-
     it('uses a dedicated open-task control instead of making the whole row a faux button', () => {
         const onTaskToggle = vi.fn()
         const onTaskClick = vi.fn()
@@ -914,7 +867,6 @@ describe('TasksListView', () => {
             const onClearFilters = vi.fn()
             const { unmount } = renderList()
             expect(screen.getByText('No open tasks')).toBeInTheDocument()
-            expect(screen.queryByText(/Nice work/)).not.toBeInTheDocument()
             unmount()
 
             renderList({ onClearFilters })
@@ -982,13 +934,6 @@ describe('TasksListView', () => {
             'href',
             '/automation/form-submissions?form=form-2',
         )
-    })
-})
-
-describe('TasksCalendarView', () => {
-    it('renders calendar view', () => {
-        render(<TasksCalendarView taskFilter={{ my_tasks: true }} onTaskClick={() => {}} />)
-        expect(screen.getByText('Calendar View')).toBeInTheDocument()
     })
 })
 

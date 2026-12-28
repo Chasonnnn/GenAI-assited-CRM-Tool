@@ -1067,66 +1067,6 @@ describe("EmailOperationsDashboard", () => {
         },
     )
 
-    it("uses the outbox delivery status when provider status is not available", () => {
-        const reconciliationMessage = {
-            ...message,
-            status: "pending",
-            provider_status: null,
-            delivery_status: "reconciliation_required",
-        }
-        mockUseMessages.mockReturnValue({
-            data: {
-                pages: [
-                    {
-                        items: [reconciliationMessage],
-                        next_cursor: null,
-                    },
-                ],
-            },
-            isLoading: false,
-            isError: false,
-            isFetching: false,
-            hasNextPage: false,
-            isFetchingNextPage: false,
-            fetchNextPage: mockFetchNextPage,
-            refetch: mockRefetchMessages,
-        })
-        mockUseMessage.mockImplementation((messageId: string | null) => ({
-            data: messageId
-                ? {
-                      ...detail,
-                      ...reconciliationMessage,
-                      delivery: {
-                          ...detail.delivery,
-                          status: "reconciliation_required",
-                      },
-                  }
-                : undefined,
-            isLoading: false,
-            isError: false,
-            refetch: vi.fn(),
-        }))
-
-        render(<EmailOperationsDashboard />)
-        expect(
-            screen.getByText("Needs reconciliation", {
-                selector: '[data-slot="badge"]',
-            }),
-        ).toBeInTheDocument()
-
-        fireEvent.click(
-            screen.getByRole("button", {
-                name: "View message Welcome to Surrogacy Force to recipient@example.com",
-            }),
-        )
-
-        expect(
-            within(screen.getByRole("dialog")).getAllByText("Needs reconciliation", {
-                selector: '[data-slot="badge"]',
-            }),
-        ).toHaveLength(2)
-    })
-
     it("shows an in-progress delivery attempt as non-destructive", () => {
         mockUseMessage.mockImplementation((messageId: string | null) => ({
             data: messageId

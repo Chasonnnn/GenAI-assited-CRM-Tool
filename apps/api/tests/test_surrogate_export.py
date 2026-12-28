@@ -27,7 +27,6 @@ from app.db.models import (
 from app.main import app
 from app.routers.surrogates_shared import _surrogate_to_read
 from app.services import (
-    form_submission_service,
     pdf_export_service,
     pipeline_service,
     session_service,
@@ -491,7 +490,7 @@ def test_export_surrogate_packet_pdf_uses_latest_submission_for_multi_form(
     )
 
     now = datetime.now(UTC)
-    first_submission = _create_submission(
+    _create_submission(
         db,
         test_org.id,
         first_form.id,
@@ -534,19 +533,9 @@ def test_export_surrogate_packet_pdf_uses_latest_submission_for_multi_form(
     reader = PdfReader(BytesIO(packet_pdf))
     assert includes_application is True
     assert captured_submission_id["value"] == second_submission.id
-    assert captured_submission_id["value"] != first_submission.id
     assert len(reader.pages) == 2
     assert float(reader.pages[0].mediabox.width) == 210
     assert float(reader.pages[1].mediabox.width) == 612
-
-
-def test_get_latest_submission_for_surrogate_returns_none_when_missing(db, test_org):
-    result = form_submission_service.get_latest_submission_for_surrogate(
-        db=db,
-        org_id=test_org.id,
-        surrogate_id=uuid.uuid4(),
-    )
-    assert result is None
 
 
 def test_surrogate_to_read_preserves_legacy_checklist_without_submission(

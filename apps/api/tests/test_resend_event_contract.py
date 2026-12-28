@@ -26,5 +26,3 @@ def test_outbound_readiness_events_are_supported_and_sanitized():
     assert RESEND_OUTBOUND_READINESS_EVENT_TYPES == outbound_readiness_events
     assert outbound_readiness_events <= RESEND_RECONCILABLE_EVENT_TYPES
     assert outbound_readiness_events <= RESEND_SANITIZED_WEBHOOK_EVENT_TYPES
-    assert "email.scheduled" not in RESEND_OUTBOUND_READINESS_EVENT_TYPES
-    assert "email.received" not in RESEND_OUTBOUND_READINESS_EVENT_TYPES

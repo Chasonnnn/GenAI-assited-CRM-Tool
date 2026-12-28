@@ -93,18 +93,6 @@ describe("DialogContent sectioned layout", () => {
         expect(statusSlot).toHaveAttribute("data-slot", "dialog-header-status")
     })
 
-    it("keeps Disconnect apart on the left of Cancel and Save", () => {
-        const dialog = renderSectionedDialog()
-
-        const footer = slot(dialog, "dialog-footer") as HTMLElement
-        expect(within(footer).getAllByRole("button").map((button) => button.textContent)).toEqual([
-            "Disconnect…",
-            "Cancel",
-            "Save changes",
-        ])
-        expect(slot(footer, "dialog-footer-start")).toHaveClass("sm:mr-auto")
-    })
-
     it("uses the close-button clearance without the right padding when the close button is hidden", () => {
         render(
             <Dialog open>

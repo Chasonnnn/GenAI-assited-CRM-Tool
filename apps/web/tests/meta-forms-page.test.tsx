@@ -124,13 +124,12 @@ describe("MetaFormsPage", () => {
         expect(within(zapierRow).getByText("Egg donor")).toBeInTheDocument()
     })
 
-    it("shows the empty state without helper copy when no forms are synced", () => {
+    it("shows the empty state when no forms are synced", () => {
         mockUseMetaForms.mockReturnValue({ data: [], isLoading: false, isError: false })
 
         render(<MetaFormsPage />)
 
         expect(screen.getByText("No lead forms")).toBeInTheDocument()
-        expect(screen.queryByText(/Click Sync forms/)).not.toBeInTheDocument()
         expect(screen.getAllByRole("button", { name: /Sync forms/ })).toHaveLength(1)
     })
 

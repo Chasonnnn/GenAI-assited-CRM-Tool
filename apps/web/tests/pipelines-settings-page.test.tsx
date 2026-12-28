@@ -781,7 +781,7 @@ describe("PipelinesSettingsPage", () => {
         expect(within(sheet).getByText("Initial version")).toBeInTheDocument()
     })
 
-    it("shows a version history load error instead of a role message", async () => {
+    it("shows a version history load error", async () => {
         mockUsePipelineVersions.mockReturnValue({
             data: undefined,
             isLoading: false,
@@ -796,7 +796,6 @@ describe("PipelinesSettingsPage", () => {
 
         const sheet = await screen.findByRole("dialog", { name: "Version history" })
         expect(within(sheet).getByText("Couldn't load version history")).toBeInTheDocument()
-        expect(within(sheet).queryByText(/requires developer role/i)).not.toBeInTheDocument()
     })
 
     it("shows the denied state and loads nothing without manage_pipelines", () => {

@@ -77,7 +77,7 @@ describe("Ops agencies data loading", () => {
         mockPush.mockReset()
     })
 
-    it("labels plan and status without a header count", async () => {
+    it("labels plan and status", async () => {
         mockListOrganizations.mockResolvedValue({
             items: [{ ...org("one", "Agency One"), subscription_status: "past_due", subscription_plan: "professional" }],
             total: 1,
@@ -86,7 +86,6 @@ describe("Ops agencies data loading", () => {
         renderAgenciesPage()
 
         expect(await screen.findByText("Agency One")).toBeInTheDocument()
-        expect(document.querySelector('[data-slot="page-header-count"]')).toBeNull()
         expect(mockGetPlatformStats).not.toHaveBeenCalled()
         expect(screen.getByRole("heading", { level: 1, name: "Agencies" })).toBeInTheDocument()
         expect(screen.getByText("Past due")).toBeInTheDocument()

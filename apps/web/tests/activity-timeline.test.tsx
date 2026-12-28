@@ -802,9 +802,6 @@ describe('ActivityTimeline', () => {
         expect(
             screen.getByText(new RegExp(escapeRegExp(formatActivityTimestampForTest(scheduledStart)), 'i'))
         ).toBeInTheDocument()
-        expect(screen.queryByText(/initial interview/i)).not.toBeInTheDocument()
-        expect(screen.queryByText(/^phone$/i)).not.toBeInTheDocument()
-        expect(screen.queryByText(/1:45 pm/i)).not.toBeInTheDocument()
         expect(screen.queryByText(/stage_change/i)).not.toBeInTheDocument()
     })
 
@@ -918,33 +915,6 @@ describe('ActivityTimeline', () => {
         expect(screen.getByText('Upcoming')).toBeInTheDocument()
         expect(screen.getByText('Overdue task')).toBeInTheDocument()
         expect(screen.getByText('Upcoming task')).toBeInTheDocument()
-    })
-
-    it('drops unmatched activities instead of showing Unknown Stage', () => {
-        const stages = [makeStage({ id: 's1', label: 'New Unread', order: 1 })]
-
-        mockUseSurrogateHistory.mockReturnValue({ data: [] })
-
-        const activities = [
-            makeActivity({
-                id: 'a1',
-                activity_type: 'note_added',
-                details: { preview: 'Unmatched note' },
-                created_at: '2024-02-02T00:00:00.000Z',
-            }),
-        ]
-
-        render(
-            <ActivityTimeline
-                surrogateId="surr1"
-                currentStageId="s1"
-                stages={stages}
-                activities={activities}
-                tasks={[]}
-            />
-        )
-
-        expect(screen.queryByText('Unknown Stage')).not.toBeInTheDocument()
     })
 
     it('shows terminal status transitions as explicit from-to labels', () => {

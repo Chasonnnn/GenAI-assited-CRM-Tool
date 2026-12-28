@@ -95,8 +95,6 @@ describe("OpsDashboard", () => {
         expect(createLinks[0]).toHaveAttribute("href", "/ops/agencies/new")
         expect(screen.getByRole("link", { name: /Agencies\s*3/ })).toHaveAttribute("href", "/ops/agencies")
         expect(screen.getByRole("link", { name: /Open Alerts\s*1/ })).toHaveAttribute("href", "/ops/alerts")
-        expect(screen.queryByRole("link", { name: "View All Agencies" })).not.toBeInTheDocument()
-        expect(screen.queryByRole("link", { name: "Alert Inbox" })).not.toBeInTheDocument()
 
         expect(await screen.findByText("Agency One · Critical")).toBeInTheDocument()
         expect(screen.getByText("Open")).toBeInTheDocument()

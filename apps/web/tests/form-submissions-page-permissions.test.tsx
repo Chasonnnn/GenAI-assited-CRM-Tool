@@ -110,7 +110,6 @@ describe("standalone form submission access", () => {
         expect(screen.getByRole("combobox", { name: "Form" })).toHaveTextContent("Applicant intake")
         expect(screen.queryByText("Ambiguous Match Queue")).not.toBeInTheDocument()
         expect(screen.queryByText("Lead Promotion Queue")).not.toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: "Open Approval Queue" })).not.toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Keep As Lead" })).not.toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Actions" })).not.toBeInTheDocument()
         expect(mocks.candidates).toHaveBeenLastCalledWith(null)

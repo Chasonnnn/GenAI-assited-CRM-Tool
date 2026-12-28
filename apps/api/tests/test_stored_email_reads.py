@@ -3,7 +3,6 @@
 import uuid
 
 import pytest
-from email_validator import EmailNotValidError, validate_email
 
 from app.db.models import Donor, Surrogate
 from tests.test_donors import _client_for_org, _create_donor
@@ -14,12 +13,6 @@ BIDI_BREAKING = "partner@1.\u05d0\u05d1.com"
 # Longer than 253 characters before IDNA encoding (NFD accents compose to fewer characters).
 OVERLONG_DOMAIN = "partner@" + ".".join(["e\u0301" * 25] * 5) + ".com"
 STORED = pytest.mark.parametrize("stored", [BIDI_BREAKING, OVERLONG_DOMAIN], ids=["bidi", "long"])
-
-
-@STORED
-def test_current_validator_rejects_the_stored_values(stored):
-    with pytest.raises(EmailNotValidError):
-        validate_email(stored, check_deliverability=False)
 
 
 @STORED

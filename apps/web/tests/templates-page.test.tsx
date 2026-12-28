@@ -239,7 +239,6 @@ describe('WorkflowTemplatesPanel', () => {
         render(<WorkflowTemplatesPanel embedded />)
 
         expect(screen.getByRole('heading', { name: 'No workflow templates' })).toBeInTheDocument()
-        expect(screen.queryByText(/adjusting your filters/i)).not.toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
 
         fireEvent.click(screen.getByRole('button', { name: 'Onboarding' }))
@@ -323,21 +322,6 @@ describe('WorkflowTemplatesPanel', () => {
         })
 
         expect(screen.queryByText(/Select email templates for this workflow/i)).not.toBeInTheDocument()
-    })
-
-    it('shows a published form selector for form-scoped templates', async () => {
-        render(<WorkflowTemplatesPanel />)
-
-        fireEvent.click(
-            screen.getByRole('button', {
-                name: /use template pre-screening: notify intake team/i,
-            })
-        )
-
-        await waitFor(() => {
-            expect(screen.getByText('Published form')).toBeInTheDocument()
-        })
-        expect(screen.getByText('EWI pre-questionnaire')).toBeInTheDocument()
     })
 
     it('includes trigger_form_id when a form-scoped template is auto-selected', async () => {

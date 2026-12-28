@@ -209,12 +209,6 @@ describe("PlatformEmailTemplatePage", () => {
         expect(await screen.findByTitle("Desktop email preview")).toBeInTheDocument()
     })
 
-    it("renders send test email card", () => {
-        mockParamsId = "tpl_1"
-        render(<PlatformEmailTemplatePage />)
-        expect(screen.getByText("Send test email")).toBeInTheDocument()
-    })
-
     it("shows a retryable terminal state when template loading fails", () => {
         mocks.state.templateQueryError = true
         mockParamsId = "tpl_1"

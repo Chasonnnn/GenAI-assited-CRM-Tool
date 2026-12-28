@@ -41,7 +41,6 @@ async def test_platform_get_system_email_template_creates_default(
     assert "{{org_name}}" in data["subject"]
     assert "invite_url" in body
     assert "Accept Invitation" in body
-    assert "background-color:#f5f5f7" in body.replace(" ", "")
     assert "{{inviter_text}}" not in body
     assert "You've been invited to join" in body
     assert "as <strong>{{role_title}}</strong>." in body

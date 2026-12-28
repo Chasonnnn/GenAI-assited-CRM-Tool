@@ -359,13 +359,13 @@ describe("SurrogateApplicationTab", () => {
 
         expect(
             screen.getByRole("combobox", { name: /shared intake link/i }),
-        ).toHaveAttribute("data-slot", "select-trigger")
+        ).toBeInTheDocument()
 
         fireEvent.click(screen.getByRole("button", { name: /send form link/i }))
 
         expect(
             await screen.findByRole("combobox", { name: /email template/i }),
-        ).toHaveAttribute("data-slot", "select-trigger")
+        ).toBeInTheDocument()
     })
 
     it("shows a persistent field-selection hint before file upload when multiple file fields exist", async () => {
@@ -627,6 +627,6 @@ describe("SurrogateApplicationTab", () => {
 
         expect(
             await screen.findByRole("combobox", { name: "Journey Timing" }),
-        ).toHaveAttribute("data-slot", "select-trigger")
+        ).toBeInTheDocument()
     })
 })

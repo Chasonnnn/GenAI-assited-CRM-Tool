@@ -87,7 +87,7 @@ describe("UnassignedSurrogatesPage", () => {
             )
         }
 
-        it("renders the shared page header without a count or subtitle", () => {
+        it("renders the shared page header", () => {
             mocks.useUnassignedQueue.mockReturnValue({
                 data: {
                     items: [
@@ -111,11 +111,9 @@ describe("UnassignedSurrogatesPage", () => {
                 refetch: vi.fn(),
             })
 
-            const { container } = renderPage()
+            renderPage()
 
             expect(screen.getByRole("heading", { level: 1, name: "Unassigned Queue" })).toBeInTheDocument()
-            expect(container.querySelector('[data-slot="page-header-count"]')).toBeNull()
-            expect(screen.queryByText("Claim a surrogate to start working the case.")).not.toBeInTheDocument()
             expect(screen.getByText("#S10152")).toBeInTheDocument()
             expect(screen.getByText("Agency")).toBeInTheDocument()
             expect(screen.queryByText("agency")).not.toBeInTheDocument()

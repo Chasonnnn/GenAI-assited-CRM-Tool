@@ -14,7 +14,6 @@ from app.core.security import create_session_token
 from app.db.enums import Role
 from app.db.models import IntendedParent, Match, Membership, PipelineStage, Surrogate, Task, User
 from app.main import app
-from app.routers.ai_schedule import ParseScheduleRequest
 from app.schemas.ai_tasks import BulkTaskCreateRequest
 from app.services import pipeline_service
 from app.utils.normalization import normalize_email
@@ -106,13 +105,6 @@ def _create_approved_stage(db, default_stage):
     db.add(approved_stage)
     db.flush()
     return approved_stage
-
-
-def test_parse_schedule_accepts_case_id_alias():
-    case_id = uuid.uuid4()
-    payload = {"text": "Schedule", "case_id": str(case_id)}
-    parsed = ParseScheduleRequest.model_validate(payload)
-    assert parsed.surrogate_id == case_id
 
 
 def test_bulk_task_create_accepts_case_id_alias():

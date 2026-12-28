@@ -92,6 +92,10 @@ async def test_import_reject_requires_reason(authed_client: AsyncClient):
     submit = await authed_client.post(f"/surrogates/import/{import_id}/submit")
     assert submit.status_code == 200, submit.text
 
+    for body in ({}, {"reason": ""}):
+        missing = await authed_client.post(f"/surrogates/import/{import_id}/reject", json=body)
+        assert missing.status_code == 422, missing.text
+
     reject = await authed_client.post(
         f"/surrogates/import/{import_id}/reject",
         json={"reason": "Invalid mapping"},

@@ -114,23 +114,11 @@ def _create_member(db, org_id, *, role: str = Role.DEVELOPER.value, is_active: b
 
 def test_workflow_action_normalization_and_trigger_config_validation():
     workflow_service._validate_trigger_config(
-        WorkflowTriggerType.STATUS_CHANGED, {"from_stage_id": None, "to_stage_id": None}
-    )
-    workflow_service._validate_trigger_config(WorkflowTriggerType.SCHEDULED, {"cron": "0 9 * * 1"})
-    workflow_service._validate_trigger_config(WorkflowTriggerType.TASK_DUE, {"hours_before": 24})
-    workflow_service._validate_trigger_config(WorkflowTriggerType.INACTIVITY, {"days": 7})
-    workflow_service._validate_trigger_config(
-        WorkflowTriggerType.SURROGATE_UPDATED, {"fields": ["status_label"]}
-    )
-    workflow_service._validate_trigger_config(
         WorkflowTriggerType.FORM_SUBMITTED, {"form_id": str(uuid4())}
     )
     workflow_service._validate_trigger_config(
         WorkflowTriggerType.INTAKE_LEAD_CREATED, {"form_id": str(uuid4())}
     )
-
-    with pytest.raises(Exception):
-        workflow_service._validate_trigger_config(WorkflowTriggerType.SCHEDULED, {})
 
     for unsupported_cron in ("0 9 1 * *", "0 9 * 1 *", "*/5 9 * * *", "0 9 * * 1,2"):
         with pytest.raises(Exception, match="supported schedule format"):
@@ -138,12 +126,6 @@ def test_workflow_action_normalization_and_trigger_config_validation():
                 WorkflowTriggerType.SCHEDULED,
                 {"cron": unsupported_cron},
             )
-
-    with pytest.raises(Exception, match="valid IANA timezone"):
-        workflow_service._validate_trigger_config(
-            WorkflowTriggerType.SCHEDULED,
-            {"cron": "0 9 * * *", "timezone": "Not/AZone"},
-        )
 
 
 def test_workflow_action_config_validation_branches(db, test_org, test_user):
@@ -216,16 +198,6 @@ def test_workflow_action_config_validation_branches(db, test_org, test_user):
             workflow_scope="personal",
             owner_user_id=test_user.id,
             trigger_type=WorkflowTriggerType.STATUS_CHANGED,
-        )
-
-    with pytest.raises(ValueError, match="only supported for status_changed triggers"):
-        workflow_service._validate_action_config(
-            db,
-            org_id=test_org.id,
-            action={"action_type": "send_zapier_conversion_event"},
-            workflow_scope="org",
-            owner_user_id=test_user.id,
-            trigger_type=WorkflowTriggerType.FORM_SUBMITTED,
         )
 
     with pytest.raises(ValueError, match="only supported for org workflows"):

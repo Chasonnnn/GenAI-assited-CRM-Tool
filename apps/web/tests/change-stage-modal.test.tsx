@@ -65,7 +65,6 @@ describe("ChangeStageModal", () => {
             />
         )
 
-        expect(screen.queryByTestId("change-stage-sheet")).not.toBeInTheDocument()
         expect(screen.getByTestId("change-stage-dialog")).toHaveClass(
             "max-h-[calc(100dvh-2rem)]",
             "overflow-hidden"

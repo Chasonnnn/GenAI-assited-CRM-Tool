@@ -19,7 +19,6 @@ def test_default_template_gets_a_readable_name_and_a_system_key(db, test_org, te
     assert template.name == "Booking Confirmed"
     assert template.system_key == "scheduling_confirmed"
     assert template.scope == "org"
-    assert not template.name.startswith("appointment_")
 
 
 def test_a_renamed_default_template_is_still_found(db, test_org, test_user):

@@ -65,7 +65,6 @@ describe("EditDialog", () => {
 
         expect(screen.getByTestId("dialog-content")).toHaveAttribute("data-size", "2xl")
         expect(screen.getByRole("switch", { name: "Priority" })).not.toBeChecked()
-        expect(screen.queryByText("Priority Surrogate")).not.toBeInTheDocument()
     })
 
     it("hides the priority switch from roles that cannot manage priority", () => {
@@ -79,8 +78,6 @@ describe("EditDialog", () => {
         render(<EditDialog />)
 
         expect(screen.getByText("Height")).toBeInTheDocument()
-        expect(screen.queryByText("Height Feet")).not.toBeInTheDocument()
-        expect(screen.queryByText("Height Inches")).not.toBeInTheDocument()
         expect(screen.getByRole("combobox", { name: "Height feet" })).toHaveTextContent("5")
         expect(screen.getByRole("combobox", { name: "Height inches" })).toHaveTextContent("6")
     })

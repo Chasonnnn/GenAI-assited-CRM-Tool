@@ -8,7 +8,6 @@ from uuid import uuid4
 import pytest
 
 from app.db.enums import TaskType
-from app.db.models import EmailTemplate
 from app.schemas.task import TaskCreate, TaskUpdate
 from app.services import compliance_service, email_service, task_service
 
@@ -137,7 +136,6 @@ def test_email_template_sanitization_and_lifecycle(monkeypatch, db, test_org, te
         from_email="sender@example.com",
         scope="org",
     )
-    assert isinstance(template, EmailTemplate)
 
     updated = email_service.update_template(
         db=db,
@@ -166,7 +164,6 @@ def test_task_service_state_paths(monkeypatch, db, test_org, test_user):
 
     data = TaskCreate(title="Call client", description="desc", task_type=TaskType.OTHER)
     task = task_service.create_task(db, test_org.id, test_user.id, data)
-    assert task.id is not None
     assert sync_calls["sync"] == 1
 
     updated = task_service.update_task(

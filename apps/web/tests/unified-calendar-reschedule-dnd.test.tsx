@@ -102,7 +102,7 @@ describe("UnifiedCalendar drag-to-reschedule", () => {
                 {
                     id: "appt-1",
                     appointment_type_name: "Initial Interview",
-                    client_name: "Test Zhang",
+                    client_name: "Casey Client",
                     client_email: "test@example.com",
                     client_phone: "+1-555-123-4567",
                     client_timezone: "America/Los_Angeles",
@@ -134,7 +134,7 @@ describe("UnifiedCalendar drag-to-reschedule", () => {
             data: {
                 id: "appt-1",
                 appointment_type_name: "Initial Interview",
-                client_name: "Test Zhang",
+                client_name: "Casey Client",
                 client_email: "test@example.com",
                 client_phone: "+1-555-123-4567",
                 client_timezone: "America/Los_Angeles",
@@ -173,7 +173,7 @@ describe("UnifiedCalendar drag-to-reschedule", () => {
     it("does not fetch intended parents before appointment link editing starts", () => {
         render(<UnifiedCalendar />)
 
-        fireEvent.click(screen.getByRole("button", { name: /Test Zhang/i }))
+        fireEvent.click(screen.getByRole("button", { name: /Casey Client/i }))
         expect(mockUseIntendedParents).toHaveBeenCalledWith(
             { per_page: 100 },
             { enabled: false }
@@ -193,7 +193,7 @@ describe("UnifiedCalendar drag-to-reschedule", () => {
     it("opens reschedule selection flow on drop instead of rescheduling immediately", () => {
         render(<UnifiedCalendar />)
 
-        const draggableAppt = screen.getByText(/Test Zhang/i).closest('[draggable="true"]') as HTMLElement
+        const draggableAppt = screen.getByText(/Casey Client/i).closest('[draggable="true"]') as HTMLElement
         expect(draggableAppt).toBeInTheDocument()
 
         const dataTransfer = {
@@ -225,7 +225,7 @@ describe("UnifiedCalendar drag-to-reschedule", () => {
     it("renders calendar appointments as native draggable buttons", () => {
         render(<UnifiedCalendar />)
 
-        const appointmentButton = screen.getByRole("button", { name: /Test Zhang/i })
+        const appointmentButton = screen.getByRole("button", { name: /Casey Client/i })
         expect(appointmentButton.tagName).toBe("BUTTON")
         expect(appointmentButton).toHaveAttribute("type", "button")
         expect(appointmentButton).toHaveAttribute("draggable", "true")
@@ -234,7 +234,7 @@ describe("UnifiedCalendar drag-to-reschedule", () => {
     it("renders appointment chips with the status tint instead of white text on a solid fill", () => {
         render(<UnifiedCalendar />)
 
-        const appointmentButton = screen.getByRole("button", { name: /Test Zhang/i })
+        const appointmentButton = screen.getByRole("button", { name: /Casey Client/i })
         expect(appointmentButton).toHaveClass(...getAppointmentStatusTone("confirmed").tint.split(" "))
         expect(appointmentButton).not.toHaveClass("text-white", "bg-green-500")
         expect(screen.getByText("Confirmed").previousElementSibling).toHaveClass(getAppointmentStatusTone("confirmed").dot)

@@ -8,7 +8,7 @@ from app.db.models import SurrogateActivityLog
 
 
 @pytest.mark.asyncio
-async def test_interview_outcome_write_is_removed_but_history_remains(authed_client, db, test_auth):
+async def test_interview_outcome_history_remains(authed_client, db, test_auth):
     create_response = await authed_client.post(
         "/surrogates",
         json={"full_name": "Historical Outcome", "email": f"history-{uuid4()}@example.com"},
@@ -26,12 +26,6 @@ async def test_interview_outcome_write_is_removed_but_history_remains(authed_cli
     )
     db.add(historical)
     db.commit()
-
-    write_response = await authed_client.post(
-        f"/surrogates/{surrogate_id}/interview-outcomes",
-        json={"outcome": "completed"},
-    )
-    assert write_response.status_code == 404
 
     history_response = await authed_client.get(f"/surrogates/{surrogate_id}/activity")
     assert history_response.status_code == 200, history_response.text

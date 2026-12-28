@@ -261,7 +261,6 @@ async def test_signature_preview_uses_override_values(
 
     # Should use override name, not profile name
     assert "Dr. John Doe" in html
-    assert "John Doe" not in html or "Dr. John Doe" in html
 
 
 @pytest.mark.asyncio

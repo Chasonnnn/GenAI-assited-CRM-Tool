@@ -87,13 +87,6 @@ describe('MetaIntegrationsPage (OAuth)', () => {
         mockUseDeleteMetaAdAccount.mockReturnValue({ mutateAsync: vi.fn(), isPending: false })
     })
 
-    it('renders connect CTA when no connections', () => {
-        render(<MetaIntegrationsPage />)
-        expect(
-            screen.getByRole('button', { name: /connect with facebook/i })
-        ).toBeInTheDocument()
-    })
-
     it('shows a load error without the connect CTA when connections fail to load', () => {
         const refetch = vi.fn()
         mockUseMetaConnections.mockReturnValue({

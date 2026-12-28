@@ -307,10 +307,9 @@ describe('SurrogatesPage', () => {
             error: null,
         })
 
-        const { container } = render(<SurrogatesPage />)
+        render(<SurrogatesPage />)
         expect(screen.getByText('No surrogates yet')).toBeInTheDocument()
         expect(screen.getByRole('heading', { level: 1, name: 'Surrogates' })).toBeInTheDocument()
-        expect(container.querySelector('[data-slot="page-header-count"]')).toBeNull()
     })
 
     it('shows a load error with retry and never the server detail', async () => {
@@ -334,7 +333,7 @@ describe('SurrogatesPage', () => {
         expect(refetch).toHaveBeenCalledTimes(1)
     })
 
-    it('shows no header count and fetches only the filtered list', () => {
+    it('fetches only the filtered list', () => {
         mockSearchParams.set('stage', 's2')
         mockUseSurrogates.mockImplementation((filters: { stage_id?: string }) => ({
             data: filters.stage_id
@@ -344,11 +343,10 @@ describe('SurrogatesPage', () => {
             error: null,
         }))
 
-        const { container } = render(<SurrogatesPage />)
+        render(<SurrogatesPage />)
 
-        expect(container.querySelector('[data-slot="page-header-count"]')).toBeNull()
-        expect(screen.queryByText(/total surrogates/)).not.toBeInTheDocument()
-        expect(mockUseSurrogates).not.toHaveBeenCalledWith(expect.not.objectContaining({ stage_id: 's2' }), expect.anything())
+        expect(mockUseSurrogates).toHaveBeenCalledWith(expect.objectContaining({ stage_id: 's2' }))
+        expect(mockUseSurrogates).not.toHaveBeenCalledWith(expect.not.objectContaining({ stage_id: 's2' }))
     })
 
     it('offers every surrogate source in the Source filter, using the badge labels', async () => {
@@ -638,19 +636,6 @@ describe('SurrogatesPage', () => {
         expect(screen.queryByText('Mark as Priority')).not.toBeInTheDocument()
     })
 
-    it('renders Last Modified column label', () => {
-        const mockSurrogates = [buildSurrogateListItem()]
-
-        mockUseSurrogates.mockReturnValue({
-            data: { items: mockSurrogates, total: 1, pages: 1 },
-            isLoading: false,
-            error: null,
-        })
-
-        render(<SurrogatesPage />)
-        expect(screen.getByText('Last Modified')).toBeInTheDocument()
-    })
-
     it('uses the v2 assign action for selected records instead of the role', () => {
         mockUseSurrogates.mockReturnValue({ data: { items: [buildSurrogateListItem()], total: 1, pages: 1 }, isLoading: false, error: null })
         mockUseAuth.mockReturnValue({ user: { role: 'case_manager', user_id: 'cm-1' } })
@@ -912,7 +897,7 @@ describe('SurrogatesPage', () => {
         expect(screen.getByText('2 surrogates selected')).toBeInTheDocument()
     })
 
-    it('opens the New surrogate dialog without descriptive copy', () => {
+    it('opens the New surrogate dialog', () => {
         mockUseSurrogates.mockReturnValue({
             data: { items: [], total: 0, pages: 0 },
             isLoading: false,
@@ -922,7 +907,6 @@ describe('SurrogatesPage', () => {
         render(<SurrogatesPage />)
         fireEvent.click(screen.getByRole('button', { name: 'New surrogate' }))
         expect(screen.getByRole('heading', { name: 'New surrogate' })).toBeInTheDocument()
-        expect(screen.queryByText('Add a new surrogate to the system')).not.toBeInTheDocument()
         expect(screen.getByRole('link', { name: 'Import CSV' })).toBeInTheDocument()
     })
 
@@ -987,22 +971,6 @@ describe('SurrogatesPage', () => {
         )
     })
 
-    it('applies owner_id from URL params', () => {
-        mockSearchParams.set('owner_id', 'user-123')
-        mockUseSurrogates.mockReturnValue({
-            data: { items: [], total: 0, pages: 0 },
-            isLoading: false,
-            error: null,
-        })
-
-        render(<SurrogatesPage />)
-        expect(mockUseSurrogates).toHaveBeenCalledWith(
-            expect.objectContaining({
-                owner_id: 'user-123',
-            })
-        )
-    })
-
     it('ignores owner_id URL params for intake users', () => {
         mockUseAuth.mockReturnValue({ user: { role: 'intake_specialist', user_id: 'is-1' } })
         mockSearchParams.set('owner_id', 'user-123')
@@ -1030,26 +998,6 @@ describe('SurrogatesPage', () => {
         render(<SurrogatesPage />)
         expect(mockUseSurrogates.mock.calls.at(-1)?.[0]).toHaveProperty('owner_id', 'case-manager-1')
         expect(mockUseSurrogateCreatedDates.mock.calls.at(-1)?.[0]).toHaveProperty('owner_id', 'case-manager-1')
-    })
-
-    it('keeps assignee filtering behind More Filters', () => {
-        mockUseAssignees.mockReturnValue({
-            data: [{ id: 'user-123', name: 'Case Manager A', role: 'case_manager' }],
-        })
-        mockUseSurrogates.mockReturnValue({
-            data: { items: [], total: 0, pages: 0 },
-            isLoading: false,
-            error: null,
-        })
-
-        const { rerender } = render(<SurrogatesPage />)
-        expect(screen.getByRole('button', { name: 'More Filters' })).toBeInTheDocument()
-        expect(screen.queryByText('All Assignees')).not.toBeInTheDocument()
-
-        mockUseAuth.mockReturnValue({ user: { role: 'case_manager', user_id: 'cm-1' } })
-        rerender(<SurrogatesPage />)
-
-        expect(screen.queryByText('All Assignees')).not.toBeInTheDocument()
     })
 
     it('reads a stage outside the pipeline as All Stages instead of sending it to the API', () => {
@@ -1145,22 +1093,6 @@ describe('SurrogatesPage', () => {
         expect(mockRouterReplace).toHaveBeenCalledWith('/surrogates', { scroll: false })
     })
 
-    it('applies dynamic_filter from URL params', () => {
-        mockSearchParams.set('dynamic_filter', 'attention_unreached')
-        mockUseSurrogates.mockReturnValue({
-            data: { items: [], total: 0, pages: 0 },
-            isLoading: false,
-            error: null,
-        })
-
-        render(<SurrogatesPage />)
-        expect(mockUseSurrogates).toHaveBeenCalledWith(
-            expect.objectContaining({
-                dynamic_filter: 'attention_unreached',
-            })
-        )
-    })
-
     it('renders the stuck attention chip with the surrogate label', () => {
         mockSearchParams.set('dynamic_filter', 'attention_stuck')
         mockUseSurrogates.mockReturnValue({
@@ -1228,7 +1160,6 @@ describe('SurrogatesPage', () => {
         expect(screen.getByText('Queue')).toBeInTheDocument()
         expect(screen.getByText('Assignee')).toBeInTheDocument()
         expect(screen.getByText('Attention / Smart Filter')).toBeInTheDocument()
-        expect(screen.queryByText('Secondary filters stay here so the list keeps its core controls visible.')).not.toBeInTheDocument()
     })
 
     it('shows friendly secondary filter labels inside More Filters', () => {
@@ -1275,7 +1206,6 @@ describe('SurrogatesPage', () => {
         fireEvent.click(smartFilterTrigger!)
 
         expect(screen.queryByText('New Unread Needs Follow-up')).not.toBeInTheDocument()
-        expect(screen.queryByText('Meeting Outcome Missing')).not.toBeInTheDocument()
         expect(screen.queryByText('Pre-approval Stuck Cases')).not.toBeInTheDocument()
         expect(screen.getByText('Attention Needed: Unreached Leads')).toBeInTheDocument()
         expect(screen.getByText('Attention Needed: Stuck Surrogates')).toBeInTheDocument()

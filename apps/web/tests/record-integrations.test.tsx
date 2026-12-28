@@ -76,7 +76,6 @@ describe("Light record appointments", () => {
         fireEvent.click(screen.getByRole("combobox", { name: "Match Case" }))
         fireEvent.mouseMove(await screen.findByRole("option", { name: "M10001 · Avery" }))
         fireEvent.click(await screen.findByRole("option", { name: "M10001 · Avery" }))
-        expect(screen.queryByRole("combobox", { name: "Attempt" })).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole("button", { name: /September 12/i }))
         const slotLabel = formatSchedulingTime("2026-09-12T14:00:00Z", Intl.DateTimeFormat().resolvedOptions().timeZone)
         fireEvent.click(await screen.findByRole("button", { name: new RegExp(slotLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") }))

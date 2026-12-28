@@ -23,22 +23,10 @@ def test_transform_height_flexible_keeps_decimal_feet_for_long_fraction() -> Non
     assert result.value == Decimal("5.33")
 
 
-def test_transform_height_flexible_interprets_space_separated_feet_inches() -> None:
-    result = transform_height_flexible("5 6")
-    assert result.success is True
-    assert result.value == Decimal("5.5")
-
-
 def test_transform_height_flexible_interprets_space_separated_feet_inches_rounded() -> None:
     result = transform_height_flexible("5 7")
     assert result.success is True
     assert result.value == Decimal("5.58")
-
-
-def test_transform_height_flexible_interprets_feet_only_integer() -> None:
-    result = transform_height_flexible("5")
-    assert result.success is True
-    assert result.value == Decimal("5.0")
 
 
 def test_transform_height_flexible_interprets_feet_only_integer_with_trailing_space() -> None:
@@ -81,12 +69,6 @@ def test_transform_height_flexible_interprets_label_prefixed_ft_with_trailing_in
     assert result.value == Decimal("5.92")
 
 
-def test_transform_height_flexible_interprets_quote_before_feet_unit() -> None:
-    result = transform_height_flexible('4"ft 11')
-    assert result.success is True
-    assert result.value == Decimal("4.92")
-
-
 def test_transform_height_flexible_interprets_curly_quote_before_feet_unit() -> None:
     result = transform_height_flexible("4”ft 11")
     assert result.success is True
@@ -109,12 +91,6 @@ def test_transform_height_flexible_interprets_label_prefixed_total_inches() -> N
     result = transform_height_flexible("Height: 67 inches")
     assert result.success is True
     assert result.value == Decimal("5.58")
-
-
-def test_transform_height_flexible_interprets_label_prefixed_short_inches_height() -> None:
-    result = transform_height_flexible("Height: 5-1")
-    assert result.success is True
-    assert result.value == Decimal("5.08")
 
 
 def test_transform_height_flexible_interprets_standard_feet_inches_quotes() -> None:

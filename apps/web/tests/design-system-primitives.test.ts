@@ -133,14 +133,12 @@ describe("design-system primitive boundary", () => {
         const commandSource = readFileSync(path.join(webRoot, "components/ui/command.tsx"), "utf8")
 
         expect(commandSource).toContain('from "@base-ui/react/combobox"')
-        expect(commandSource).not.toContain('from "cmdk"')
     })
 
     it("uses Base UI instead of Sonner for the shared toast surface", () => {
         const toastSource = readFileSync(path.join(webRoot, "components/ui/toast.tsx"), "utf8")
 
         expect(toastSource).toContain('from "@base-ui/react/toast"')
-        expect(toastSource).not.toContain('from "sonner"')
     })
 
     it("keeps cmdk and Sonner out of production source and dependencies", () => {

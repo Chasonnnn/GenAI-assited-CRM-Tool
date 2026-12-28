@@ -407,7 +407,6 @@ describe('Shared Intake Public Page', () => {
         )
         expect(screen.queryByRole('button', { name: /continue/i })).not.toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
-        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     })
 
     it('links every section from the section index and tracks completion', async () => {

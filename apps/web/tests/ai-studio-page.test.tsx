@@ -85,10 +85,7 @@ describe("AIStudioPage", () => {
 
         const heading = screen.getByRole("heading", { level: 1, name: "AI Studio" })
         expect(heading.closest('[data-slot="page-header"]')).not.toBeNull()
-        expect(screen.queryByText("Copy: gpt-5.5")).not.toBeInTheDocument()
         expect(screen.getByRole("status")).toHaveTextContent("AI needs an API key before it can generate.")
-        expect(screen.queryByText("Connect OpenAI")).not.toBeInTheDocument()
-        expect(screen.queryByText("Key required")).not.toBeInTheDocument()
         // Header action plus the notice action.
         expect(screen.getAllByRole("button", { name: /studio settings/i })).toHaveLength(2)
         expect(screen.getByLabelText("Brief")).toBeDisabled()
@@ -153,9 +150,6 @@ describe("AIStudioPage", () => {
         })
 
         render(<AIStudioPage />)
-
-        expect(screen.queryByText("Sample pictures")).not.toBeInTheDocument()
-        expect(screen.queryByTestId("ai-studio-reference-dropzone")).not.toBeInTheDocument()
 
         const file = new File(["reference-image"], "clinic-reference.png", {
             type: "image/png",

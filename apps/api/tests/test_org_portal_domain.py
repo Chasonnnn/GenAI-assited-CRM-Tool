@@ -26,10 +26,6 @@ def test_validate_slug_rejects_underscore():
         org_service.validate_slug("ewi_global")
 
 
-def test_validate_slug_normalizes_lowercase():
-    assert org_service.validate_slug("EWI") == "ewi"
-
-
 def test_validate_slug_rejects_invalid_chars():
     with pytest.raises(ValueError):
         org_service.validate_slug("acme!")

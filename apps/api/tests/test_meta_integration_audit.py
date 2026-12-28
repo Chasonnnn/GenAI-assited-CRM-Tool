@@ -92,7 +92,7 @@ async def test_meta_hierarchy_sync_job_raises_on_error(db, test_org, monkeypatch
 
     monkeypatch.setattr(meta_sync_service, "sync_hierarchy", fake_sync)
 
-    with pytest.raises(Exception):
+    with pytest.raises(Exception, match="sync failed"):
         await process_meta_hierarchy_sync(db, job)
 
 
@@ -125,7 +125,7 @@ async def test_meta_spend_sync_job_raises_on_error(db, test_org, monkeypatch):
 
     monkeypatch.setattr(meta_sync_service, "sync_spend", fake_sync)
 
-    with pytest.raises(Exception):
+    with pytest.raises(Exception, match="sync failed"):
         await process_meta_spend_sync(db, job)
 
 
@@ -149,7 +149,7 @@ async def test_meta_form_sync_job_raises_on_error(db, test_org, monkeypatch):
 
     monkeypatch.setattr(meta_sync_service, "sync_forms", fake_sync)
 
-    with pytest.raises(Exception):
+    with pytest.raises(Exception, match="sync failed"):
         await process_meta_form_sync(db, job)
 
 

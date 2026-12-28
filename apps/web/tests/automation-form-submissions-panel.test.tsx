@@ -192,8 +192,6 @@ describe("AutomationFormSubmissionsPanel", () => {
         expect(screen.getByLabelText("Reviewer notes")).toHaveValue("Looks correct")
         expect(screen.getByLabelText("Manual surrogate ID link")).toHaveValue("manual-sur-1")
 
-        expect(screen.queryByRole("button", { name: "Open Approval Queue" })).not.toBeInTheDocument()
-
         fireEvent.click(screen.getByRole("button", { name: "Hide Candidates" }))
         expect(onSelectQueueSubmission).toHaveBeenCalledWith(null)
 

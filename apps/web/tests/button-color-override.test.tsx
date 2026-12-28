@@ -39,7 +39,6 @@ describe("Button semantic variants", () => {
 
         const button = screen.getByRole("button", { name: "Accept match" })
         expect(button).toHaveClass("bg-success", "text-success-foreground", "dark:bg-success/60")
-        expect(button.className).not.toMatch(PRIMARY_GRADIENT)
     })
 
     it("renders destructive-outline with destructive text and border", () => {
@@ -47,7 +46,6 @@ describe("Button semantic variants", () => {
 
         const button = screen.getByRole("button", { name: "Reject" })
         expect(button).toHaveClass("border", "border-destructive/40", "text-destructive", "bg-background")
-        expect(button.className).not.toMatch(PRIMARY_GRADIENT)
     })
 
     it("renders destructive-ghost as text-only until hover", () => {

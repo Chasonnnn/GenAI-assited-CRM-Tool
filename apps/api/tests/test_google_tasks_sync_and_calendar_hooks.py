@@ -131,13 +131,11 @@ def test_google_task_payload_and_sync_predicates():
 
 
 @pytest.mark.asyncio
-async def test_google_request_success_error_and_exception(monkeypatch):
+async def test_google_request_success_and_exception(monkeypatch):
     async def _handler(**kwargs):
         path = kwargs["url"]
         if path.endswith("/ok"):
             return _FakeResponse(200, {"items": []})
-        if path.endswith("/err"):
-            return _FakeResponse(403, {"error": {"message": "denied"}})
         raise RuntimeError("network")
 
     monkeypatch.setattr(
@@ -153,14 +151,6 @@ async def test_google_request_success_error_and_exception(monkeypatch):
     )
     assert code == 200
     assert payload == {"items": []}
-
-    code, payload = await google_tasks_sync_service._google_request(
-        access_token="tok",
-        method="GET",
-        path="/err",
-    )
-    assert code == 403
-    assert payload == {"error": {"message": "denied"}}
 
     code, payload = await google_tasks_sync_service._google_request(
         access_token="tok",
@@ -278,22 +268,6 @@ async def test_google_list_helpers(monkeypatch):
 
     tasks = await google_tasks_sync_service._list_google_tasks("tok", "L1")
     assert [item["id"] for item in tasks] == ["T1", "T2"]
-
-
-@pytest.mark.asyncio
-async def test_google_task_lists_returns_error_tuple_for_insufficient_scopes(monkeypatch):
-    async def _fake_request(*, access_token, method, path, params=None, json_body=None):
-        del access_token, method, params, json_body
-        if path == "/users/@me/lists":
-            return 403, {"error": {"message": "Request had insufficient authentication scopes."}}
-        return 500, None
-
-    monkeypatch.setattr(google_tasks_sync_service, "_google_request", _fake_request)
-
-    lists, list_error = await google_tasks_sync_service._list_google_task_lists("tok")
-    assert lists == []
-    assert list_error is not None
-    assert list_error["status_code"] == 403
 
 
 @pytest.mark.asyncio

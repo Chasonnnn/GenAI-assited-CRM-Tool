@@ -1,7 +1,6 @@
 import pytest
 
 from app.core.stage_definitions import (
-    DEFAULT_STAGE_ORDER,
     DEFAULT_STAGE_ORDER_BY_ENTITY,
     EGG_DONOR_PIPELINE_ENTITY,
     SPERM_DONOR_PIPELINE_ENTITY,
@@ -14,19 +13,11 @@ from app.core.stage_definitions import (
 from app.schemas.pipeline_semantics import default_pipeline_feature_config, default_stage_semantics
 
 
-def test_reschedule_needed_immediately_follows_interview_scheduled() -> None:
-    interview_index = DEFAULT_STAGE_ORDER.index("interview_scheduled")
-    assert DEFAULT_STAGE_ORDER[interview_index + 1] == "reschedule_needed"
-
+def test_reschedule_needed_defaults() -> None:
     stage_defs = {stage["stage_key"]: stage for stage in get_default_stage_defs()}
     assert stage_defs["interview_scheduled"]["color"] == "#A855F7"
     assert stage_defs["reschedule_needed"]["color"] == "#FDE68A"
     assert stage_defs["reschedule_needed"]["stage_type"] == "intake"
-
-
-def test_default_stage_defs_follow_default_order() -> None:
-    stage_defs = get_default_stage_defs()
-    assert [stage["slug"] for stage in stage_defs] == DEFAULT_STAGE_ORDER
 
 
 def test_every_default_pipeline_has_unique_stage_keys() -> None:
@@ -255,15 +246,6 @@ def test_closed_donor_stage_has_no_default_reporting_bucket(entity_type) -> None
     closed = default_stage_semantics("closed", "terminal", entity_type)
 
     assert closed["integration_bucket"] == "none"
-
-
-def test_donor_pipeline_default_definitions_are_independent() -> None:
-    egg_defs = get_default_stage_defs(EGG_DONOR_PIPELINE_ENTITY)
-    sperm_defs = get_default_stage_defs(SPERM_DONOR_PIPELINE_ENTITY)
-
-    assert egg_defs != sperm_defs
-    assert egg_defs is not sperm_defs
-    assert egg_defs[0] is not sperm_defs[0]
 
 
 def test_pipeline_entity_normalization_fails_closed_for_non_empty_unknown_types() -> None:

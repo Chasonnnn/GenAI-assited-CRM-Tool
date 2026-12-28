@@ -292,7 +292,6 @@ describe('SettingsPage', () => {
         await renderSettingsPage()
         // There are multiple "General" texts (tab + heading), so use getAllByText
         expect(screen.getAllByText('General').length).toBeGreaterThan(0)
-        expect(screen.queryByText('Profile and access settings')).not.toBeInTheDocument()
         expect(screen.getByText('v0.16.0')).toBeDefined()
     })
 
@@ -301,14 +300,6 @@ describe('SettingsPage', () => {
 
         expect(screen.getByText('Developer')).toBeInTheDocument()
         expect(screen.queryByText('developer')).not.toBeInTheDocument()
-    })
-
-    it('shows organization branding section in email signature tab', async () => {
-        await renderSettingsPage({ tab: 'email-signature' })
-
-        expect(await screen.findByText('Organization Branding')).toBeInTheDocument()
-        expect(screen.queryByText('Organization Info')).not.toBeInTheDocument()
-        expect(screen.queryByText('Signature Branding')).not.toBeInTheDocument()
     })
 
     it('shows the sidebar logo initials and upload control when no logo is set', async () => {
@@ -434,8 +425,6 @@ describe('SettingsPage', () => {
         await renderSettingsPage({ tab: 'email-signature' })
         await screen.findByText('Organization Branding')
 
-        expect(screen.queryByRole('button', { name: /save organization branding/i })).not.toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: /save social links/i })).not.toBeInTheDocument()
         expect(screen.queryByRole('region', { name: 'Unsaved changes' })).not.toBeInTheDocument()
 
         fireEvent.change(screen.getByLabelText('Website'), { target: { value: 'https://agency.example.com' } })

@@ -312,7 +312,6 @@ describe("InterviewAppointmentManager", () => {
         fireEvent.click(screen.getByRole("button", { name: "Manage" }))
         fireEvent.click(await screen.findByRole("button", { name: "Reschedule" }))
         expect(screen.getByText(timezone.replaceAll("_", " "))).toBeInTheDocument()
-        expect(screen.queryByLabelText("Interview date and time")).not.toBeInTheDocument()
     })
 
     it("disables management for read-only users", () => {

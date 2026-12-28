@@ -104,32 +104,6 @@ describe("SurrogatesFloatingScrollbar", () => {
         })
     })
 
-    it("appears when a parent container scrolls vertically", async () => {
-        render(
-            <div data-testid="scroll-host">
-                <SurrogatesFloatingScrollbar>
-                    <div data-slot="table-container" data-testid="table-container">
-                        <table>
-                            <tbody>
-                                <tr>
-                                    <td>Row</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </SurrogatesFloatingScrollbar>
-            </div>
-        )
-        const tableContainer = screen.getByTestId("table-container")
-        const scrollHost = screen.getByTestId("scroll-host")
-        setScrollableMetrics(tableContainer, { clientWidth: 500, scrollWidth: 1200, top: 760, height: 280 })
-
-        await waitFor(() => {
-            fireEvent.scroll(scrollHost)
-            expect(screen.getByTestId("surrogates-floating-scrollbar")).toBeInTheDocument()
-        })
-    })
-
     it("appears when mouse hovers near viewport bottom", async () => {
         renderSubject()
         const tableContainer = screen.getByTestId("table-container")

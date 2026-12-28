@@ -188,10 +188,10 @@ async def test_mass_edit_stage_preview_and_apply_updates_surrogates_and_history(
 async def test_mass_edit_stage_can_filter_by_age(authed_client, db, test_auth):
     disqualified_stage = _get_stage(db, test_auth.org.id, "disqualified")
 
-    # Today is derived from runtime; choose DOBs relative to today's date
+    # January 1 exists in every year, and its birthday has always passed.
     today = date.today()
-    dob_30 = date(today.year - 30, today.month, today.day)
-    dob_40 = date(today.year - 40, today.month, today.day)
+    dob_30 = date(today.year - 30, 1, 1)
+    dob_40 = date(today.year - 40, 1, 1)
 
     s1 = await _create_surrogate(authed_client, date_of_birth=dob_30.isoformat(), state="CA")
     await _create_surrogate(authed_client, date_of_birth=dob_40.isoformat(), state="CA")
@@ -503,7 +503,6 @@ async def test_mass_edit_preview_total_matches_surrogates_list_for_same_created_
 
     assert list_total == 2
     assert preview_total == 2
-    assert list_total == preview_total
 
 
 @pytest.mark.asyncio

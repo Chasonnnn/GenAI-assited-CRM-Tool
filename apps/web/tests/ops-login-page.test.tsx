@@ -59,11 +59,10 @@ describe("OpsLoginPageClient", () => {
         expect(screen.queryByRole("link", { name: "Back to app" })).not.toBeInTheDocument()
     })
 
-    it("uses the default button variant without color overrides", () => {
+    it("shows only the sign-in button when there is no error", () => {
         render(<OpsLoginPageClient />)
 
-        const button = screen.getByRole("button", { name: /sign in with google/i })
-        expect(button.className).not.toMatch(/\bbg-stone|\btext-stone|dark:bg-/)
+        expect(screen.getByRole("button", { name: /sign in with google/i })).toBeInTheDocument()
         expect(screen.queryByRole("link", { name: "Back to app" })).not.toBeInTheDocument()
         expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     })

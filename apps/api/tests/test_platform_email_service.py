@@ -102,10 +102,7 @@ async def test_send_email_logged_generates_text_fallback(db, test_org, monkeypat
     assert result["queued"] is True
     assert result["message_id"] is None
     email_log = db.get(EmailLog, result["email_log_id"])
-    assert email_log.text_body
-    assert "<" not in email_log.text_body
-    assert "Hello" in email_log.text_body
-    assert "world" in email_log.text_body
+    assert email_log.text_body == "Hello world"
     assert email_log.safe_tags == [
         {"name": "message_kind", "value": "platform_transactional"},
         {"name": "organization_id", "value": str(test_org.id)},

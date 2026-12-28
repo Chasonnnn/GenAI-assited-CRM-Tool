@@ -156,8 +156,7 @@ describe("Self-service manage appointment page", () => {
         expect(await screen.findByRole("button", { name: "Reschedule" })).toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
         expect(screen.queryByRole("button", { name: "Cancel Appointment" })).not.toBeInTheDocument()
-        expect(screen.queryByText(/Google sync/i)).not.toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: /retry sync|resolve conflict/i })).not.toBeInTheDocument()
+        expect(screen.queryByText(/google/i)).not.toBeInTheDocument()
     })
 
     it("shows cancellation without rescheduling for a cancellation-only token", async () => {

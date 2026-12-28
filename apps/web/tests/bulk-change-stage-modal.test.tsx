@@ -182,7 +182,7 @@ function localValue(offsetMs: number): string {
 }
 
 describe("BulkChangeStageModal", () => {
-    it("lists every active stage in pipeline order without the immediate-only notice", () => {
+    it("lists every active stage in pipeline order", () => {
         renderModal()
 
         expect(screen.getByRole("heading", { name: "Change stage for 2 surrogates" })).toBeInTheDocument()
@@ -198,8 +198,6 @@ describe("BulkChangeStageModal", () => {
             "Lost",
             "Disqualified",
         ])
-        expect(screen.queryByText(/immediate/i)).not.toBeInTheDocument()
-        expect(screen.queryByText(/per-surrogate review/i)).not.toBeInTheDocument()
         // Shared StageSelect rendering: a colour dot per option, in the displayed stage color.
         expect(
             screen.getByRole("option", { name: "Contacted" }).querySelector('[data-slot="stage-dot"]'),

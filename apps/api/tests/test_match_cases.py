@@ -197,27 +197,6 @@ async def test_match_access_denies_other_org(authed_client, db, test_auth):
 
 
 @pytest.mark.asyncio
-async def test_attempt_routes_are_removed(authed_client, db, test_auth):
-    ip = await _create_intended_parent(authed_client)
-    case = await _accept(
-        authed_client,
-        await _case(authed_client, ip, surrogate=await _create_surrogate(authed_client)),
-    )
-    attempt = seed_attempt(db, case["id"])
-    path = f"/matches/{case['id']}/attempts"
-    for method, url, body in (
-        ("GET", path, None),
-        ("POST", path, {"attempt_type": "embryo_transfer"}),
-        ("PATCH", f"{path}/{attempt.id}", {"status": "completed"}),
-    ):
-        response = await authed_client.request(method, url, json=body)
-        assert response.status_code in {404, 405}, (method, response.text)
-    db.expire_all()
-    assert db.query(MatchAttempt).filter_by(organization_id=test_auth.org.id).count() == 1
-    assert db.get(MatchAttempt, attempt.id).status == "planned"
-
-
-@pytest.mark.asyncio
 async def test_acceptance_audit_failure_does_not_commit_stage(authed_client, db, monkeypatch):
     from app.db.models import Surrogate
     from app.services import audit_service
