@@ -36,7 +36,7 @@ describe('isPlatformRootHost', () => {
     })
 
     it('does not treat org or ops subdomains as root hosts', () => {
-        expect(isPlatformRootHost('ewi.surrogacyforce.com', 'surrogacyforce.com')).toBe(false)
+        expect(isPlatformRootHost('abc.surrogacyforce.com', 'surrogacyforce.com')).toBe(false)
         expect(isPlatformRootHost('ops.surrogacyforce.com', 'surrogacyforce.com')).toBe(false)
     })
 })
@@ -133,21 +133,21 @@ describe('proxy hard-fail behavior', () => {
 
         const response = await proxy(
             createRequest(
-                'https://ewi.surrogacyforce.com/',
+                'https://abc.surrogacyforce.com/',
                 {
-                    host: 'ewi.surrogacyforce.com',
+                    host: 'abc.surrogacyforce.com',
                 },
                 {
-                    sf_org_id: 'org-ewi',
-                    sf_org_slug: 'ewi',
-                    sf_org_name: 'EWI Family Global',
+                    sf_org_id: 'org-abc',
+                    sf_org_slug: 'abc',
+                    sf_org_name: 'ABC Sample Agency',
                 },
             ) as never,
         )
 
         expect(response.status).toBe(307)
         expect(response.headers.get('location')).toBe(
-            'https://ewi.surrogacyforce.com/login',
+            'https://abc.surrogacyforce.com/login',
         )
         expect(fetchSpy).not.toHaveBeenCalled()
     })
@@ -159,8 +159,8 @@ describe('proxy hard-fail behavior', () => {
         const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
         const response = await proxy(
-            createRequest('https://ewi.surrogacyforce.com/dashboard', {
-                host: 'ewi.surrogacyforce.com',
+            createRequest('https://abc.surrogacyforce.com/dashboard', {
+                host: 'abc.surrogacyforce.com',
             }) as never,
         )
 
@@ -168,7 +168,7 @@ describe('proxy hard-fail behavior', () => {
         expect(await response.text()).toBe('Tenant service temporarily unavailable')
         expect(response.headers.get('Retry-After')).toBe('5')
         expect(consoleErrorSpy).toHaveBeenCalledWith(
-            '[middleware] API error resolving org for ewi.surrogacyforce.com: 500'
+            '[middleware] API error resolving org for abc.surrogacyforce.com: 500'
         )
     })
 
@@ -240,8 +240,8 @@ describe('proxy hard-fail behavior', () => {
     it('sets dynamic no-store frame policy headers for embed form documents', async () => {
         vi.spyOn(globalThis, 'fetch').mockResolvedValue(
             Response.json({
-                frame_ancestors: ["'self'", 'https://www.ewisurrogacy.com'],
-                content_security_policy: "frame-ancestors 'self' https://www.ewisurrogacy.com",
+                frame_ancestors: ["'self'", 'https://www.abc-surrogacy.example'],
+                content_security_policy: "frame-ancestors 'self' https://www.abc-surrogacy.example",
             }),
         )
 
@@ -253,7 +253,7 @@ describe('proxy hard-fail behavior', () => {
 
         expect(response.status).toBe(200)
         expect(response.headers.get('Content-Security-Policy')).toBe(
-            "frame-ancestors 'self' https://www.ewisurrogacy.com",
+            "frame-ancestors 'self' https://www.abc-surrogacy.example",
         )
         expect(response.headers.get('Cache-Control')).toBe('no-store')
     })

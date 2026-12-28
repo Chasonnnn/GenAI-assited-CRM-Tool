@@ -47,7 +47,7 @@ def _ready_route(db, organization_id, purpose="operational"):
     settings.api_key_sid_encrypted = twilio_settings_service.encrypt_credential("SK" + "2" * 32)
     settings.api_secret_encrypted = twilio_settings_service.encrypt_credential("secret")
     settings.auth_token_encrypted = twilio_settings_service.encrypt_credential("auth-token")
-    settings.legal_messaging_brand = "EWI Family Global"
+    settings.legal_messaging_brand = "ABC Sample Agency"
     settings.operational_disclosure = "Operational SMS disclosure"
     settings.promotional_disclosure = "Promotional SMS disclosure"
     settings.sms_terms_url = "https://example.org/sms-terms"
@@ -134,7 +134,7 @@ async def test_adding_a_test_phone_texts_a_code_that_verifies_it(authed_client, 
     assert len(sent) == 1
     assert sent[0]["to"] == TEST_PHONE
     assert sent[0]["from_"] == SENDER
-    assert sent[0]["body"].startswith("EWI Family Global: Your test phone code is ")
+    assert sent[0]["body"].startswith("ABC Sample Agency: Your test phone code is ")
     code = _code_from(sent[0])
     stored = db.get(MessagingTestPhone, uuid.UUID(phone["id"]))
     assert stored.code_hash and code not in stored.code_hash
@@ -585,9 +585,9 @@ def test_text_bodies_are_not_html_escaped():
     assert (
         message_content_service.render_message_body(
             "Hi {{first_name}} {{unknown}}from {{org_name}}",
-            {"first_name": "Ana & O'Brien", "org_name": "<EWI>"},
+            {"first_name": "Ana & O'Brien", "org_name": "<ABC>"},
         )
-        == "Hi Ana & O'Brien from <EWI>"
+        == "Hi Ana & O'Brien from <ABC>"
     )
 
 

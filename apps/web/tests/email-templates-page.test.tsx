@@ -60,7 +60,7 @@ const TEMPLATE_VERSIONS: EmailTemplateVersion[] = [
 const ORG_TEMPLATE: EmailTemplateListItem = {
     id: "tpl_org_1",
     name: "Org Template",
-    subject: "Your Surrogacy Journey Starts with EWI Family Global",
+    subject: "Your Surrogacy Journey Starts with ABC Sample Agency",
     from_email: null,
     is_active: true,
     scope: "org",
@@ -151,7 +151,7 @@ const TEMPLATE_DETAIL_BY_ID: Record<"tpl_personal_1" | "tpl_org_1", EmailTemplat
         organization_id: "org_1",
         created_by_user_id: "user_1",
         name: "Org Template",
-        subject: "Your Surrogacy Journey Starts with EWI Family Global",
+        subject: "Your Surrogacy Journey Starts with ABC Sample Agency",
         from_email: null,
         body: "<p>Org Body</p>",
         is_active: true,
@@ -653,9 +653,9 @@ describe("EmailTemplatesPage", () => {
 
         fireEvent.click(screen.getByRole("tab", { name: /^Organization/ }))
 
-        const subject = screen.getByText("Your Surrogacy Journey Starts with EWI Family Global")
+        const subject = screen.getByText("Your Surrogacy Journey Starts with ABC Sample Agency")
         expect(subject).toHaveClass("truncate")
-        expect(subject).toHaveAttribute("title", "Your Surrogacy Journey Starts with EWI Family Global")
+        expect(subject).toHaveAttribute("title", "Your Surrogacy Journey Starts with ABC Sample Agency")
     })
 
     it("clamps long template names to two lines to protect actions area", () => {
@@ -921,7 +921,7 @@ describe("EmailTemplatesPage", () => {
         fireEvent.click(screen.getByRole("tab", { name: /^Organization/ }))
 
         const search = screen.getByRole("searchbox", { name: "Search templates" })
-        fireEvent.change(search, { target: { value: "ewi family" } })
+        fireEvent.change(search, { target: { value: "abc sample" } })
         expect(screen.getByRole("link", { name: "Edit Org Template" })).toBeInTheDocument()
 
         fireEvent.change(search, { target: { value: "zzz" } })

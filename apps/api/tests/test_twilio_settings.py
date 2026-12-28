@@ -113,7 +113,7 @@ async def test_patch_twilio_settings_keeps_credentials_write_only(authed_client)
             "api_key_sid": api_key_sid,
             "api_secret": api_secret,
             "auth_token": auth_token,
-            "legal_messaging_brand": "EWI Surrogacy",
+            "legal_messaging_brand": "ABC Surrogacy",
             "operational_disclosure": "Application and candidate-process text updates.",
             "promotional_disclosure": "Surrogacy opportunity and event text updates.",
             "sms_terms_url": "https://example.com/sms-terms",
@@ -139,7 +139,7 @@ async def test_patch_twilio_settings_keeps_credentials_write_only(authed_client)
     assert payload["api_key_sid_masked"] == "SK22...2222"
     assert payload["api_secret_configured"] is True
     assert payload["auth_token_configured"] is True
-    assert payload["legal_messaging_brand"] == "EWI Surrogacy"
+    assert payload["legal_messaging_brand"] == "ABC Surrogacy"
     assert payload["routes"]["operational"]["messaging_service_sid_masked"] == "MG55...5555"
     assert payload["routes"]["operational"]["sender_phone_masked"] == "+1•••0101"
     assert payload["routes"]["promotional"]["sender_phone_masked"] == "+1•••0102"
@@ -476,7 +476,7 @@ async def test_patch_twilio_settings_without_changes_keeps_version(authed_client
     payload = {
         "expected_version": initial["current_version"],
         "enabled": True,
-        "legal_messaging_brand": "EWI Surrogacy",
+        "legal_messaging_brand": "ABC Surrogacy",
         "account_sid": "AC" + "1" * 32,
         "auth_token": "4" * 32,
         "routes": {
@@ -515,12 +515,12 @@ async def test_patch_twilio_settings_without_changes_keeps_version(authed_client
     # A real change still advances the version and the concurrency fence.
     fourth = await authed_client.patch(
         "/twilio/settings",
-        json={"expected_version": version, "legal_messaging_brand": "EWI Family Global"},
+        json={"expected_version": version, "legal_messaging_brand": "ABC Sample Agency"},
     )
     assert fourth.status_code == 200
     assert fourth.json()["current_version"] == version + 1
     stale = await authed_client.patch(
         "/twilio/settings",
-        json={"expected_version": version, "legal_messaging_brand": "EWI Family Global"},
+        json={"expected_version": version, "legal_messaging_brand": "ABC Sample Agency"},
     )
     assert stale.status_code == 409
