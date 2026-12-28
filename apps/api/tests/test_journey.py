@@ -438,3 +438,35 @@ async def test_journey_export_view_client_variant_redacts_and_truncates(authed_c
     ]
     assert "match_confirmed" in milestone_slugs
     assert "application_intake" not in milestone_slugs
+
+
+@pytest.mark.asyncio
+async def test_journey_export_requires_surrogate_access(db, test_org, authed_client, monkeypatch):
+    surrogate = await _create_surrogate(authed_client)
+    exported = []
+    monkeypatch.setattr(
+        pdf_export_service,
+        "export_journey_pdf",
+        lambda **kwargs: exported.append(kwargs) or b"%PDF",
+    )
+    intake_user = User(
+        id=uuid.uuid4(),
+        email=f"intake-{uuid.uuid4().hex[:8]}@test.com",
+        display_name="Intake User",
+        token_version=1,
+        is_active=True,
+    )
+    db.add(intake_user)
+    db.flush()
+    db.add(
+        Membership(user_id=intake_user.id, organization_id=test_org.id, role=Role.INTAKE_SPECIALIST)
+    )
+    db.flush()
+
+    async with _authed_client_for_user(
+        db, test_org.id, intake_user, Role.INTAKE_SPECIALIST
+    ) as client:
+        response = await client.get(f"/journey/surrogates/{surrogate['id']}/export")
+
+    assert response.status_code == 403
+    assert exported == []

@@ -661,11 +661,11 @@ def can_invite(session) -> bool:
     return session.role in ROLES_CAN_INVITE
 
 
-def is_owner_or_can_manage(session, created_by_user_id: UUID) -> bool:
-    """Check if user is the creator OR has admin+ permissions."""
-    from app.db.enums import ROLES_CAN_ARCHIVE  # Manager+ can do anything
+def is_owner_or_can_manage(session, created_by_user_id: UUID | None) -> bool:
+    """Check if user is the creator, an admin or a developer."""
+    from app.db.enums import Role
 
-    return session.user_id == created_by_user_id or session.role in ROLES_CAN_ARCHIVE
+    return session.user_id == created_by_user_id or session.role in {Role.ADMIN, Role.DEVELOPER}
 
 
 def is_owner_or_assignee_or_admin(
@@ -674,11 +674,11 @@ def is_owner_or_assignee_or_admin(
     owner_type: str | None,
     owner_id: UUID | None,
 ) -> bool:
-    """Check if user is creator, owner (user), or admin+. For tasks."""
-    from app.db.enums import ROLES_CAN_ARCHIVE, OwnerType
+    """Check if user is creator, owner (user), admin or developer. For tasks."""
+    from app.db.enums import OwnerType
 
     is_owner = owner_type == OwnerType.USER.value and owner_id == session.user_id
-    return session.user_id == created_by_user_id or is_owner or session.role in ROLES_CAN_ARCHIVE
+    return is_owner or is_owner_or_can_manage(session, created_by_user_id)
 
 
 # =============================================================================

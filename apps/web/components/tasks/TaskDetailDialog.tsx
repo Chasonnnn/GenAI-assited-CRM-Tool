@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth-context"
 import { formatDate } from "@/lib/formatters"
 import { useEffectivePermissions } from "@/lib/hooks/use-permissions"
 import { useTask } from "@/lib/hooks/use-tasks"
+import { canChangeTask, canDeleteTask } from "@/lib/task-access"
 import { formatDueTime } from "@/lib/utils/task-due"
 
 export function TaskDetailDialog({ taskId, onClose, onSave, onDelete, isDeleting }: {
@@ -23,13 +24,10 @@ export function TaskDetailDialog({ taskId, onClose, onSave, onDelete, isDeleting
     const permissionsQuery = useEffectivePermissions(user?.user_id ?? null)
     const permissions = permissionsQuery.data?.permissions ?? []
     const task = query.data
-    const canManage = task && (
-        user?.role === "developer" || user?.role === "admin"
-        || task.created_by_user_id === user?.user_id
-        || (task.owner_type === "user" && task.owner_id === user?.user_id)
-    )
+    const canManage = task && canChangeTask(user, task)
     const canEdit = user?.role === "developer" || permissions.includes("edit_tasks")
-    const canDelete = user?.role === "developer" || permissions.includes("delete_tasks")
+    const canDelete = task && canDeleteTask(user, task)
+        && (user?.role === "developer" || permissions.includes("delete_tasks"))
 
     if (task && !query.isError && canManage && canEdit) {
         return <TaskEditModal
