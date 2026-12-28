@@ -730,8 +730,7 @@ jobs:
             ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py -t http://localhost:8000/health \
             -c zap-baseline.conf \
-            -r zap-report.html \
-            -I || true
+            -r zap-report.html
 
       - name: Stop API server
         if: always()
