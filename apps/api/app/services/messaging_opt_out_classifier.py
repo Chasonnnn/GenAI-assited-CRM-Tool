@@ -15,13 +15,15 @@ ConsentInstruction = Literal[
 
 GLOBAL_STOP_KEYWORDS = {"stop", "stopall", "unsubscribe", "cancel", "end", "quit"}
 # A whole reply that asks to stop, without courtesy words such as "please".
-GLOBAL_STOP_REPLIES = GLOBAL_STOP_KEYWORDS | {
+# "Cancel, thank you" can answer an appointment reminder, so CANCEL, END and QUIT count only alone.
+GLOBAL_STOP_REPLIES = {
     "i want to opt out",
     "opt me out",
     "opt out",
     "optout",
     "remove me",
     "revoke",
+    "stop",
     "stop messages",
     "stop messaging",
     "stop messaging me",
@@ -31,6 +33,8 @@ GLOBAL_STOP_REPLIES = GLOBAL_STOP_KEYWORDS | {
     "stop the texts",
     "stop these messages",
     "stop these texts",
+    "stopall",
+    "unsubscribe",
     "unsubscribe me",
 }
 COURTESY_WORDS = {"please", "pls", "plz", "thank", "thanks", "you"}
@@ -50,6 +54,7 @@ REVOCATION_SIGNALS = (
     "stop",
     "unsubscribe",
     "opt out",
+    "opt me out",
     "do not send",
     "dont send",
     "no more",
@@ -74,12 +79,17 @@ AMBIGUOUS_REVOCATION_PHRASES = (
     "dont want this",
     "dont want these",
     "not interested in this",
-    "opt out",
-    "opt me out",
-    "remove me",
-    "stop messaging",
-    "stop texting",
-    "unsubscribe",
+)
+# A clear request inside a longer message. Whole words only, and not after a negation:
+# "I don't want to opt out" and "remove medical records" keep the current consent.
+OPT_OUT_REQUEST_RE = re.compile(
+    r"\b(?:opt out|opt me out|stop messaging|stop texting|unsubscribe"
+    r"|remove me from (?:your|the|this|these|all)(?: \w+)? (?:lists?|texts?|messages?|contacts))\b"
+)
+NEGATED_REQUEST_RE = re.compile(
+    r"\b(?:dont|do not|didnt|did not|wont|will not|not|never)"
+    r"(?: (?:want|wants|wanted|wish|need|mean|meant|intend|trying|asking|going|you|to|me|be))*"
+    rf" {OPT_OUT_REQUEST_RE.pattern}"
 )
 
 
@@ -97,7 +107,7 @@ def classify_consent_instruction(message_text: str) -> ConsentInstruction:
     if normalized in RESTORE_KEYWORDS:
         return "restore"
     reply = " ".join(word for word in normalized.split() if word not in COURTESY_WORDS)
-    if reply in GLOBAL_STOP_REPLIES:
+    if normalized in GLOBAL_STOP_KEYWORDS or reply in GLOBAL_STOP_REPLIES:
         return "global_opt_out"
     if any(phrase in normalized for phrase in GLOBAL_REVOCATION_PHRASES):
         return "global_opt_out"
@@ -108,5 +118,8 @@ def classify_consent_instruction(message_text: str) -> ConsentInstruction:
     if has_promotional_term and has_revocation_signal:
         return "promotional_opt_out"
     if any(phrase in normalized for phrase in AMBIGUOUS_REVOCATION_PHRASES):
+        return "ambiguous_hold"
+    # One negated request must not hide a second, clear one.
+    if OPT_OUT_REQUEST_RE.search(NEGATED_REQUEST_RE.sub(" ", normalized)):
         return "ambiguous_hold"
     return "none"

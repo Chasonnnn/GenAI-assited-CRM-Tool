@@ -86,6 +86,33 @@ def test_longer_opt_out_requests_create_a_provisional_hold(message_text: str) ->
     assert classify_consent_instruction(message_text) == "ambiguous_hold"
 
 
+@pytest.mark.parametrize(
+    "message_text",
+    [
+        "I don't want to opt out",
+        "Please don't unsubscribe me",
+        "I did not mean to unsubscribe",
+        "I accidentally unsubscribed",
+        "Please remove medical records from the email",
+        "Please remove me from the Tuesday appointment",
+        "Cancel, thank you",
+        "Please cancel",
+    ],
+)
+def test_unrelated_and_negated_replies_do_not_change_consent(message_text: str) -> None:
+    assert classify_consent_instruction(message_text) == "none"
+
+
+def test_clear_request_after_a_negated_one_creates_a_provisional_hold() -> None:
+    text = "I did not opt out before but now please unsubscribe my number"
+    assert classify_consent_instruction(text) == "ambiguous_hold"
+
+
+def test_marketing_request_keeps_operational_messages() -> None:
+    text = "Please opt me out of marketing"
+    assert classify_consent_instruction(text) == "promotional_opt_out"
+
+
 @pytest.mark.parametrize("message_text", ["Please", "Thank you", "Please start", "stop by please"])
 def test_courtesy_words_alone_do_not_change_consent(message_text: str) -> None:
     assert classify_consent_instruction(message_text) == "none"
