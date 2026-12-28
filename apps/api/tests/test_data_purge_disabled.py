@@ -192,6 +192,30 @@ async def test_failed_purge_job_cannot_be_replayed(db, authed_client, test_org):
     assert bulk.json()["job_ids"] == [str(other.id)]
 
 
+def test_replay_cli_previews_the_jobs_that_it_replays(db, test_org, monkeypatch):
+    from click.testing import CliRunner
+
+    from app import cli
+
+    other = _failed_job(db, test_org.id, JobType.NOTIFICATION)
+    purge = _failed_job(db, test_org.id, JobType.DATA_PURGE)
+    other.created_at = purge.created_at - timedelta(hours=1)
+    db.commit()
+    other_id, purge_id = str(other.id), str(purge.id)
+    monkeypatch.setattr(cli, "SessionLocal", lambda: db)
+    monkeypatch.setattr(db, "close", lambda: None)
+    arguments = ["replay-failed-jobs", "--org-id", str(test_org.id), "--limit", "1"]
+
+    preview = CliRunner().invoke(cli.cli, [*arguments, "--dry-run"])
+    assert other_id in preview.output
+    assert purge_id not in preview.output
+    CliRunner().invoke(cli.cli, arguments)
+
+    db.expire_all()
+    assert db.get(Job, purge.id).status == JobStatus.FAILED.value
+    assert db.get(Job, other.id).status == JobStatus.PENDING.value
+
+
 @pytest.mark.asyncio
 async def test_retention_policy_cannot_be_activated(db, authed_client, test_org):
     body = {"entity_type": "tasks", "retention_days": 30}
