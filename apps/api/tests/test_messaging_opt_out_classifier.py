@@ -89,6 +89,10 @@ def test_short_opt_out_replies_are_global(message_text: str) -> None:
         'Liked "Your appointment is tomorrow. Reply STOP to opt out."',
         "Cancel, thank you",
         "Please cancel",
+        "I want you to opt out",
+        "Stop texting you?",
+        "我不想 opt out",
+        "Не opt out",
     ],
 )
 def test_longer_and_unrelated_replies_do_not_change_consent(message_text: str) -> None:

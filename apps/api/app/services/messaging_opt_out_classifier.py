@@ -43,7 +43,7 @@ GLOBAL_STOP_REPLIES = {
     "unsubscribe",
     "unsubscribe me",
 }
-COURTESY_WORDS = {"please", "pls", "plz", "thank", "thanks", "you"}
+COURTESY_RE = re.compile(r"\b(?:please|pls|plz|thank you|thanks)\b")
 RESTORE_KEYWORDS = {"start", "unstop"}
 PROMOTIONAL_TERMS = {
     "ad",
@@ -88,11 +88,24 @@ AMBIGUOUS_REVOCATION_PHRASES = (
 
 
 _NON_ALNUM_RUN_RE = re.compile(r"[^a-z0-9]+")
+_PUNCTUATION_RUN_RE = re.compile(r"[\W_]+")
+
+
+def _fold(value: str) -> str:
+    return value.casefold().replace("'", "").replace("’", "")
 
 
 def _normalize(value: str) -> str:
-    folded = value.casefold().replace("'", "").replace("’", "")
-    return _NON_ALNUM_RUN_RE.sub(" ", folded).strip()
+    return _NON_ALNUM_RUN_RE.sub(" ", _fold(value)).strip()
+
+
+def _whole_reply(value: str) -> str:
+    """Drop punctuation and courtesy words.
+
+    Letters of every script stay, because a word in another script can negate "opt out".
+    """
+    text = COURTESY_RE.sub(" ", _PUNCTUATION_RUN_RE.sub(" ", _fold(value)))
+    return " ".join(text.split())
 
 
 def classify_consent_instruction(message_text: str) -> ConsentInstruction:
@@ -100,8 +113,7 @@ def classify_consent_instruction(message_text: str) -> ConsentInstruction:
     normalized = _normalize(message_text)
     if normalized in RESTORE_KEYWORDS:
         return "restore"
-    reply = " ".join(word for word in normalized.split() if word not in COURTESY_WORDS)
-    if normalized in GLOBAL_STOP_KEYWORDS or reply in GLOBAL_STOP_REPLIES:
+    if normalized in GLOBAL_STOP_KEYWORDS or _whole_reply(message_text) in GLOBAL_STOP_REPLIES:
         return "global_opt_out"
     if any(phrase in normalized for phrase in GLOBAL_REVOCATION_PHRASES):
         return "global_opt_out"
