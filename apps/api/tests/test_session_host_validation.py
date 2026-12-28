@@ -8,7 +8,7 @@ async def test_session_host_validation_rejects_wrong_subdomain(
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "PLATFORM_BASE_DOMAIN", "surrogacyforce.com", raising=False)
-    test_org.slug = "ewi"
+    test_org.slug = "abc"
     db.commit()
 
     response = await authed_client.get(
@@ -25,12 +25,12 @@ async def test_session_host_validation_allows_matching_subdomain(
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "PLATFORM_BASE_DOMAIN", "surrogacyforce.com", raising=False)
-    test_org.slug = "ewi"
+    test_org.slug = "abc"
     db.commit()
 
     response = await authed_client.get(
         "/auth/me",
-        headers={"host": "ewi.surrogacyforce.com"},
+        headers={"host": "abc.surrogacyforce.com"},
     )
     assert response.status_code == 200
 
@@ -40,7 +40,7 @@ async def test_session_host_validation_allows_localhost(authed_client, db, test_
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "PLATFORM_BASE_DOMAIN", "surrogacyforce.com", raising=False)
-    test_org.slug = "ewi"
+    test_org.slug = "abc"
     db.commit()
 
     response = await authed_client.get(
@@ -57,7 +57,7 @@ async def test_platform_admin_host_validation_rejects_wrong_subdomain(
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "PLATFORM_BASE_DOMAIN", "surrogacyforce.com", raising=False)
-    test_org.slug = "ewi"
+    test_org.slug = "abc"
     test_user.is_platform_admin = True
     db.commit()
 
@@ -75,7 +75,7 @@ async def test_oauth_callback_allows_api_host_with_external_referer(
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "PLATFORM_BASE_DOMAIN", "surrogacyforce.com", raising=False)
-    test_org.slug = "ewi"
+    test_org.slug = "abc"
     db.commit()
 
     response = await authed_client.get(

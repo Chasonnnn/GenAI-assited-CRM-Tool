@@ -145,7 +145,7 @@ describe('mutation invalidation contracts', () => {
         capturedOptions?.onSuccess?.(
             {},
             {
-                publicSlug: 'ewi-booking',
+                publicSlug: 'abc-booking',
                 data: {
                     appointment_type_id: 'type-1',
                     scheduled_start: '2026-06-02T15:00:00.000Z',
@@ -154,7 +154,7 @@ describe('mutation invalidation contracts', () => {
         )
 
         expect(invalidateQueries).toHaveBeenCalledWith({
-            queryKey: bookingKeys.page('ewi-booking'),
+            queryKey: bookingKeys.page('abc-booking'),
         })
         expect(invalidateQueries).toHaveBeenCalledWith({
             queryKey: [

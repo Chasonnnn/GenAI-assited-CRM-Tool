@@ -7,7 +7,7 @@ type InitMessage = { type: string; attribution: Record<string, string> }
 const originalLocation = window.location
 
 function setLocation(url: string) {
-    const next = new URL(url, "https://www.ewisurrogacy.com")
+    const next = new URL(url, "https://www.abc-surrogacy.example")
     Object.defineProperty(window, "location", {
         writable: true,
         value: { ...originalLocation, href: next.href, origin: next.origin, search: next.search },

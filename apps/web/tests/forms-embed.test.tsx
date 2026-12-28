@@ -32,13 +32,13 @@ vi.mock("@/lib/api/forms", async () => {
 const smsConsentOptions = {
     operational: {
         disclosure: "I agree to receive application and appointment texts. Reply STOP to opt out.",
-        sms_terms_url: "https://www.ewisurrogacy.com/sms-terms",
-        privacy_policy_url: "https://www.ewisurrogacy.com/privacy",
+        sms_terms_url: "https://www.abc-surrogacy.example/sms-terms",
+        privacy_policy_url: "https://www.abc-surrogacy.example/privacy",
     },
     promotional: {
         disclosure: "I agree to receive promotional texts about surrogacy opportunities. Reply STOP to opt out.",
-        sms_terms_url: "https://www.ewisurrogacy.com/sms-terms",
-        privacy_policy_url: "https://www.ewisurrogacy.com/privacy",
+        sms_terms_url: "https://www.abc-surrogacy.example/sms-terms",
+        privacy_policy_url: "https://www.abc-surrogacy.example/privacy",
     },
 }
 
@@ -87,7 +87,7 @@ const embedForm = {
     tracking_mode: "enhanced_match_lead",
     consent: {
         text: "I agree to be contacted.",
-        privacy_policy_url: "https://www.ewisurrogacy.com/privacy",
+        privacy_policy_url: "https://www.abc-surrogacy.example/privacy",
     },
     messaging_consent: {
         phone_field_key: null,
@@ -129,7 +129,7 @@ describe("EmbedFormPageClient", () => {
         addEventListenerSpy?.mockRestore()
         addEventListenerSpy = vi.spyOn(window, "addEventListener")
         vi.clearAllMocks()
-        window.history.replaceState(null, "", "?parent_origin=https%3A%2F%2Fwww.ewisurrogacy.com")
+        window.history.replaceState(null, "", "?parent_origin=https%3A%2F%2Fwww.abc-surrogacy.example")
         getEmbedPublicForm.mockResolvedValue(embedForm)
         createEmbedFormSession.mockResolvedValue({
             session_token: "embed-session-token",
@@ -147,20 +147,20 @@ describe("EmbedFormPageClient", () => {
     })
 
     it("loads via parent origin, creates a sanitized embed session, and submits lead answers", async () => {
-        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
 
         await waitFor(() => {
             expect(getEmbedPublicForm).toHaveBeenCalled()
         })
         expect(await screen.findByRole("heading", { name: "Become a Surrogate" })).toBeInTheDocument()
-        expect(getEmbedPublicForm).toHaveBeenCalledWith("lead-form", "https://www.ewisurrogacy.com")
+        expect(getEmbedPublicForm).toHaveBeenCalledWith("lead-form", "https://www.abc-surrogacy.example")
         expect(screen.getByRole("main")).toHaveClass("max-w-[760px]", "py-4")
         expect(screen.getByLabelText(/full name/i)).toHaveClass("h-10")
         await waitForEmbedMessageListener()
 
         window.dispatchEvent(
             new MessageEvent("message", {
-                origin: "https://www.ewisurrogacy.com",
+                origin: "https://www.abc-surrogacy.example",
                 data: {
                     type: "sf:form:init",
                     attribution: {
@@ -174,7 +174,7 @@ describe("EmbedFormPageClient", () => {
         await waitFor(() => {
             expect(createEmbedFormSession).toHaveBeenCalledWith(
                 "lead-form",
-                "https://www.ewisurrogacy.com",
+                "https://www.abc-surrogacy.example",
                 { utm_source: "meta" },
             )
         })
@@ -256,7 +256,7 @@ describe("EmbedFormPageClient", () => {
                 }],
             },
         })
-        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
         expect(await screen.findAllByLabelText(/detail/i)).toHaveLength(2)
         if (required) {
             expect(await screen.findByLabelText("History follow-up")).toBeInTheDocument()
@@ -265,7 +265,7 @@ describe("EmbedFormPageClient", () => {
         }
         await waitForEmbedMessageListener()
         window.dispatchEvent(new MessageEvent("message", {
-            origin: "https://www.ewisurrogacy.com",
+            origin: "https://www.abc-surrogacy.example",
             data: { type: "sf:form:init", attribution: {} },
         }))
         await waitFor(() => expect(createEmbedFormSession).toHaveBeenCalled())
@@ -315,13 +315,13 @@ describe("EmbedFormPageClient", () => {
 
         const view = renderEmbedForm({
             slug: "first-form",
-            initialParentOrigin: "https://www.ewisurrogacy.com",
+            initialParentOrigin: "https://www.abc-surrogacy.example",
         })
         await waitFor(() => expect(getEmbedPublicForm).toHaveBeenCalledTimes(1))
 
         view.rerenderEmbedForm({
             slug: "second-form",
-            initialParentOrigin: "https://www.ewisurrogacy.com",
+            initialParentOrigin: "https://www.abc-surrogacy.example",
         })
         await waitFor(() => expect(getEmbedPublicForm).toHaveBeenCalledTimes(2))
 
@@ -388,13 +388,13 @@ describe("EmbedFormPageClient", () => {
             },
         })
 
-        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
 
         expect(await screen.findByRole("heading", { name: "Become a Surrogate" })).toBeInTheDocument()
         await waitForEmbedMessageListener()
         window.dispatchEvent(
             new MessageEvent("message", {
-                origin: "https://www.ewisurrogacy.com",
+                origin: "https://www.abc-surrogacy.example",
                 data: { type: "sf:form:init", attribution: {} },
             }),
         )
@@ -446,13 +446,13 @@ describe("EmbedFormPageClient", () => {
             },
         })
 
-        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
 
         expect(await screen.findByRole("heading", { name: "Become a Surrogate" })).toBeInTheDocument()
         await waitForEmbedMessageListener()
         window.dispatchEvent(
             new MessageEvent("message", {
-                origin: "https://www.ewisurrogacy.com",
+                origin: "https://www.abc-surrogacy.example",
                 data: { type: "sf:form:init", attribution: {} },
             }),
         )
@@ -499,17 +499,17 @@ describe("EmbedFormPageClient", () => {
                     }],
                 },
             })
-            renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+            renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
 
             expect(await screen.findByRole("heading", { name: "Become a Surrogate" })).toBeInTheDocument()
             expect(screen.getAllByLabelText("Detail")).toHaveLength(2)
             expect(postMessage).not.toHaveBeenCalledWith(
-                { type: "sf:form:started" }, "https://www.ewisurrogacy.com",
+                { type: "sf:form:started" }, "https://www.abc-surrogacy.example",
             )
             await waitForEmbedMessageListener()
             window.dispatchEvent(
                 new MessageEvent("message", {
-                    origin: "https://www.ewisurrogacy.com",
+                    origin: "https://www.abc-surrogacy.example",
                     data: {
                         type: "sf:form:init",
                         attribution: {
@@ -522,7 +522,7 @@ describe("EmbedFormPageClient", () => {
             await waitFor(() => {
                 expect(createEmbedFormSession).toHaveBeenCalledWith(
                     "lead-form",
-                    "https://www.ewisurrogacy.com",
+                    "https://www.abc-surrogacy.example",
                     { utm_source: "meta" },
                 )
             })
@@ -560,13 +560,13 @@ describe("EmbedFormPageClient", () => {
     })
 
     it("does not create duplicate embed sessions when the parent sends init more than once", async () => {
-        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
 
         expect(await screen.findByRole("heading", { name: "Become a Surrogate" })).toBeInTheDocument()
         await waitForEmbedMessageListener()
 
         const initMessage = new MessageEvent("message", {
-            origin: "https://www.ewisurrogacy.com",
+            origin: "https://www.abc-surrogacy.example",
             data: {
                 type: "sf:form:init",
                 attribution: {
@@ -614,13 +614,13 @@ describe("EmbedFormPageClient", () => {
         },
     ])("shows the submit failure message for $name", async ({ error, message }) => {
         submitEmbedPublicForm.mockRejectedValueOnce(error)
-        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
 
         expect(await screen.findByRole("heading", { name: "Become a Surrogate" })).toBeInTheDocument()
         await waitForEmbedMessageListener()
         window.dispatchEvent(
             new MessageEvent("message", {
-                origin: "https://www.ewisurrogacy.com",
+                origin: "https://www.abc-surrogacy.example",
                 data: { type: "sf:form:init", attribution: {} },
             }),
         )
@@ -638,13 +638,13 @@ describe("EmbedFormPageClient", () => {
     it("shows the field validation message the API returns", async () => {
         const detail = "Field 'Email' must be a valid email address"
         submitEmbedPublicForm.mockRejectedValueOnce(new ApiError(400, "Bad Request", detail))
-        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
 
         expect(await screen.findByRole("heading", { name: "Become a Surrogate" })).toBeInTheDocument()
         await waitForEmbedMessageListener()
         window.dispatchEvent(
             new MessageEvent("message", {
-                origin: "https://www.ewisurrogacy.com",
+                origin: "https://www.abc-surrogacy.example",
                 data: { type: "sf:form:init", attribution: {} },
             }),
         )
@@ -659,13 +659,13 @@ describe("EmbedFormPageClient", () => {
     })
 
     it("shows an email address the API rejects as invalid and does not submit", async () => {
-        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+        renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
 
         expect(await screen.findByRole("heading", { name: "Become a Surrogate" })).toBeInTheDocument()
         await waitForEmbedMessageListener()
         window.dispatchEvent(
             new MessageEvent("message", {
-                origin: "https://www.ewisurrogacy.com",
+                origin: "https://www.abc-surrogacy.example",
                 data: { type: "sf:form:init", attribution: {} },
             }),
         )
@@ -749,7 +749,7 @@ describe("EmbedFormPageClient", () => {
             await waitForEmbedMessageListener()
             window.dispatchEvent(
                 new MessageEvent("message", {
-                    origin: "https://www.ewisurrogacy.com",
+                    origin: "https://www.abc-surrogacy.example",
                     data: { type: "sf:form:init", attribution: {} },
                 }),
             )
@@ -758,7 +758,7 @@ describe("EmbedFormPageClient", () => {
 
         async function renderStartedSmsForm(form: unknown) {
             getEmbedPublicForm.mockResolvedValue(form)
-            renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+            renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
             await screen.findByLabelText(/full name/i)
             await startEmbedSession()
             fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: "Embed Lead" } })
@@ -775,7 +775,7 @@ describe("EmbedFormPageClient", () => {
 
         it("renders the SMS consent after all fields with readable disclosure and links", async () => {
             getEmbedPublicForm.mockResolvedValue(smsForm)
-            renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+            renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
 
             const phoneInput = await screen.findByLabelText("Mobile Phone")
             const smsCheckbox = getOperationalCheckbox()
@@ -787,10 +787,10 @@ describe("EmbedFormPageClient", () => {
 
             expect(screen.getByText(/application and appointment texts/i)).toHaveClass("text-sm", "text-neutral-700")
             const termsLink = screen.getByRole("link", { name: "Terms of Service" })
-            expect(termsLink).toHaveAttribute("href", "https://www.ewisurrogacy.com/sms-terms")
+            expect(termsLink).toHaveAttribute("href", "https://www.abc-surrogacy.example/sms-terms")
             expect(termsLink).toHaveAttribute("target", "_blank")
             const privacyLink = screen.getByRole("link", { name: "Privacy Policy" })
-            expect(privacyLink).toHaveAttribute("href", "https://www.ewisurrogacy.com/privacy")
+            expect(privacyLink).toHaveAttribute("href", "https://www.abc-surrogacy.example/privacy")
             expect(privacyLink).toHaveAttribute("target", "_blank")
             expect(screen.queryByRole("link", { name: "SMS Terms" })).not.toBeInTheDocument()
         })
@@ -968,8 +968,8 @@ describe("EmbedFormPageClient", () => {
                     ([message]) => (message as { type?: string }).type === "sf:form:error",
                 )
                 expect(errorMessages).toEqual([
-                    [{ type: "sf:form:error", reason: "validation" }, "https://www.ewisurrogacy.com"],
-                    [{ type: "sf:form:error", reason: "validation" }, "https://www.ewisurrogacy.com"],
+                    [{ type: "sf:form:error", reason: "validation" }, "https://www.abc-surrogacy.example"],
+                    [{ type: "sf:form:error", reason: "validation" }, "https://www.abc-surrogacy.example"],
                 ])
                 const serializedMessages = JSON.stringify(postMessage.mock.calls)
                 expect(serializedMessages).not.toContain("555-01")
@@ -1013,7 +1013,7 @@ describe("EmbedFormPageClient", () => {
                     ([message]) => (message as { type?: string }).type === "sf:form:error",
                 )
                 expect(errorMessages).toEqual([
-                    [{ type: "sf:form:error", reason: "submit" }, "https://www.ewisurrogacy.com"],
+                    [{ type: "sf:form:error", reason: "submit" }, "https://www.abc-surrogacy.example"],
                 ])
             } finally {
                 if (originalParent) {
@@ -1030,7 +1030,7 @@ describe("EmbedFormPageClient", () => {
             { name: "missing options", messagingConsent: undefined },
         ])("does not render SMS consent with $name", async ({ messagingConsent }) => {
             getEmbedPublicForm.mockResolvedValue({ ...smsForm, messaging_consent: messagingConsent })
-            renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.ewisurrogacy.com" })
+            renderEmbedForm({ slug: "lead-form", initialParentOrigin: "https://www.abc-surrogacy.example" })
 
             await screen.findByLabelText("Mobile Phone")
             expect(screen.queryAllByRole("checkbox")).toHaveLength(0)

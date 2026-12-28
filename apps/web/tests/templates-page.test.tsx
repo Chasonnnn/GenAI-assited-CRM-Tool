@@ -117,7 +117,7 @@ const mockFormIdTemplate = {
     ...mockFormScopedTemplate,
     id: 'tmpl-form-id',
     name: 'Submitted Published Form Workflow',
-    trigger_config: { form_id: 'form-ewi' },
+    trigger_config: { form_id: 'form-abc' },
 }
 
 const mockTemplates = [
@@ -136,8 +136,8 @@ const mockCategories = [
 
 const baseForms = [
     {
-        id: 'form-ewi',
-        name: 'EWI pre-questionnaire',
+        id: 'form-abc',
+        name: 'ABC pre-questionnaire',
         status: 'published',
         purpose: 'lead_capture',
         created_at: '2025-01-01T00:00:00Z',
@@ -344,7 +344,7 @@ describe('WorkflowTemplatesPanel', () => {
             description: mockFormScopedTemplate.description,
             is_enabled: true,
             action_overrides: {},
-            trigger_form_id: 'form-ewi',
+            trigger_form_id: 'form-abc',
             scope: 'personal',
         })
     })
@@ -371,7 +371,7 @@ describe('WorkflowTemplatesPanel', () => {
         )
 
         await waitFor(() => {
-            expect(screen.getByText('EWI pre-questionnaire')).toBeInTheDocument()
+            expect(screen.getByText('ABC pre-questionnaire')).toBeInTheDocument()
         })
     })
 

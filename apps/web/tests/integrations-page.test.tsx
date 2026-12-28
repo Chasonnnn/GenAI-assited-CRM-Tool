@@ -2933,7 +2933,7 @@ describe('IntegrationsPage', () => {
     it('loads and saves Meta CRM dataset settings in the Meta dialog', async () => {
         mockUpdateMetaCrmDatasetSettings.mockResolvedValue({
             ...metaCrmDatasetSettingsData,
-            crm_name: 'EWI CRM',
+            crm_name: 'ABC CRM',
             test_event_code: 'TEST999',
         })
 
@@ -2948,7 +2948,7 @@ describe('IntegrationsPage', () => {
         expect(within(dialog).getByLabelText(/meta crm dataset access token/i)).toHaveAttribute('placeholder', '•••••••• (set)')
 
         fireEvent.change(within(dialog).getByLabelText(/crm name/i), {
-            target: { value: 'EWI CRM' },
+            target: { value: 'ABC CRM' },
         })
         fireEvent.change(within(dialog).getByLabelText(/meta crm dataset access token/i), {
             target: { value: 'meta-access-token-123' },
@@ -2964,7 +2964,7 @@ describe('IntegrationsPage', () => {
             dataset_id: '1428122951556949',
             access_token: 'meta-access-token-123',
             enabled: true,
-            crm_name: 'EWI CRM',
+            crm_name: 'ABC CRM',
             send_hashed_pii: true,
             test_event_code: 'TEST999',
         }))

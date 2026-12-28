@@ -74,7 +74,7 @@ def test_duo_admin_client_signs_and_sanitizes_requests(monkeypatch):
                     "response": [
                         {
                             "user_id": "DUUSER1",
-                            "username": "cathyf@ewifamilyglobal.com",
+                            "username": "caseys@example.com",
                             "is_enrolled": False,
                         }
                     ],
@@ -85,14 +85,14 @@ def test_duo_admin_client_signs_and_sanitizes_requests(monkeypatch):
     monkeypatch.setattr(duo_admin_service.httpx, "Client", FakeClient)
 
     client = duo_admin_service.DuoAdminClient()
-    user = client.find_user_by_username("cathyf@ewifamilyglobal.com")
+    user = client.find_user_by_username("caseys@example.com")
 
     assert user is not None
     assert captured["base_url"] == "https://api-85d6198d.duosecurity.com"
     assert captured["timeout"] == 7.5
     assert captured["method"] == "GET"
     assert captured["path"] == "/admin/v1/users"
-    assert captured["params"] == {"username": "cathyf@ewifamilyglobal.com"}
+    assert captured["params"] == {"username": "caseys@example.com"}
 
     headers = captured["headers"]
     assert isinstance(headers, dict)
@@ -105,7 +105,7 @@ def test_duo_admin_client_signs_and_sanitizes_requests(monkeypatch):
             "GET",
             "api-85d6198d.duosecurity.com",
             "/admin/v1/users",
-            _canonical_query({"username": "cathyf@ewifamilyglobal.com"}),
+            _canonical_query({"username": "caseys@example.com"}),
         ]
     )
     expected_sig = hmac.new(
@@ -130,7 +130,7 @@ def test_reset_user_enrollment_cleans_factors_and_preserves_shared_phone(monkeyp
             calls.append(("get_user", user_id, None))
             return {
                 "user_id": user_id,
-                "username": "cathyf@ewifamilyglobal.com",
+                "username": "caseys@example.com",
                 "is_enrolled": True,
             }
 
@@ -171,7 +171,7 @@ def test_reset_user_enrollment_cleans_factors_and_preserves_shared_phone(monkeyp
             calls.append(("get_user_authenticator_summary", user_id, None))
             return {
                 "user_id": user_id,
-                "username": "cathyf@ewifamilyglobal.com",
+                "username": "caseys@example.com",
                 "is_enrolled": False,
             }
 
@@ -181,7 +181,7 @@ def test_reset_user_enrollment_cleans_factors_and_preserves_shared_phone(monkeyp
     monkeypatch.setattr(duo_admin_service, "DuoAdminClient", FakeClient)
 
     result = duo_admin_service.reset_user_enrollment(
-        username="cathyf@ewifamilyglobal.com",
+        username="caseys@example.com",
         duo_user_id="DUUSER1",
     )
 
@@ -228,7 +228,7 @@ def test_reset_user_enrollment_falls_back_to_delete_user_when_still_enrolled(mon
             calls.append(("get_user_authenticator_summary", user_id, None))
             return {
                 "user_id": user_id,
-                "username": "cathyf@ewifamilyglobal.com",
+                "username": "caseys@example.com",
                 "is_enrolled": True,
             }
 
@@ -238,14 +238,14 @@ def test_reset_user_enrollment_falls_back_to_delete_user_when_still_enrolled(mon
     monkeypatch.setattr(duo_admin_service, "DuoAdminClient", FakeClient)
 
     result = duo_admin_service.reset_user_enrollment(
-        username="cathyf@ewifamilyglobal.com",
+        username="caseys@example.com",
         duo_user_id=None,
     )
 
     assert result.deleted_user is True
     assert result.duo_user_id == "DUUSER1"
     assert "delete_user:DUUSER1" in result.actions
-    assert ("find_user_by_username", "cathyf@ewifamilyglobal.com", None) in calls
+    assert ("find_user_by_username", "caseys@example.com", None) in calls
 
 
 def test_reset_user_enrollment_raises_config_error_without_admin_api(monkeypatch):
@@ -260,6 +260,6 @@ def test_reset_user_enrollment_raises_config_error_without_admin_api(monkeypatch
 
     with pytest.raises(duo_admin_service.DuoAdminConfigError):
         duo_admin_service.reset_user_enrollment(
-            username="cathyf@ewifamilyglobal.com",
+            username="caseys@example.com",
             duo_user_id="DUUSER1",
         )

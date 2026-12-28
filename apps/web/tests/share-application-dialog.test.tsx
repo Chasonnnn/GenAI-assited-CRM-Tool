@@ -16,7 +16,7 @@ const link: FormIntakeLinkRead = {
     max_submissions: null,
     submissions_count: 0,
     embed_enabled: true,
-    allowed_embed_origins: ["https://www.ewisurrogacy.com"],
+    allowed_embed_origins: ["https://www.abc-surrogacy.example"],
     tracking_mode: "enhanced_match_lead",
     consent_text: "I agree to be contacted.",
     privacy_policy_url: null,
@@ -145,7 +145,7 @@ describe("ShareApplicationDialog", () => {
 
         fireEvent.click(screen.getByRole("tab", { name: "Embed" }))
         fireEvent.change(screen.getByLabelText("Allowed origins"), {
-            target: { value: " https://www.ewisurrogacy.com,\n\n https://ewiapply.com " },
+            target: { value: " https://www.abc-surrogacy.example,\n\n https://abc-apply.example " },
         })
         fireEvent.change(screen.getByLabelText("Consent text"), { target: { value: "   " } })
         fireEvent.click(screen.getByRole("button", { name: "Save Embed Settings" }))
@@ -153,7 +153,7 @@ describe("ShareApplicationDialog", () => {
         expect(onUpdateEmbedSettings).toHaveBeenCalledWith({
             link,
             embedEnabled: true,
-            allowedOrigins: ["https://www.ewisurrogacy.com", "https://ewiapply.com"],
+            allowedOrigins: ["https://www.abc-surrogacy.example", "https://abc-apply.example"],
             trackingMode: "enhanced_match_lead",
             consentText: null,
         })
@@ -183,7 +183,7 @@ describe("ShareApplicationDialog", () => {
         )
 
         fireEvent.click(screen.getByRole("tab", { name: "Embed" }))
-        expect(screen.getByLabelText("Allowed origins")).toHaveValue("https://www.ewisurrogacy.com")
+        expect(screen.getByLabelText("Allowed origins")).toHaveValue("https://www.abc-surrogacy.example")
 
         rerender(
             <ShareApplicationDialog
@@ -250,7 +250,7 @@ describe("ShareApplicationDialog", () => {
         expect(onUpdateEmbedSettings).toHaveBeenCalledWith({
             link,
             embedEnabled: false,
-            allowedOrigins: ["https://www.ewisurrogacy.com"],
+            allowedOrigins: ["https://www.abc-surrogacy.example"],
             trackingMode: "enhanced_match_lead",
             consentText: "I agree to be contacted.",
         })

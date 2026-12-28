@@ -17,7 +17,7 @@ from app.services import message_content_service
 
 def _valid_enrollment_body(*, purpose: str = "operational") -> str:
     return (
-        f"EWI Surrogacy {purpose} program. Message frequency varies. "
+        f"ABC Surrogacy {purpose} program. Message frequency varies. "
         "Message and data rates may apply. Reply HELP for help and STOP to opt out."
     )
 
@@ -26,7 +26,7 @@ def _configure_twilio_policy(db, organization_id, *, phi_enabled: bool = False) 
     configured_at = datetime(2026, 7, 31, 20, 0, tzinfo=UTC)
     settings = TwilioSettings(
         organization_id=organization_id,
-        legal_messaging_brand="EWI Surrogacy",
+        legal_messaging_brand="ABC Surrogacy",
         expected_frequency="Message frequency varies",
         support_contact="(512) 555-0100",
         twilio_edition="hipaa_eligible" if phi_enabled else None,
@@ -209,21 +209,21 @@ def test_template_versions_are_immutable_and_publish_is_exact_and_idempotent(
             "legal brand",
         ),
         (
-            "EWI Surrogacy operational program. Message frequency varies. HELP STOP",
+            "ABC Surrogacy operational program. Message frequency varies. HELP STOP",
             "message/data rate language",
         ),
         (
-            "EWI Surrogacy operational program. Message frequency varies. "
+            "ABC Surrogacy operational program. Message frequency varies. "
             "Message and data rates may apply. HELP",
             "STOP",
         ),
         (
-            "EWI Surrogacy: you're signed up for application texts. "
+            "ABC Surrogacy: you're signed up for application texts. "
             "Msg & data rates may apply. Reply HELP for help, STOP to opt out.",
             "message frequency",
         ),
         (
-            "EWI Surrogacy: you're signed up for application texts. Msg frequency varies. "
+            "ABC Surrogacy: you're signed up for application texts. Msg frequency varies. "
             "Msg & data rates may apply. Reply STOP to opt out.",
             "HELP or support contact",
         ),
@@ -263,13 +263,13 @@ def test_enrollment_confirmation_publish_requires_complete_disclosure(
     "body",
     [
         # Program description in plain words; no literal purpose name.
-        "EWI Surrogacy: You're signed up for texts about your application, calls and reminders. "
+        "ABC Surrogacy: You're signed up for texts about your application, calls and reminders. "
         "Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.",
         # A stated rate in place of the configured frequency text.
-        "EWI Surrogacy application updates: up to 4 msgs/month. "
+        "ABC Surrogacy application updates: up to 4 msgs/month. "
         "Message and data rates may apply. Reply HELP for help, STOP to cancel.",
         # The support phone number in place of HELP.
-        "EWI Surrogacy application texts. Message frequency varies. "
+        "ABC Surrogacy application texts. Message frequency varies. "
         "Msg&data rates may apply. Questions? Call (512) 555-0100. Reply STOP to opt out.",
     ],
 )

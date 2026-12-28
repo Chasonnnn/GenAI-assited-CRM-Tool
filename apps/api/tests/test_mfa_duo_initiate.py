@@ -22,7 +22,7 @@ async def test_duo_initiate_prefers_ops_return_to(
     monkeypatch.setattr(settings, "PLATFORM_BASE_DOMAIN", "surrogacyforce.com", raising=False)
     monkeypatch.setattr(settings, "ENV", "prod", raising=False)
     monkeypatch.setattr(settings, "FRONTEND_URL", "", raising=False)
-    test_org.slug = "ewi"
+    test_org.slug = "abc"
     test_user.duo_enrolled_at = datetime.now(UTC)
     db.commit()
     monkeypatch.setattr(duo_service, "is_available", lambda: True)
@@ -37,7 +37,7 @@ async def test_duo_initiate_prefers_ops_return_to(
 
     response = await authed_client.post(
         "/mfa/duo/initiate?return_to=ops",
-        headers={"host": "ewi.surrogacyforce.com"},
+        headers={"host": "abc.surrogacyforce.com"},
     )
     assert response.status_code == 200
     assert captured["redirect_uri"] == "https://ops.surrogacyforce.com/auth/duo/callback"
@@ -53,7 +53,7 @@ async def test_duo_initiate_ignores_invalid_return_to(
     monkeypatch.setattr(settings, "PLATFORM_BASE_DOMAIN", "surrogacyforce.com", raising=False)
     monkeypatch.setattr(settings, "ENV", "prod", raising=False)
     monkeypatch.setattr(settings, "FRONTEND_URL", "", raising=False)
-    test_org.slug = "ewi"
+    test_org.slug = "abc"
     test_user.duo_enrolled_at = datetime.now(UTC)
     db.commit()
     monkeypatch.setattr(duo_service, "is_available", lambda: True)
@@ -68,10 +68,10 @@ async def test_duo_initiate_ignores_invalid_return_to(
 
     response = await authed_client.post(
         "/mfa/duo/initiate?return_to=evil",
-        headers={"host": "ewi.surrogacyforce.com"},
+        headers={"host": "abc.surrogacyforce.com"},
     )
     assert response.status_code == 200
-    assert captured["redirect_uri"] == "https://ewi.surrogacyforce.com/auth/duo/callback"
+    assert captured["redirect_uri"] == "https://abc.surrogacyforce.com/auth/duo/callback"
 
 
 @pytest.mark.asyncio
