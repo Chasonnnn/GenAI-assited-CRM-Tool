@@ -139,7 +139,7 @@ async def test_hosted_submit_hides_the_matched_donor(
 @pytest.mark.asyncio
 async def test_embed_submit_returns_only_the_submission_reference(authed_client, client, db):
     _form_id, link_id, slug = await _create_published_lead_capture_form(authed_client)
-    origin = "https://www.ewisurrogacy.com"
+    origin = "https://www.abc-surrogacy.example"
     update = await authed_client.patch(
         f"/forms/intake-links/{link_id}",
         json={"embed_enabled": True, "allowed_embed_origins": [origin]},

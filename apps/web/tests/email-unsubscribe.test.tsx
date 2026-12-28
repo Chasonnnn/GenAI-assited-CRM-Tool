@@ -14,7 +14,7 @@ import { POST as oneClickPost } from "@/app/email/unsubscribe/[token]/one-click/
 describe("email unsubscribe routes", () => {
     beforeEach(() => {
         vi.restoreAllMocks()
-        mockHeaders.mockResolvedValue(new Headers({ "x-org-name": "EWI" }))
+        mockHeaders.mockResolvedValue(new Headers({ "x-org-name": "ABC" }))
         process.env.NEXT_PUBLIC_API_BASE_URL = "https://api.example.com"
     })
 

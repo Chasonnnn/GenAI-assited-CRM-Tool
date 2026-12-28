@@ -101,11 +101,11 @@ async def test_platform_create_org_normalizes_slug_lowercase(
         db,
         test_user,
         monkeypatch,
-        slug="EWI",
+        slug="ABC",
     )
     assert response.status_code == 200
     data = response.json()
-    assert data["slug"] == "ewi"
+    assert data["slug"] == "abc"
 
 
 @pytest.mark.asyncio

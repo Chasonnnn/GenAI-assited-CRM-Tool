@@ -37,14 +37,14 @@ describe("useEmbedFormSessionHandshake", () => {
         const { result, unmount } = renderHook(() =>
             useEmbedFormSessionHandshake({
                 enabled: true,
-                parentOrigin: "https://www.ewisurrogacy.com",
+                parentOrigin: "https://www.abc-surrogacy.example",
                 slug: "lead-form",
             }),
         )
 
         expect(postMessage).toHaveBeenCalledWith(
             { type: "sf:form:ready" },
-            "https://www.ewisurrogacy.com",
+            "https://www.abc-surrogacy.example",
         )
 
         act(() => {
@@ -56,7 +56,7 @@ describe("useEmbedFormSessionHandshake", () => {
             )
             window.dispatchEvent(
                 new MessageEvent("message", {
-                    origin: "https://www.ewisurrogacy.com",
+                    origin: "https://www.abc-surrogacy.example",
                     data: {
                         type: "sf:form:init",
                         attribution: {
@@ -71,7 +71,7 @@ describe("useEmbedFormSessionHandshake", () => {
         await waitFor(() => {
             expect(mockCreateEmbedFormSession).toHaveBeenCalledWith(
                 "lead-form",
-                "https://www.ewisurrogacy.com",
+                "https://www.abc-surrogacy.example",
                 { utm_source: "meta" },
             )
         })
@@ -80,7 +80,7 @@ describe("useEmbedFormSessionHandshake", () => {
         act(() => {
             window.dispatchEvent(
                 new MessageEvent("message", {
-                    origin: "https://www.ewisurrogacy.com",
+                    origin: "https://www.abc-surrogacy.example",
                     data: { type: "sf:form:init", attribution: { utm_source: "meta" } },
                 }),
             )

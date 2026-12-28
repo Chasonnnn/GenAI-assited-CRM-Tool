@@ -101,7 +101,7 @@ async def test_hosted_submit_writes_one_sanitized_attribution_row(authed_client,
         "fbc": "fb.1.1790510400123.click-abc",
         "fbp": "fb.1.1790510400000.998877",
         "landing_url": f"https://app.surrogacyforce.com/intake/{slug}?utm_source=facebook#step",
-        "referrer": "https://www.ewisurrogacy.com/egg-donors?email=leak@example.com",
+        "referrer": "https://www.abc-surrogacy.example/egg-donors?email=leak@example.com",
         "medical_history": "not attribution",
     }
     data = {
@@ -132,7 +132,7 @@ async def test_hosted_submit_writes_one_sanitized_attribution_row(authed_client,
     assert row.fbc == "fb.1.1790510400123.click-abc"
     assert row.fbp == "fb.1.1790510400000.998877"
     assert row.landing_url == f"https://app.surrogacyforce.com/intake/{slug}"
-    assert row.referrer == "https://www.ewisurrogacy.com/egg-donors"
+    assert row.referrer == "https://www.abc-surrogacy.example/egg-donors"
     assert row.first_touch_json["utm_content"] == "carousel-a"
     assert "medical_history" not in row.first_touch_json
     assert "leak@example.com" not in str(row.first_touch_json)
@@ -151,7 +151,7 @@ async def test_hosted_submit_drops_invalid_and_oversized_attribution_values(
         "fbp": ["fb.1.1.2"],
         "ad_id": True,
         "landing_url": "javascript:alert(1)",
-        "referrer": "https://www.ewisurrogacy.com/" + "p" * 1000,
+        "referrer": "https://www.abc-surrogacy.example/" + "p" * 1000,
     }
 
     submit = await client.post(

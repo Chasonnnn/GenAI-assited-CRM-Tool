@@ -17,11 +17,11 @@ describe("getServerRouteResourceStatus", () => {
         mockHeaders.mockResolvedValue(
             new Headers({
                 cookie: "crm_session=session-token",
-                host: "ewi.surrogacyforce.com",
+                host: "abc.surrogacyforce.com",
                 "x-forwarded-proto": "https",
                 "x-org-id": "org-1",
-                "x-org-slug": "ewi",
-                "x-org-name": "EWI",
+                "x-org-slug": "abc",
+                "x-org-name": "ABC",
             }),
         )
     })
@@ -48,8 +48,8 @@ describe("getServerRouteResourceStatus", () => {
         )
         expect(requestHeaders.get("cookie")).toBe("crm_session=session-token")
         expect(requestHeaders.get("x-org-id")).toBe("org-1")
-        expect(requestHeaders.get("x-org-slug")).toBe("ewi")
-        expect(requestHeaders.get("x-org-name")).toBe("EWI")
+        expect(requestHeaders.get("x-org-slug")).toBe("abc")
+        expect(requestHeaders.get("x-org-name")).toBe("ABC")
     })
 
     it("returns authenticated JSON for request-scoped query hydration", async () => {
@@ -76,7 +76,7 @@ describe("getServerRouteResourceStatus", () => {
 
         const [, init] = fetchSpy.mock.calls[0] ?? []
         const requestHeaders = init?.headers as Headers
-        expect(requestHeaders.get("origin")).toBe("https://ewi.surrogacyforce.com")
+        expect(requestHeaders.get("origin")).toBe("https://abc.surrogacyforce.com")
     })
 
     it("preserves upstream status for server-owned route decisions", async () => {

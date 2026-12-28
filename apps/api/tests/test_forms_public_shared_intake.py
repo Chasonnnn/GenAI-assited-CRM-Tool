@@ -183,11 +183,11 @@ async def test_shared_public_intake_uses_latest_logo_branding_without_republish(
                 ],
             }
         ],
-        "public_title": "EWI pre-questionnaire",
+        "public_title": "ABC pre-questionnaire",
         "logo_url": logo_url,
     }
 
-    test_org.signature_logo_url = "logos/ewi-signature.png"
+    test_org.signature_logo_url = "logos/abc-signature.png"
     db.add(test_org)
     db.commit()
 

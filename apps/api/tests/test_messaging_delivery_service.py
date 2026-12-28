@@ -26,7 +26,7 @@ def _consented_contact(db, test_org, *, ready=True):
         settings.api_key_sid_encrypted = twilio_settings_service.encrypt_credential("SK" + "2" * 32)
         settings.api_secret_encrypted = twilio_settings_service.encrypt_credential("secret")
         settings.auth_token_encrypted = twilio_settings_service.encrypt_credential("auth-token")
-        settings.legal_messaging_brand = "EWI Surrogacy"
+        settings.legal_messaging_brand = "ABC Surrogacy"
         settings.operational_disclosure = "Operational SMS disclosure"
         settings.promotional_disclosure = "Promotional SMS disclosure"
         settings.sms_terms_url = "https://example.org/sms-terms"
@@ -135,7 +135,7 @@ def test_materialize_rejects_unapproved_toll_free_verification(db, test_org, sta
             organization_id=test_org.id,
             contact_id=consent.contact_id,
             purpose="operational",
-            body="EWI operational updates. Msg & data rates may apply. HELP. STOP.",
+            body="ABC operational updates. Msg & data rates may apply. HELP. STOP.",
             idempotency_key="workflow:unapproved-toll-free:occurrence-1",
             source_type="workflow",
             source_id=None,
@@ -155,7 +155,7 @@ def test_materialize_encrypts_message_and_coalesces_identical_idempotency_key(
 
     consent = _consented_contact(db, test_org)
     body = (
-        "EWI Surrogacy operational updates: We received your application. "
+        "ABC Surrogacy operational updates: We received your application. "
         "Message frequency varies. Msg & data rates may apply. "
         "Reply HELP for help or STOP to opt out."
     )
@@ -341,7 +341,7 @@ def test_atomic_pre_send_recheck_blocks_delivery_after_stop(db, test_org) -> Non
         organization_id=test_org.id,
         contact_id=consent.contact_id,
         purpose="operational",
-        body="EWI operational. Msg & data rates may apply. HELP. Reply STOP to opt out.",
+        body="ABC operational. Msg & data rates may apply. HELP. Reply STOP to opt out.",
         idempotency_key="workflow:application-received:occurrence-4",
         source_type="workflow",
         source_id=None,
@@ -383,7 +383,7 @@ def test_expired_lease_is_quarantined_for_reconciliation_not_resent(db, test_org
         organization_id=test_org.id,
         contact_id=consent.contact_id,
         purpose="operational",
-        body="EWI enrollment. Frequency varies. Msg & data rates apply. HELP. STOP.",
+        body="ABC enrollment. Frequency varies. Msg & data rates apply. HELP. STOP.",
         idempotency_key="workflow:expired-lease:occurrence-1",
         source_type="workflow",
         source_id=None,

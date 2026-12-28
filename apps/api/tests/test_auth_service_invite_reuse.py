@@ -76,8 +76,8 @@ def test_deprovisioned_same_email_identity_can_accept_new_invite(db, test_org):
 
     user = User(
         id=uuid.uuid4(),
-        email="serenaguillen@ewifamilyglobal.com",
-        display_name="Serena Guillen",
+        email="taylorexample@example.com",
+        display_name="Taylor Example",
         token_version=2,
         is_active=False,
     )
@@ -87,7 +87,7 @@ def test_deprovisioned_same_email_identity_can_accept_new_invite(db, test_org):
     identity = AuthIdentity(
         user_id=user.id,
         provider=AuthProvider.GOOGLE.value,
-        provider_subject="serena-existing-google-sub",
+        provider_subject="taylor-existing-google-sub",
         email=user.email,
     )
     db.add(identity)
@@ -111,9 +111,9 @@ def test_deprovisioned_same_email_identity_can_accept_new_invite(db, test_org):
     db.commit()
 
     google_user = GoogleUserInfo(
-        sub="serena-existing-google-sub",
+        sub="taylor-existing-google-sub",
         email=user.email,
-        name="Serena Guillen",
+        name="Taylor Example",
         picture=None,
         hd=None,
     )
@@ -143,8 +143,8 @@ def test_reused_google_identity_invite_creates_invited_user_not_removed_member(d
 
     removed_user = User(
         id=uuid.uuid4(),
-        email="elizabethcontreras@ewifamilyglobal.com",
-        display_name="Elizabeth Contreras",
+        email="jordansample@example.com",
+        display_name="Jordan Sample",
         token_version=1,
         is_active=True,
     )
@@ -169,7 +169,7 @@ def test_reused_google_identity_invite_creates_invited_user_not_removed_member(d
 
     invite = OrgInvite(
         organization_id=test_org.id,
-        email="serenaguillen@ewifamilyglobal.com",
+        email="taylorexample@example.com",
         role=Role.CASE_MANAGER.value,
         invited_by_user_id=None,
         expires_at=datetime.now(UTC) + timedelta(days=3),
@@ -181,7 +181,7 @@ def test_reused_google_identity_invite_creates_invited_user_not_removed_member(d
     google_user = GoogleUserInfo(
         sub="workspace-account-reused",
         email=invite.email,
-        name="Serena Guillen",
+        name="Taylor Example",
         picture=None,
         hd=None,
     )
@@ -224,8 +224,8 @@ def test_reused_google_identity_without_invite_cannot_login_as_existing_member(d
 
     existing_user = User(
         id=uuid.uuid4(),
-        email="elizabethcontreras@ewifamilyglobal.com",
-        display_name="Elizabeth Contreras",
+        email="jordansample@example.com",
+        display_name="Jordan Sample",
         token_version=1,
         is_active=True,
     )
@@ -252,8 +252,8 @@ def test_reused_google_identity_without_invite_cannot_login_as_existing_member(d
 
     google_user = GoogleUserInfo(
         sub="workspace-account-reused-active",
-        email="serenaguillen@ewifamilyglobal.com",
-        name="Serena Guillen",
+        email="taylorexample@example.com",
+        name="Taylor Example",
         picture=None,
         hd=None,
     )
@@ -274,8 +274,8 @@ def test_reused_google_identity_invite_deactivates_existing_different_email_memb
 
     existing_user = User(
         id=uuid.uuid4(),
-        email="elizabethcontreras@ewifamilyglobal.com",
-        display_name="Elizabeth Contreras",
+        email="jordansample@example.com",
+        display_name="Jordan Sample",
         token_version=1,
         is_active=True,
     )
@@ -300,7 +300,7 @@ def test_reused_google_identity_invite_deactivates_existing_different_email_memb
 
     invite = OrgInvite(
         organization_id=test_org.id,
-        email="serenaguillen@ewifamilyglobal.com",
+        email="taylorexample@example.com",
         role=Role.ADMIN.value,
         invited_by_user_id=None,
         expires_at=datetime.now(UTC) + timedelta(days=3),
@@ -312,7 +312,7 @@ def test_reused_google_identity_invite_deactivates_existing_different_email_memb
     google_user = GoogleUserInfo(
         sub="workspace-account-reused-with-invite",
         email=invite.email,
-        name="Serena Guillen",
+        name="Taylor Example",
         picture=None,
         hd=None,
     )

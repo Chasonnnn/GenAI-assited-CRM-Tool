@@ -12,15 +12,15 @@ describe("AgencyUsersTab", () => {
                     {
                         id: "member_1",
                         user_id: "user_1",
-                        email: "cathyf@ewifamilyglobal.com",
-                        display_name: "Cathy F",
+                        email: "caseys@example.com",
+                        display_name: "Casey S",
                         role: "admin",
                         is_active: true,
                         last_login_at: "2026-03-09T18:25:34Z",
                         created_at: "2026-02-18T23:34:00Z",
                     },
                 ]}
-                orgName="EWI"
+                orgName="ABC"
                 mfaResetting={null}
                 onResetMfa={vi.fn()}
                 onDeactivateMember={vi.fn()}
@@ -29,7 +29,7 @@ describe("AgencyUsersTab", () => {
             />
         )
 
-        fireEvent.click(screen.getByRole("button", { name: /reset mfa for cathyf@ewifamilyglobal\.com/i }))
+        fireEvent.click(screen.getByRole("button", { name: /reset mfa for caseys@example\.com/i }))
 
         expect(await screen.findByText("Reset MFA and Duo?")).toBeInTheDocument()
         expect(
@@ -61,7 +61,7 @@ describe("AgencyUsersTab", () => {
         render(
             <AgencyUsersTab
                 members={[activeMember, { ...activeMember, id: "member_ops", user_id: "user_ops", email: "ops@example.com", role: "operations" }]}
-                orgName="EWI"
+                orgName="ABC"
                 mfaResetting={null}
                 onResetMfa={vi.fn()}
                 onDeactivateMember={vi.fn()}
@@ -80,7 +80,7 @@ describe("AgencyUsersTab", () => {
         render(
             <AgencyUsersTab
                 members={[activeMember]}
-                orgName="EWI"
+                orgName="ABC"
                 mfaResetting={null}
                 onResetMfa={vi.fn()}
                 onDeactivateMember={onDeactivateMember}
@@ -92,7 +92,7 @@ describe("AgencyUsersTab", () => {
         fireEvent.click(screen.getByRole("button", { name: "Deactivate active@example.com" }))
 
         expect(await screen.findByText("Deactivate Active Person?")).toBeInTheDocument()
-        expect(screen.getByText(/loses access to EWI/)).toBeInTheDocument()
+        expect(screen.getByText(/loses access to ABC/)).toBeInTheDocument()
         expect(screen.getByText(/reactivate them from the Members list/)).toBeInTheDocument()
         const confirm = screen.getByRole("button", { name: "Deactivate" })
         expect(confirm).toHaveClass("bg-destructive")
@@ -107,7 +107,7 @@ describe("AgencyUsersTab", () => {
         const { rerender } = render(
             <AgencyUsersTab
                 members={[activeMember, inactiveMember]}
-                orgName="EWI"
+                orgName="ABC"
                 mfaResetting={null}
                 onResetMfa={vi.fn()}
                 onDeactivateMember={vi.fn()}
@@ -125,7 +125,7 @@ describe("AgencyUsersTab", () => {
         rerender(
             <AgencyUsersTab
                 members={[activeMember, inactiveMember]}
-                orgName="EWI"
+                orgName="ABC"
                 mfaResetting={null}
                 onResetMfa={vi.fn()}
                 onDeactivateMember={vi.fn()}

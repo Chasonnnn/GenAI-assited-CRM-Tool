@@ -65,8 +65,8 @@ def test_accept_invite_reuses_deprovisioned_user_with_same_email(db, test_org):
 
     user = User(
         id=uuid4(),
-        email="serena@example.com",
-        display_name="Former Serena",
+        email="taylor@example.com",
+        display_name="Former Taylor",
         token_version=2,
         is_active=False,
     )
@@ -84,9 +84,9 @@ def test_accept_invite_reuses_deprovisioned_user_with_same_email(db, test_org):
     db.commit()
 
     google_user = GoogleUserInfo(
-        sub="new-google-subject-for-serena",
-        email="serena@example.com",
-        name="Serena Guillen",
+        sub="new-google-subject-for-taylor",
+        email="taylor@example.com",
+        name="Taylor Example",
         picture="https://example.com/avatar.png",
         hd=None,
     )
@@ -97,14 +97,14 @@ def test_accept_invite_reuses_deprovisioned_user_with_same_email(db, test_org):
     identity = db.query(AuthIdentity).filter(AuthIdentity.user_id == user.id).one()
     assert accepted_user.id == user.id
     assert user.is_active is True
-    assert user.display_name == "Serena Guillen"
+    assert user.display_name == "Taylor Example"
     assert user.avatar_url == "https://example.com/avatar.png"
     assert membership.user_id == user.id
     assert membership.organization_id == test_org.id
     assert membership.role == Role.CASE_MANAGER.value
     assert membership.is_active is True
     assert identity.provider == AuthProvider.GOOGLE.value
-    assert identity.provider_subject == "new-google-subject-for-serena"
+    assert identity.provider_subject == "new-google-subject-for-taylor"
     assert invite.accepted_at is not None
     assert db.query(Membership).filter(Membership.user_id == user.id).count() == 1
 

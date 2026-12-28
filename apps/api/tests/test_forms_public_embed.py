@@ -132,13 +132,13 @@ async def test_embed_public_form_uses_latest_logo_branding_without_republish(
     authed_client, db, test_org
 ):
     form_id, link_id, slug = await _create_published_lead_capture_form(authed_client)
-    allowed_origin = "https://www.ewisurrogacy.com"
+    allowed_origin = "https://www.abc-surrogacy.example"
     logo_url = f"/forms/public/{test_org.id}/signature-logo"
     updated_schema = _lead_capture_schema()
     updated_schema["public_title"] = "Unpublished Lead Capture Title"
     updated_schema["logo_url"] = logo_url
 
-    test_org.signature_logo_url = "logos/ewi-signature.png"
+    test_org.signature_logo_url = "logos/abc-signature.png"
     db.add(test_org)
     db.commit()
 
@@ -176,14 +176,14 @@ def messaging_consent_settings(db, test_org):
     settings = TwilioSettings(
         organization_id=test_org.id,
         enabled=False,
-        legal_messaging_brand="EWI Surrogacy",
+        legal_messaging_brand="ABC Surrogacy",
         operational_disclosure=(
-            "I agree to receive application and appointment texts from EWI Surrogacy. "
+            "I agree to receive application and appointment texts from ABC Surrogacy. "
             "Message frequency varies. Msg & data rates may apply. Reply STOP to opt out "
             "or HELP for help."
         ),
         promotional_disclosure=(
-            "I agree to receive promotional texts from EWI Surrogacy about surrogacy "
+            "I agree to receive promotional texts from ABC Surrogacy about surrogacy "
             "opportunities. Message frequency varies. Msg & data rates may apply. "
             "Reply STOP to opt out or HELP for help."
         ),
@@ -203,7 +203,7 @@ async def test_embed_sms_choices_are_optional_separate_and_snapshotted(
     authed_client, db, test_org, messaging_consent_settings
 ):
     _form_id, link_id, slug = await _create_published_lead_capture_form(authed_client)
-    allowed_origin = "https://www.ewisurrogacy.com"
+    allowed_origin = "https://www.abc-surrogacy.example"
     link_res = await authed_client.patch(
         f"/forms/intake-links/{link_id}",
         json={
@@ -965,7 +965,7 @@ async def test_enhanced_match_lead_publish_blocks_sensitive_and_unclassified_fie
         f"/forms/intake-links/{link_id}",
         json={
             "embed_enabled": True,
-            "allowed_embed_origins": ["https://www.ewisurrogacy.com/"],
+            "allowed_embed_origins": ["https://www.abc-surrogacy.example/"],
             "tracking_mode": "enhanced_match_lead",
             "consent_text": "I agree to be contacted about my inquiry.",
         },
@@ -980,7 +980,7 @@ async def test_embed_session_submit_stores_submission_attribution_consent_and_tr
     db,
 ):
     _form_id, link_id, slug = await _create_published_lead_capture_form(authed_client)
-    allowed_origin = "https://www.ewisurrogacy.com"
+    allowed_origin = "https://www.abc-surrogacy.example"
 
     link_res = await authed_client.patch(
         f"/forms/intake-links/{link_id}",
@@ -1012,7 +1012,7 @@ async def test_embed_session_submit_stores_submission_attribution_consent_and_tr
     assert frame_policy_res.status_code == 200
     assert frame_policy_res.headers["cache-control"] == "no-store"
     assert frame_policy_res.json()["content_security_policy"] == (
-        "frame-ancestors 'self' https://www.ewisurrogacy.com"
+        "frame-ancestors 'self' https://www.abc-surrogacy.example"
     )
 
     iframe_origin_res = await authed_client.get(
@@ -1023,7 +1023,7 @@ async def test_embed_session_submit_stores_submission_attribution_consent_and_tr
 
     denied_session_res = await authed_client.post(
         f"/forms/public/embed/{slug}/session",
-        json={"parent_origin": "https://www.ewisurrogacy.com.evil.com"},
+        json={"parent_origin": "https://www.abc-surrogacy.example.evil.com"},
     )
     assert denied_session_res.status_code == 403
 
@@ -1037,7 +1037,7 @@ async def test_embed_session_submit_stores_submission_attribution_consent_and_tr
                 "fbclid": "fb-test-click",
                 "fbc": "fb.1.1772942400.fb-test-click",
                 "fbp": "fb.1.1772942400.1234567890",
-                "landing_url": "https://www.ewisurrogacy.com/apply?full_name=Leak#step",
+                "landing_url": "https://www.abc-surrogacy.example/apply?full_name=Leak#step",
                 "referrer": "https://www.facebook.com/ad?click_id=secret",
                 "medical_condition": "should-not-store-as-campaign-field",
             },
@@ -1064,7 +1064,7 @@ async def test_embed_session_submit_stores_submission_attribution_consent_and_tr
                 "utm_source": "meta",
                 "utm_campaign": "spring-surrogate",
                 "fbclid": "fb-test-click",
-                "landing_url": "https://www.ewisurrogacy.com/apply?email=leak@example.com",
+                "landing_url": "https://www.abc-surrogacy.example/apply?email=leak@example.com",
                 "referrer": "https://www.facebook.com/ad?click_id=secret",
                 "free_text_medical_notes": "not allowed outbound",
             },
@@ -1131,7 +1131,7 @@ async def test_embed_session_submit_stores_submission_attribution_consent_and_tr
     assert attribution.source == "meta"
     assert attribution.campaign == "spring-surrogate"
     assert attribution.fbclid == "fb-test-click"
-    assert attribution.landing_url == "https://www.ewisurrogacy.com/apply"
+    assert attribution.landing_url == "https://www.abc-surrogacy.example/apply"
     assert attribution.referrer == "https://www.facebook.com/ad"
     assert "medical_condition" not in (attribution.first_touch_json or {})
     assert "leak@example.com" not in str(attribution.first_touch_json)
@@ -1201,7 +1201,7 @@ async def test_embed_submit_enabled_workflow_creates_one_lead(
             ]
         ),
     )
-    allowed_origin = "https://www.ewisurrogacy.com"
+    allowed_origin = "https://www.abc-surrogacy.example"
 
     mappings_res = await authed_client.put(
         f"/forms/{form_id}/mappings",
@@ -1341,7 +1341,7 @@ async def test_embed_submit_duplicate_applicant_returns_conflict(
     authed_client,
 ):
     _form_id, link_id, slug = await _create_published_lead_capture_form(authed_client)
-    allowed_origin = "https://www.ewisurrogacy.com"
+    allowed_origin = "https://www.abc-surrogacy.example"
 
     link_res = await authed_client.patch(
         f"/forms/intake-links/{link_id}",
@@ -1413,7 +1413,7 @@ async def test_embed_submit_blocks_unresolved_duplicate_applicant(
     authed_client,
 ):
     _form_id, link_id, slug = await _create_published_lead_capture_form(authed_client)
-    allowed_origin = "https://www.ewisurrogacy.com"
+    allowed_origin = "https://www.abc-surrogacy.example"
 
     link_res = await authed_client.patch(
         f"/forms/intake-links/{link_id}",
@@ -1481,7 +1481,7 @@ async def test_embed_submit_requires_valid_session_and_published_version(
     authed_client,
 ):
     _form_id, link_id, slug = await _create_published_lead_capture_form(authed_client)
-    allowed_origin = "https://www.ewisurrogacy.com"
+    allowed_origin = "https://www.abc-surrogacy.example"
 
     link_res = await authed_client.patch(
         f"/forms/intake-links/{link_id}",
@@ -1542,7 +1542,7 @@ async def test_internal_only_embed_submit_queues_crm_dataset_lead_without_sensit
     from app.services import meta_crm_dataset_settings_service
 
     _form_id, link_id, slug = await _create_published_lead_capture_form(authed_client)
-    allowed_origin = "https://ewi-surrogacy.com"
+    allowed_origin = "https://abc-surrogacy.example"
 
     settings = meta_crm_dataset_settings_service.get_or_create_settings(db, test_org.id)
     settings.dataset_id = "1428122951556949"
@@ -1581,7 +1581,7 @@ async def test_internal_only_embed_submit_queues_crm_dataset_lead_without_sensit
                 "fbclid": "fb-test-click",
                 "fbc": "fb.1.1772942400.fb-test-click",
                 "fbp": "fb.1.1772942400.1234567890",
-                "landing_url": "https://ewi-surrogacy.com",
+                "landing_url": "https://abc-surrogacy.example",
                 "medical_condition": "do not send",
             },
         },
@@ -1630,7 +1630,7 @@ async def test_internal_only_embed_submit_queues_crm_dataset_lead_without_sensit
     assert event_data["event_name"] == "Lead"
     assert event_data["event_id"] == f"sf_lead_{submission_id}"
     assert event_data["action_source"] == "website"
-    assert event_data["event_source_url"] == "https://ewi-surrogacy.com"
+    assert event_data["event_source_url"] == "https://abc-surrogacy.example"
     assert event_data["custom_data"] == {
         "content_name": "lead_capture",
         "content_category": "intake",
@@ -1680,7 +1680,7 @@ async def test_embed_health_reports_blockers_and_ready_state(authed_client):
         f"/forms/intake-links/{link_id}",
         json={
             "embed_enabled": True,
-            "allowed_embed_origins": ["https://www.ewisurrogacy.com/"],
+            "allowed_embed_origins": ["https://www.abc-surrogacy.example/"],
             "tracking_mode": "privacy_safe_lead",
             "consent_text": "I agree to be contacted about my inquiry.",
         },
@@ -1720,7 +1720,7 @@ async def test_embed_health_blocks_privacy_safe_file_fields(authed_client, db):
 
     link = db.query(FormIntakeLink).filter(FormIntakeLink.id == uuid.UUID(link_id)).one()
     link.embed_enabled = True
-    link.allowed_embed_origins = ["https://www.ewisurrogacy.com"]
+    link.allowed_embed_origins = ["https://www.abc-surrogacy.example"]
     link.tracking_mode = "privacy_safe_lead"
     link.consent_text = "I agree to be contacted about my inquiry."
     db.commit()

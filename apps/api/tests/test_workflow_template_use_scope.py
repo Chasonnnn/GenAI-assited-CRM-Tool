@@ -199,7 +199,7 @@ async def test_use_template_resolves_form_name_trigger_config(db, test_org):
 @pytest.mark.asyncio
 async def test_use_template_accepts_selected_published_form_when_form_name_is_stale(db, test_org):
     admin = create_user_with_role(db, test_org.id, Role.ADMIN)
-    ewi_form = create_published_form(db, test_org.id, admin.id, "EWI pre-questionnaire")
+    abc_form = create_published_form(db, test_org.id, admin.id, "ABC pre-questionnaire")
     template = create_template(
         db,
         test_org.id,
@@ -212,16 +212,16 @@ async def test_use_template_accepts_selected_published_form_when_form_name_is_st
         res = await client.post(
             f"/templates/{template.id}/use",
             json={
-                "name": "EWI Intake Workflow",
+                "name": "ABC Intake Workflow",
                 "description": "From template",
                 "is_enabled": False,
                 "scope": "org",
-                "trigger_form_id": str(ewi_form.id),
+                "trigger_form_id": str(abc_form.id),
             },
         )
         assert res.status_code == 200
         data = res.json()
-        assert data["trigger_config"]["form_id"] == str(ewi_form.id)
+        assert data["trigger_config"]["form_id"] == str(abc_form.id)
         assert "form_name" not in data["trigger_config"]
 
 

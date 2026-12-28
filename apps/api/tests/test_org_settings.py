@@ -14,13 +14,13 @@ async def test_booking_link_uses_slug_based_domain(
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "PLATFORM_BASE_DOMAIN", "surrogacyforce.com", raising=False)
-    test_org.slug = "ewi"
+    test_org.slug = "abc"
     db.commit()
 
     response = await authed_client.get("/appointments/booking-link")
     assert response.status_code == 200
     data = response.json()
-    assert data["full_url"] == "https://ewi.surrogacyforce.com/book/test-user"
+    assert data["full_url"] == "https://abc.surrogacyforce.com/book/test-user"
 
 
 @pytest.mark.asyncio
