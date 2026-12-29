@@ -3,6 +3,7 @@
 from copy import deepcopy
 from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
@@ -17,6 +18,7 @@ from app.schemas.campaign import (
     CampaignCreate,
     CampaignListItem,
     CampaignUpdate,
+    FilterCriteria,
 )
 from app.services import campaign_access, campaign_audience, campaign_content, campaign_run_service
 from app.utils.pagination import paginate_query_by_offset
@@ -221,6 +223,7 @@ def create_campaign(db: Session, org_id: UUID, user_id: UUID, data: CampaignCrea
             org_id,
             data.recipient_type,
             data.filter_criteria,
+            submitted=True,
         ),
         scheduled_at=data.scheduled_at,
         status=CampaignStatus.DRAFT.value,
@@ -233,6 +236,14 @@ def create_campaign(db: Session, org_id: UUID, user_id: UUID, data: CampaignCrea
 
     campaign_access.audit(db, campaign, user_id, "create")
     return campaign
+
+
+def _matches_saved_filter(criteria: FilterCriteria, saved: dict) -> bool:
+    try:
+        stored = FilterCriteria.model_validate(saved)
+    except ValidationError:
+        return False
+    return criteria.model_dump(mode="json") == stored.model_dump(mode="json")
 
 
 def update_campaign(
@@ -266,7 +277,21 @@ def update_campaign(
 
     effective_channel = data.channel or campaign.channel
     effective_recipient_type = data.recipient_type or campaign.recipient_type
+    recipient_type_changed = effective_recipient_type != campaign.recipient_type
     campaign_audience.ensure_supported_campaign_channel(effective_channel, effective_recipient_type)
+    # Normalizing an unchanged legacy filter can widen its audience.
+    submitted_criteria = None
+    if data.filter_criteria is not None:
+        if recipient_type_changed or not _matches_saved_filter(
+            data.filter_criteria, campaign.filter_criteria
+        ):
+            submitted_criteria = campaign_audience.normalize_filter_criteria(
+                db, org_id, effective_recipient_type, data.filter_criteria, submitted=True
+            )
+        elif data.filter_criteria.stage_ids and effective_recipient_type != "case":
+            campaign_audience.validate_stage_ids(
+                db, org_id, effective_recipient_type, data.filter_criteria.stage_ids
+            )
     if data.channel is not None and data.channel != campaign.channel:
         if campaign.status != CampaignStatus.DRAFT.value:
             raise ValueError("Cannot change channel after campaign is scheduled")
@@ -319,22 +344,17 @@ def update_campaign(
             template_version_id=data.message_template_version_id,
         )
         campaign.message_template_version_id = data.message_template_version_id
-    if data.recipient_type is not None:
-        campaign.recipient_type = data.recipient_type
+    if recipient_type_changed:
+        campaign.recipient_type = effective_recipient_type
         if data.filter_criteria is None:
             campaign.filter_criteria = campaign_audience.normalize_filter_criteria(
                 db,
                 org_id,
-                data.recipient_type,
+                effective_recipient_type,
                 campaign.filter_criteria,
             )
-    if data.filter_criteria is not None:
-        campaign.filter_criteria = campaign_audience.normalize_filter_criteria(
-            db,
-            org_id,
-            data.recipient_type or campaign.recipient_type,
-            data.filter_criteria,
-        )
+    if submitted_criteria is not None:
+        campaign.filter_criteria = submitted_criteria
     if data.scheduled_at is not None:
         campaign_run_service.ensure_future_datetime(data.scheduled_at, "scheduled_at")
         campaign.scheduled_at = data.scheduled_at
