@@ -38,6 +38,7 @@ from app.db.models import (
     User,
 )
 from app.schemas.surrogate import DeliveryBaby
+from app.services import record_preservation_service
 from app.utils.datetime_parsing import absorb_creation_clock_skew, normalize_effective_at
 
 logger = logging.getLogger(__name__)
@@ -336,7 +337,11 @@ def _cleanup_on_hold_follow_up_task(
             )
             .one_or_none()
         )
-        if task and not task.is_completed:
+        if (
+            task
+            and not task.is_completed
+            and record_preservation_service.can_delete_automatically(db, task)
+        ):
             db.delete(task)
         else:
             task = None

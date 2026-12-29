@@ -503,43 +503,13 @@ def delete_task(
     if not is_owner_or_can_manage(session, task.created_by_user_id):
         raise HTTPException(status_code=403, detail="Not authorized to delete this task")
 
-    if task.surrogate_id:
-        from app.services import activity_service
-
-        activity_service.log_task_deleted(
-            db=db,
-            surrogate_id=task.surrogate_id,
-            organization_id=session.org_id,
-            actor_user_id=session.user_id,
-            task_id=task.id,
-            title=task.title,
-        )
-
-    audit_service.log_event(
-        db=db,
-        org_id=session.org_id,
-        event_type=AuditEventType.TASK_DELETED,
-        actor_user_id=session.user_id,
-        target_type="task",
-        target_id=task.id,
-        details={
-            "task_type": task.task_type,
-            "surrogate_id": str(task.surrogate_id) if task.surrogate_id else None,
-            "intended_parent_id": str(task.intended_parent_id) if task.intended_parent_id else None,
-            "donor_id": str(task.donor_id) if task.donor_id else None,
-            "owner_id": str(task.owner_id),
-            "owner_type": task.owner_type,
-        },
-        request=request,
-    )
-
     task_service.delete_task(
         db,
         task,
+        request=request,
         actor_user_id=session.user_id,
         emit_events=True,
     )
-    db.commit()
     return None
 
 

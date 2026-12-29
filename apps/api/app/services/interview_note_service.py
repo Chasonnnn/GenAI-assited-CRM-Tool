@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.db.models import InterviewNote, SurrogateInterview
 from app.schemas.interview import InterviewNoteCreate, InterviewNoteUpdate
+from app.services import record_preservation_service
 
 # Allowed HTML tags for note content (same as note_service)
 ALLOWED_TAGS = {
@@ -159,6 +160,7 @@ def delete_note(
     note: InterviewNote,
 ) -> None:
     """Delete a note."""
+    record_preservation_service.ensure_not_held(db, note)
     db.delete(note)
     db.flush()
 

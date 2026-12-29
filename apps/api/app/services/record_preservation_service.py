@@ -1,12 +1,13 @@
-"""Prevent record deletion from cascading through retained match history."""
+"""Protect legal holds and retained match history during deletion."""
 
 import hashlib
+from functools import cache
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
-from app.db.models import LegalHold, Match
+from app.db.models import InterviewNote, LegalHold, Match, Task
 
 LEGAL_HOLD_ENTITY_ALIASES = {
     "intended_parent": ("intended_parent", "ip"),
@@ -24,17 +25,118 @@ def legal_hold_ids(holds: dict[str, set[UUID]], entity_type: str) -> set[UUID]:
     return set().union(*(holds.get(alias, set()) for alias in legal_hold_entity_types(entity_type)))
 
 
+def _lock_key(org_id: UUID) -> dict[str, int]:
+    org_key = int.from_bytes(hashlib.blake2s(org_id.bytes, digest_size=4).digest(), signed=True)
+    return {"namespace": PRESERVATION_LOCK_NAMESPACE, "org_key": org_key}
+
+
 def lock_org_preservation(db: Session, org_id: UUID) -> None:
     """Serialize destructive retention and legal holds without locking normal org writes."""
-    org_key = int.from_bytes(hashlib.blake2s(org_id.bytes, digest_size=4).digest(), signed=True)
-    db.execute(
-        text("SELECT pg_advisory_xact_lock(:namespace, :org_key)"),
-        {"namespace": PRESERVATION_LOCK_NAMESPACE, "org_key": org_key},
-    )
+    db.execute(text("SELECT pg_advisory_xact_lock(:namespace, :org_key)"), _lock_key(org_id))
 
 
 class PreservationDependencyError(ValueError):
     """A record must remain available while preservation dependencies exist."""
+
+
+# Staff deletes also accept table names and the names used by the settings page.
+_DELETE_ALIASES = {
+    **LEGAL_HOLD_ENTITY_ALIASES,
+    "surrogate_interview": ("interview",),
+    "surrogate_activity_log": ("surrogate_activity",),
+}
+
+
+@cache
+def _cascade_keys():
+    children = {}
+    for table in LegalHold.metadata.tables.values():
+        for key in table.foreign_key_constraints:
+            if key.ondelete == "CASCADE":
+                children.setdefault(key.referred_table, []).append(key)
+    return children
+
+
+def _held_rows(table, rows, org_id, holds):
+    """Yield existence checks only for tables named by an active hold."""
+    kind = "match" if table is Match.__table__ else table.name.removesuffix("s")
+    ids = set().union(
+        *(holds.get(name, ()) for name in (kind, table.name, *_DELETE_ALIASES.get(kind, ())))
+    )
+    keys = _cascade_keys().get(table, ())
+    if ids:
+        selected = rows.with_only_columns(table.c.id)
+        # Follow nested replies using only IDs. UNION terminates even on a parent cycle.
+        if table is InterviewNote.__table__ and None not in ids:
+            tree = selected.cte(recursive=True)
+            tree = tree.union(
+                select(table.c.id).where(
+                    table.c.organization_id == org_id, table.c.parent_id == tree.c.id
+                )
+            )
+            selected = select(tree.c.id)
+        if None not in ids:
+            selected = selected.where(selected.selected_columns.id.in_(ids))
+        yield selected.exists()
+    for key in keys:
+        child = key.table
+        if child is table:
+            continue
+        parent = rows.with_only_columns(*(e.column for e in key.elements)).subquery()
+        links = [e.parent == parent.c[e.column.name] for e in key.elements]
+        children = select(child).where(*links)
+        if "organization_id" in child.c:
+            children = children.where(child.c.organization_id == org_id)
+        yield from _held_rows(child, children, org_id, holds)
+
+
+def _is_held(db: Session, record, related: dict[str, set[UUID]] | None = None) -> bool:
+    org_id = record.organization_id
+    holds: dict[str, set[UUID | None]] = {}
+    for kind, entity_id in db.execute(
+        select(LegalHold.entity_type, LegalHold.entity_id).where(
+            LegalHold.organization_id == org_id, LegalHold.released_at.is_(None)
+        )
+    ):
+        if kind is None:
+            return True
+        holds.setdefault(kind, set()).add(entity_id)
+    if not holds:
+        return False
+    for kind, ids in (related or {}).items():
+        held = holds.get(kind, set()) | holds.get(kind + "s", set())
+        if ids and (None in held or held.intersection(ids)):
+            return True
+    table = record.__table__
+    rows = select(table).where(table.c.organization_id == org_id, table.c.id == record.id)
+    checks = list(_held_rows(table, rows, org_id, holds))
+    return bool(checks) and db.scalar(select(or_(*checks)))
+
+
+def ensure_not_held(
+    db: Session, record, *, related: dict[str, set[UUID]] | None = None, lock_record: bool = False
+) -> None:
+    db.execute(
+        text("SELECT pg_advisory_xact_lock_shared(:namespace, :org_key)"),
+        _lock_key(record.organization_id),
+    )
+    if lock_record:
+        # Take the advisory lock before the row lock that excludes new match references.
+        model = type(record)
+        db.query(model).filter(
+            model.organization_id == record.organization_id, model.id == record.id
+        ).populate_existing().with_for_update().one()
+    if _is_held(db, record, related):
+        raise PreservationDependencyError("Cannot delete a record under legal hold")
+
+
+def can_delete_automatically(db: Session, task: Task) -> bool:
+    # Jobs may already own row locks needed by a purge. Never wait in reverse order.
+    locked = db.scalar(
+        text("SELECT pg_try_advisory_xact_lock_shared(:namespace, :org_key)"),
+        _lock_key(task.organization_id),
+    )
+    return locked and not _is_held(db, task)
 
 
 def record_match_exists(model, entity_type: str):
@@ -49,33 +151,12 @@ def record_match_exists(model, entity_type: str):
 
 
 def ensure_record_deletable(db: Session, record, entity_type: str) -> None:
-    lock_org_preservation(db, record.organization_id)
+    ensure_not_held(db, record, lock_record=True)
     model = type(record)
-    # A new match FK cannot commit between the dependency check and deletion.
-    db.query(model).filter(
-        model.organization_id == record.organization_id, model.id == record.id
-    ).populate_existing().with_for_update().one()
     if not record.is_archived:
         raise PreservationDependencyError(
             "Cannot permanently delete a record that is no longer archived"
         )
-    held = (
-        db.query(LegalHold.id)
-        .filter(
-            LegalHold.organization_id == record.organization_id,
-            LegalHold.released_at.is_(None),
-            or_(
-                LegalHold.entity_type.is_(None),
-                and_(
-                    LegalHold.entity_type.in_(legal_hold_entity_types(entity_type)),
-                    LegalHold.entity_id == record.id,
-                ),
-            ),
-        )
-        .first()
-    )
-    if held:
-        raise PreservationDependencyError("Cannot permanently delete a record under legal hold")
     if (
         db.query(model.id)
         .filter(

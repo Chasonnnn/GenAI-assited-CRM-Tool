@@ -34,7 +34,12 @@ from app.schemas.task import (
     TaskRead,
     TaskUpdate,
 )
-from app.services import membership_service, permission_service, queue_service
+from app.services import (
+    membership_service,
+    permission_service,
+    queue_service,
+    record_preservation_service,
+)
 from app.utils.normalization import escape_like_string
 from app.utils.pagination import paginate_query_by_offset
 
@@ -681,8 +686,45 @@ def delete_task(
     *,
     actor_user_id: UUID | None = None,
     emit_events: bool = False,
+    request: Request | None = None,
 ) -> None:
     """Delete a task."""
+    record_preservation_service.ensure_not_held(db, task)
+    if request is not None:
+        from app.db.enums import AuditEventType
+        from app.services import audit_service
+
+        if task.surrogate_id:
+            from app.services import activity_service
+
+            activity_service.log_task_deleted(
+                db=db,
+                surrogate_id=task.surrogate_id,
+                organization_id=task.organization_id,
+                actor_user_id=actor_user_id,
+                task_id=task.id,
+                title=task.title,
+            )
+
+        audit_service.log_event(
+            db=db,
+            org_id=task.organization_id,
+            event_type=AuditEventType.TASK_DELETED,
+            actor_user_id=actor_user_id,
+            target_type="task",
+            target_id=task.id,
+            details={
+                "task_type": task.task_type,
+                "surrogate_id": str(task.surrogate_id) if task.surrogate_id else None,
+                "intended_parent_id": str(task.intended_parent_id)
+                if task.intended_parent_id
+                else None,
+                "donor_id": str(task.donor_id) if task.donor_id else None,
+                "owner_id": str(task.owner_id),
+                "owner_type": task.owner_type,
+            },
+            request=request,
+        )
     _record_shared_entity_activity(db, task, "task_deleted", actor_user_id)
     if task.donor_id:
         from app.services import google_tasks_cleanup_service
@@ -692,10 +734,11 @@ def delete_task(
             org_id=task.organization_id,
             task_ids={task.id},
         )
-    else:
-        _delete_task_from_google_best_effort(db, task)
     db.delete(task)
     db.commit()
+    # A Google token refresh can commit and release the preservation lock.
+    if not task.donor_id:
+        _delete_task_from_google_best_effort(db, task)
     if emit_events:
         from app.services import dashboard_service
 

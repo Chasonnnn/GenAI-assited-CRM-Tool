@@ -19,11 +19,14 @@ from app.db.models import (
     FormSubmissionFile,
     IntakeLead,
     Job,
-    LegalHold,
     Organization,
 )
 from app.schemas.forms import FormSchema
-from app.services import form_submission_service, storage_cleanup_service
+from app.services import (
+    form_submission_service,
+    record_preservation_service,
+    storage_cleanup_service,
+)
 from app.services.attachment_service import (
     generate_signed_url,
     resolve_local_storage_path,
@@ -833,15 +836,22 @@ def delete_form(db: Session, form: Form) -> None:
     """Delete a form after preserving holds and scheduling file erasure."""
     org_id = form.organization_id
     submission_rows = (
-        db.query(FormSubmission.id, FormSubmission.donor_id)
+        db.query(
+            FormSubmission.id,
+            FormSubmission.donor_id,
+            FormSubmission.surrogate_id,
+            FormSubmission.intake_lead_id,
+        )
         .filter(
             FormSubmission.organization_id == org_id,
             FormSubmission.form_id == form.id,
         )
         .all()
     )
-    submission_ids = {submission_id for submission_id, _donor_id in submission_rows}
-    donor_ids = {donor_id for _submission_id, donor_id in submission_rows if donor_id}
+    submission_ids = {row.id for row in submission_rows}
+    donor_ids = {row.donor_id for row in submission_rows if row.donor_id}
+    surrogate_ids = {row.surrogate_id for row in submission_rows if row.surrogate_id}
+    intake_lead_ids = {row.intake_lead_id for row in submission_rows if row.intake_lead_id}
     file_rows = []
     if submission_ids:
         file_rows = (
@@ -853,35 +863,29 @@ def delete_form(db: Session, form: Form) -> None:
             .all()
         )
     file_ids = {file_id for file_id, _storage_key in file_rows}
-    intake_rows = (
-        db.query(IntakeLead.id, IntakeLead.promoted_donor_id)
-        .filter(
-            IntakeLead.organization_id == org_id,
-            ((IntakeLead.form_id == form.id) | (IntakeLead.form_submission_id.in_(submission_ids))),
-        )
-        .all()
+    intake_rows = db.query(
+        IntakeLead.id, IntakeLead.promoted_donor_id, IntakeLead.promoted_surrogate_id
+    ).filter(
+        IntakeLead.organization_id == org_id,
+        (IntakeLead.form_id == form.id)
+        | IntakeLead.form_submission_id.in_(submission_ids)
+        | IntakeLead.id.in_(intake_lead_ids),
     )
-    intake_lead_ids = {lead_id for lead_id, _donor_id in intake_rows}
-    donor_ids.update(donor_id for _lead_id, donor_id in intake_rows if donor_id)
-
-    if form.lead_kind in {FormLeadKind.EGG_DONOR.value, FormLeadKind.SPERM_DONOR.value}:
-        active_holds = (
-            db.query(LegalHold.entity_type, LegalHold.entity_id)
-            .filter(
-                LegalHold.organization_id == org_id,
-                LegalHold.released_at.is_(None),
-            )
-            .all()
-        )
-        for entity_type, entity_id in active_holds:
-            held = entity_type is None
-            held = held or (entity_type == "form" and entity_id == form.id)
-            held = held or (entity_type == "form_submission" and entity_id in submission_ids)
-            held = held or (entity_type == "form_submission_file" and entity_id in file_ids)
-            held = held or (entity_type == "intake_lead" and entity_id in intake_lead_ids)
-            held = held or (entity_type == "donor" and entity_id in donor_ids)
-            if held:
-                raise ValueError("Cannot delete donor form while related data is under legal hold")
+    for lead in intake_rows:
+        intake_lead_ids.add(lead.id)
+        if lead.promoted_donor_id:
+            donor_ids.add(lead.promoted_donor_id)
+        if lead.promoted_surrogate_id:
+            surrogate_ids.add(lead.promoted_surrogate_id)
+    record_preservation_service.ensure_not_held(
+        db,
+        form,
+        related={
+            "intake_lead": intake_lead_ids,
+            "donor": donor_ids,
+            "surrogate": surrogate_ids,
+        },
+    )
 
     file_id_strings = {str(file_id) for file_id in file_ids}
     scan_job_ids: list[uuid.UUID] = []

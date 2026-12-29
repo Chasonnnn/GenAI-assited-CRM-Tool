@@ -1266,7 +1266,7 @@ async def _sync_google_tasks_for_user_async(db: Session, *, user_id: UUID, org_i
         )
         .all()
     )
-    from app.services import google_tasks_cleanup_service, task_service
+    from app.services import google_tasks_cleanup_service, record_preservation_service, task_service
 
     blocked_google_task_keys = google_tasks_cleanup_service.list_tombstoned_remote_keys(
         db,
@@ -1334,7 +1334,9 @@ async def _sync_google_tasks_for_user_async(db: Session, *, user_id: UUID, org_i
                     else (incumbent, local_task)
                 )
                 existing_by_key[canonical_key] = winner
-                if _task_can_be_deleted_from_google_signal(duplicate):
+                if _task_can_be_deleted_from_google_signal(
+                    duplicate
+                ) and record_preservation_service.can_delete_automatically(db, duplicate):
                     db.delete(duplicate)
                 else:
                     duplicate.google_task_id = None
