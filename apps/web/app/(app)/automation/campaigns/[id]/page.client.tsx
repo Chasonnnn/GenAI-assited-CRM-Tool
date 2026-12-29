@@ -1,6 +1,6 @@
 "use client"
 
-import { useReducer, useState, type Dispatch, type SetStateAction } from "react"
+import { useReducer, useRef, useState, type RefObject } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import Link from "@/components/app-link"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
@@ -29,8 +29,9 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DateTimePicker } from "@/components/ui/date-time-picker"
+import { Spinner } from "@/components/ui/spinner"
 import { EmptyState } from "@/components/empty-state"
-import { QueryErrorState } from "@/components/error-state"
+import { LoadErrorState, QueryErrorState } from "@/components/error-state"
 import {
     CampaignAudienceFields,
     campaignStageOptions,
@@ -66,6 +67,7 @@ import { toast } from "@/components/ui/toast"
 import { parseDateInput } from "@/lib/utils/date"
 import {
     useCampaign,
+    useCampaignForEdit,
     useCampaignRuns,
     useCampaignPreview,
     useRunRecipients,
@@ -83,12 +85,12 @@ import type {
     CampaignRecipient,
     CampaignRecipientType,
     CampaignRun,
+    CampaignUpdate,
     FilterCriteria,
 } from "@/lib/api/campaigns"
 import type { EmailTemplate, EmailTemplateListItem } from "@/lib/api/email-templates"
 import { listMessagingTemplates, type MessagingTemplateVersion } from "@/lib/api/twilio"
 import { useIntendedParentStatuses } from "@/lib/hooks/use-metadata"
-import type { StageOption } from "@/lib/stage-options"
 import { useQuery } from "@tanstack/react-query"
 import { getDefaultPipeline } from "@/lib/api/pipelines"
 import { RecipientPreviewCard } from "@/components/recipient-preview-card"
@@ -164,43 +166,72 @@ function getSelectedLabels<T extends { label: string }>(
 
 type CampaignEditRecipientType = CampaignRecipientType
 
+type CampaignEditAudience = {
+    recipientType: CampaignEditRecipientType
+    stages: string[]
+    states: string[]
+}
+
 type CampaignEditDraftState = {
     name: string
     description: string
     templateId: string
     recipientType: CampaignEditRecipientType
     stages: string[]
+    /** The saved intended parent filter, until the user clears it. */
+    savedStages: string[]
+    /** Slugs of an older intended parent filter that select no current status. */
+    unresolvedStageSlugs: string[]
     states: string[]
+    /**
+     * The audience as the dialog opened. A save sends the audience only when it differs.
+     * Null after Clear on the stage filter, which always counts as a change.
+     */
+    openedAudience: CampaignEditAudience | null
     includeUnsubscribed: boolean
+    /** As the dialog opened. A save sends the option only when it differs. */
+    openedIncludeUnsubscribed: boolean
     scheduledAt: string
 }
 
 type CampaignEditDraftAction =
-    | { type: "hydrate"; draft: CampaignEditDraftState }
     | { type: "changeName"; value: string }
     | { type: "changeDescription"; value: string }
     | { type: "changeTemplate"; value: string }
     | { type: "changeRecipientType"; value: CampaignEditRecipientType }
-    | { type: "setStages"; value: string[] }
+    | { type: "setStages"; value: string[]; available: string[]; cleared: boolean }
     | { type: "setStates"; value: string[] }
     | { type: "toggleIncludeUnsubscribed"; value: boolean }
     | { type: "changeScheduledAt"; value: string }
 
-const initialCampaignEditDraft: CampaignEditDraftState = {
-    name: "",
-    description: "",
-    templateId: "",
-    recipientType: "case",
-    stages: [],
-    states: [],
-    includeUnsubscribed: false,
-    scheduledAt: "",
+const REMOVED_STATUS_MESSAGE =
+    "The saved status filter matches no current status. Clear it or select a status."
+const MIXED_STATUS_MESSAGE =
+    "This filter includes a removed status. Clear it and select the statuses again."
+
+/** Slugs of an older intended parent filter. Only the API can tell which statuses they select. */
+function getSavedStageSlugs(campaign: Campaign): string[] {
+    return campaign.recipient_type === "intended_parent" ? campaign.filter_criteria?.stage_slugs ?? [] : []
+}
+
+function getSelectedStageIds(campaign: Campaign): string[] {
+    if (getSavedStageSlugs(campaign).length > 0) return campaign.selected_stage_ids ?? []
+    const stageIds = campaign.filter_criteria?.stage_ids
+    return Array.isArray(stageIds) ? stageIds : []
+}
+
+function getUnresolvedStageSlugs(campaign: Campaign): string[] {
+    const unresolved = campaign.unresolved_stage_slugs
+    if (unresolved && (unresolved.length > 0 || getSelectedStageIds(campaign).length > 0)) return unresolved
+    // The API did not resolve the slugs, or no status matches both the saved slugs and ids.
+    return getSavedStageSlugs(campaign)
 }
 
 function createCampaignEditDraft(campaign: Campaign): CampaignEditDraftState {
     const criteria = campaign.filter_criteria || {}
-    const stageIds = Array.isArray(criteria.stage_ids) ? criteria.stage_ids : []
-    const stageSlugs = Array.isArray(criteria.stage_slugs) ? criteria.stage_slugs : []
+    const unresolvedStageSlugs = getUnresolvedStageSlugs(campaign)
+    // Unresolved slugs count as selected, so the filter is visible and Clear removes it.
+    const stages = [...getSelectedStageIds(campaign), ...unresolvedStageSlugs]
     const states = Array.isArray(criteria.states) ? criteria.states : []
     const recipientType = isCampaignRecipientType(campaign.recipient_type)
         ? campaign.recipient_type
@@ -214,9 +245,13 @@ function createCampaignEditDraft(campaign: Campaign): CampaignEditDraftState {
                 ? campaign.message_template_version_id ?? ""
                 : campaign.email_template_id ?? "",
         recipientType,
-        stages: recipientType === "intended_parent" ? stageSlugs : stageIds,
+        stages,
+        savedStages: recipientType === "intended_parent" ? stages : [],
+        unresolvedStageSlugs,
         states,
+        openedAudience: { recipientType, stages, states },
         includeUnsubscribed: !!campaign.include_unsubscribed,
+        openedIncludeUnsubscribed: !!campaign.include_unsubscribed,
         scheduledAt: campaign.scheduled_at
             ? toLocalDateTimeInput(new Date(campaign.scheduled_at))
             : "",
@@ -228,8 +263,6 @@ function campaignEditDraftReducer(
     action: CampaignEditDraftAction,
 ): CampaignEditDraftState {
     switch (action.type) {
-        case "hydrate":
-            return action.draft
         case "changeName":
             return { ...state, name: action.value }
         case "changeDescription":
@@ -237,9 +270,32 @@ function campaignEditDraftReducer(
         case "changeTemplate":
             return { ...state, templateId: action.value }
         case "changeRecipientType":
-            return { ...state, recipientType: action.value, stages: [] }
-        case "setStages":
-            return { ...state, stages: action.value }
+            return {
+                ...state,
+                recipientType: action.value,
+                stages: action.value === "intended_parent" ? state.savedStages : [],
+            }
+        case "setStages": {
+            if (state.recipientType !== "intended_parent") {
+                return {
+                    ...state,
+                    stages: action.value,
+                    openedAudience: action.cleared ? null : state.openedAudience,
+                }
+            }
+            if (action.cleared) return { ...state, stages: [], savedStages: [], openedAudience: null }
+            // Only a newly ticked status replaces the removed ones. When the last status is
+            // unticked, the saved removed ones come back, so the filter does not become empty.
+            const isAvailable = (stage: string) => action.available.includes(stage)
+            const ticked = action.value.some((stage) => !state.stages.includes(stage))
+            const stages = ticked
+                ? action.value.filter(isAvailable)
+                : state.stages.filter((stage) => !isAvailable(stage) || action.value.includes(stage))
+            return {
+                ...state,
+                stages: stages.length > 0 ? stages : state.savedStages.filter((stage) => !isAvailable(stage)),
+            }
+        }
         case "setStates":
             return { ...state, states: action.value }
         case "toggleIncludeUnsubscribed":
@@ -251,48 +307,49 @@ function campaignEditDraftReducer(
     }
 }
 
-type BooleanStateSetter = Dispatch<SetStateAction<boolean>>
+function hasSameItems(left: string[], right: string[]): boolean {
+    return left.every((item) => right.includes(item)) && right.every((item) => left.includes(item))
+}
+
+function isAudienceChanged({ openedAudience, recipientType, stages, states }: CampaignEditDraftState): boolean {
+    return (
+        openedAudience === null ||
+        recipientType !== openedAudience.recipientType ||
+        !hasSameItems(stages, openedAudience.stages) ||
+        !hasSameItems(states, openedAudience.states)
+    )
+}
+
+function getDraftStageIds(editDraft: CampaignEditDraftState): string[] {
+    return editDraft.stages.filter((stage) => !editDraft.unresolvedStageSlugs.includes(stage))
+}
 
 function buildCampaignEditFilterCriteria(editDraft: CampaignEditDraftState): FilterCriteria {
-    const stageFilters =
-        editDraft.stages.length > 0
-            ? editDraft.recipientType === "intended_parent"
-                ? { stage_slugs: editDraft.stages }
-                : { stage_ids: editDraft.stages }
-            : {}
-
+    const stageIds = getDraftStageIds(editDraft)
     return {
-        ...stageFilters,
+        ...(stageIds.length > 0 ? { stage_ids: stageIds } : {}),
         ...(editDraft.states.length > 0 ? { states: editDraft.states } : {}),
     }
 }
 
 function createCampaignDetailHandlers({
-    campaign,
     campaignId,
     latestRun,
-    editDraft,
     deleteCampaign,
     duplicateCampaign,
     cancelCampaign,
     sendCampaign,
-    updateCampaign,
     retryFailed,
     push,
-    setShowEditDialog,
 }: {
-    campaign: Campaign
     campaignId: string
     latestRun: CampaignRun | undefined
-    editDraft: CampaignEditDraftState
     deleteCampaign: ReturnType<typeof useDeleteCampaign>
     duplicateCampaign: ReturnType<typeof useDuplicateCampaign>
     cancelCampaign: ReturnType<typeof useCancelCampaign>
     sendCampaign: ReturnType<typeof useSendCampaign>
-    updateCampaign: ReturnType<typeof useUpdateCampaign>
     retryFailed: ReturnType<typeof useRetryFailedCampaignRun>
     push: ReturnType<typeof useRouter>["push"]
-    setShowEditDialog: BooleanStateSetter
 }) {
     // Delete, stop, send and retry run inside ConfirmDialog, which shows failures inline,
     // so those handlers let errors propagate.
@@ -309,48 +366,6 @@ function createCampaignDetailHandlers({
                 push(`/automation/campaigns/${newCampaign.id}`)
             } catch {
                 toast.error("Failed to duplicate campaign")
-            }
-        },
-        handleEditSave: async () => {
-            if (!editDraft.name || !editDraft.templateId) {
-                toast.error("Please fill in required fields")
-                return
-            }
-
-            let scheduledAt: string | undefined
-            if (editDraft.scheduledAt) {
-                const parsedDate = new Date(editDraft.scheduledAt)
-                if (Number.isNaN(parsedDate.getTime())) {
-                    toast.error("Scheduled date is invalid")
-                    return
-                }
-                if (parsedDate <= new Date()) {
-                    toast.error("Scheduled date must be in the future")
-                    return
-                }
-                scheduledAt = parsedDate.toISOString()
-            }
-
-            try {
-                await updateCampaign.mutateAsync({
-                    id: campaign.id,
-                    data: {
-                        name: editDraft.name,
-                        description: editDraft.description,
-                        ...(campaign.channel === "messaging"
-                            ? { message_template_version_id: editDraft.templateId }
-                            : { email_template_id: editDraft.templateId }),
-                        recipient_type: editDraft.recipientType,
-                        filter_criteria: buildCampaignEditFilterCriteria(editDraft),
-                        include_unsubscribed:
-                            campaign.channel === "email" && editDraft.includeUnsubscribed,
-                        ...(scheduledAt ? { scheduled_at: scheduledAt } : {}),
-                    },
-                })
-                toast.success("Campaign updated")
-                setShowEditDialog(false)
-            } catch {
-                toast.error("Failed to update campaign")
             }
         },
         handleRetryFailed: async () => {
@@ -913,172 +928,323 @@ function CampaignRecipientsCard({
     )
 }
 
+function usePromotionalMessagingTemplates(enabled: boolean) {
+    return useQuery({
+        queryKey: ["messaging-templates", "promotional", "published"],
+        queryFn: () => listMessagingTemplates({ purpose: "promotional", status: "published" }),
+        enabled,
+    })
+}
+
+/** Mounts for one opening. The campaign that it loads is the only source of the form. */
 function CampaignEditDialog({
+    campaignId,
     open,
-    campaign,
-    editDraft,
-    templates,
-    editStageOptions,
-    updatePending,
-    dispatchEditDraft,
-    onOpenChange,
-    onSave,
+    onClose,
 }: {
+    campaignId: string
     open: boolean
-    campaign: Campaign
-    editDraft: CampaignEditDraftState
-    templates: Array<Pick<EmailTemplateListItem, "id" | "name">> | undefined
-    editStageOptions: StageOption[]
-    updatePending: boolean
-    dispatchEditDraft: Dispatch<CampaignEditDraftAction>
-    onOpenChange: (open: boolean) => void
-    onSave: () => void
+    onClose: () => void
 }) {
-    const templateLabel = campaign.channel === "messaging" ? "SMS template" : "Email template"
-    const scheduledAtValue = editDraft.scheduledAt ? new Date(editDraft.scheduledAt) : undefined
+    const campaignQuery = useCampaignForEdit(campaignId, open)
+    const updateCampaign = useUpdateCampaign()
+    const popupRef = useRef<HTMLDivElement>(null)
+    const saveButtonRef = useRef<HTMLButtonElement>(null)
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent layout="sectioned" size="2xl">
+        <Dialog
+            open={open}
+            onOpenChange={() => {
+                if (updateCampaign.isPending) {
+                    // The dialog stays open until the save ends. A click outside takes the focus away.
+                    saveButtonRef.current?.focus()
+                    return
+                }
+                onClose()
+            }}
+        >
+            {/* The content changes after the load, so the dialog itself takes the focus. */}
+            <DialogContent ref={popupRef} initialFocus={popupRef} layout="sectioned" size="2xl">
                 <DialogHeader>
                     <DialogTitle>Edit Campaign</DialogTitle>
                 </DialogHeader>
 
-                <DialogBody>
-                    <section aria-labelledby="edit-campaign-setup" className="flex flex-col gap-4">
-                        <h3 id="edit-campaign-setup" className="text-sm font-semibold">Setup</h3>
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="edit-channel">Channel</Label>
-                            <Input
-                                id="edit-channel"
-                                value={campaign.channel === "messaging" ? "SMS / MMS" : "Email"}
-                                disabled
-                                readOnly
-                            />
-                        </div>
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="edit-name">Campaign name</Label>
-                            <Input
-                                id="edit-name"
-                                value={editDraft.name}
-                                onChange={(event) =>
-                                    dispatchEditDraft({
-                                        type: "changeName",
-                                        value: event.target.value,
-                                    })
-                                }
-                            />
-                        </div>
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="edit-description">Description (optional)</Label>
-                            <Textarea
-                                id="edit-description"
-                                value={editDraft.description}
-                                onChange={(event) =>
-                                    dispatchEditDraft({
-                                        type: "changeDescription",
-                                        value: event.target.value,
-                                    })
-                                }
-                            />
-                        </div>
-                    </section>
-
-                    <section aria-labelledby="edit-campaign-audience" className="flex flex-col gap-4 border-t pt-5">
-                        <h3 id="edit-campaign-audience" className="text-sm font-semibold">Audience</h3>
-                        <CampaignAudienceFields
-                            idPrefix="campaign-edit"
-                            channel={campaign.channel}
-                            recipientType={editDraft.recipientType}
-                            onRecipientTypeChange={(value) =>
-                                dispatchEditDraft({ type: "changeRecipientType", value })
-                            }
-                            stageOptions={editStageOptions}
-                            selectedStages={editDraft.stages}
-                            onSelectedStagesChange={(value) => dispatchEditDraft({ type: "setStages", value })}
-                            selectedStates={editDraft.states}
-                            onSelectedStatesChange={(value) => dispatchEditDraft({ type: "setStates", value })}
-                            includeUnsubscribed={editDraft.includeUnsubscribed}
-                            onIncludeUnsubscribedChange={(value) =>
-                                dispatchEditDraft({ type: "toggleIncludeUnsubscribed", value })
-                            }
-                        />
-                    </section>
-
-                    <section aria-labelledby="edit-campaign-content" className="flex flex-col gap-4 border-t pt-5">
-                        <h3 id="edit-campaign-content" className="text-sm font-semibold">Content</h3>
-                        <div className="flex flex-col gap-2">
-                            <Label htmlFor="edit-template">{templateLabel}</Label>
-                            <Select
-                                aria-label={templateLabel}
-                                value={editDraft.templateId}
-                                onValueChange={(value) => {
-                                    if (value) {
-                                        dispatchEditDraft({
-                                            type: "changeTemplate",
-                                            value,
-                                        })
-                                    }
+                {campaignQuery.data ? (
+                    <CampaignEditForm
+                        loadedCampaign={campaignQuery.data}
+                        updateCampaign={updateCampaign}
+                        saveButtonRef={saveButtonRef}
+                        onClose={onClose}
+                    />
+                ) : (
+                    <DialogBody>
+                        {campaignQuery.isError ? (
+                            <LoadErrorState
+                                title="Couldn't load campaign"
+                                onRetry={() => {
+                                    popupRef.current?.focus()
+                                    void campaignQuery.refetch()
                                 }}
-                            >
-                                <SelectTrigger id="edit-template" aria-label={templateLabel} className="w-full">
-                                    <SelectValue placeholder="Choose a template">
-                                        {(value: string | null) => {
-                                            if (!value) return "Choose a template"
-                                            const selected = templates?.find(t => t.id === value)
-                                            return selected?.name ?? "Choose a template"
-                                        }}
-                                    </SelectValue>
-                                </SelectTrigger>
-                                <SelectContent className="min-w-[300px]">
-                                    {templates?.map((templateOption) => (
-                                        <SelectItem key={templateOption.id} value={templateOption.id}>
-                                            {templateOption.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    </section>
-
-                    {(campaign.status === "draft" || campaign.status === "scheduled") && (
-                        <section aria-labelledby="edit-campaign-schedule" className="flex flex-col gap-2 border-t pt-5">
-                            <h3 id="edit-campaign-schedule" className="text-sm font-semibold">Schedule</h3>
-                            <Label htmlFor="edit-scheduled-at">Send time (optional)</Label>
-                            <DateTimePicker
-                                triggerId="edit-scheduled-at"
-                                value={scheduledAtValue}
-                                onChange={(value) =>
-                                    dispatchEditDraft({
-                                        type: "changeScheduledAt",
-                                        value: value ? toLocalDateTimeInput(value) : "",
-                                    })
-                                }
-                                className="w-full sm:w-72"
                             />
-                            <p className="text-xs text-muted-foreground">
-                                {campaign.status === "scheduled"
-                                    ? "Changing it reschedules the pending send."
-                                    : "Leave empty to send manually."}
-                            </p>
-                        </section>
-                    )}
-                </DialogBody>
-
-                <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        Cancel
-                    </Button>
-                    <Button onClick={onSave} disabled={updatePending}>
-                        {updatePending ? (
-                            <Loader2Icon className="size-4 animate-spin" />
                         ) : (
-                            "Save changes"
+                            <Spinner className="mx-auto my-32 size-8 text-muted-foreground" />
                         )}
-                    </Button>
-                </DialogFooter>
+                    </DialogBody>
+                )}
             </DialogContent>
         </Dialog>
+    )
+}
+
+function CampaignEditForm({
+    loadedCampaign,
+    updateCampaign,
+    saveButtonRef,
+    onClose,
+}: {
+    loadedCampaign: Campaign
+    updateCampaign: ReturnType<typeof useUpdateCampaign>
+    saveButtonRef: RefObject<HTMLButtonElement | null>
+    onClose: () => void
+}) {
+    // The first answer stays for the whole opening, so the channel and the draft always match.
+    const [campaign] = useState(loadedCampaign)
+    const [editDraft, changeEditDraft] = useReducer(campaignEditDraftReducer, campaign, createCampaignEditDraft)
+    const dispatchEditDraft = (action: CampaignEditDraftAction) => {
+        // Covers menus that open outside the locked dialog body.
+        if (!updateCampaign.isPending) changeEditDraft(action)
+    }
+    const pipelineEntityType = getCampaignPipelineEntityType(editDraft.recipientType)
+    const { data: pipeline } = useQuery({
+        queryKey: ["defaultPipeline", pipelineEntityType],
+        queryFn: () => getDefaultPipeline(pipelineEntityType ?? "surrogate"),
+        enabled: pipelineEntityType !== null,
+    })
+    const { data: intendedParentStatuses } = useIntendedParentStatuses()
+    const editStageOptions = campaignStageOptions(
+        editDraft.recipientType,
+        pipeline?.stages,
+        intendedParentStatuses?.statuses,
+    )
+    const isMessaging = campaign.channel === "messaging"
+    const templateLabel = isMessaging ? "SMS template" : "Email template"
+    const { data: messagingTemplates } = usePromotionalMessagingTemplates(isMessaging)
+    const { data: emailTemplates } = useEmailTemplates({}, !isMessaging)
+    const templates: Array<Pick<EmailTemplateListItem, "id" | "name">> | undefined = isMessaging
+        ? messagingTemplates
+        : emailTemplates?.filter(
+              (template) =>
+                  template.scope !== "personal" ||
+                  (campaign.scope === "personal" && template.owner_user_id === campaign.owner_user_id),
+          )
+    const savedTemplate = isMessaging
+        ? { id: campaign.message_template_version_id, name: campaign.message_template_name }
+        : { id: campaign.email_template_id, name: campaign.email_template_name }
+    const scheduledAtValue = editDraft.scheduledAt ? new Date(editDraft.scheduledAt) : undefined
+
+    const handleSave = async () => {
+        if (!editDraft.name || !editDraft.templateId) {
+            toast.error("Please fill in required fields")
+            return
+        }
+        // The API keeps the saved audience when the update does not contain it.
+        const audienceChanged = isAudienceChanged(editDraft)
+        if (audienceChanged && editDraft.stages.length > 0 && getDraftStageIds(editDraft).length === 0) {
+            // Sending this filter would widen it, so the user must choose first.
+            toast.error(REMOVED_STATUS_MESSAGE)
+            return
+        }
+
+        let scheduledAt: string | undefined
+        if (editDraft.scheduledAt) {
+            const parsedDate = new Date(editDraft.scheduledAt)
+            if (Number.isNaN(parsedDate.getTime())) {
+                toast.error("Scheduled date is invalid")
+                return
+            }
+            if (parsedDate <= new Date()) {
+                toast.error("Scheduled date must be in the future")
+                return
+            }
+            scheduledAt = parsedDate.toISOString()
+        }
+
+        const data: CampaignUpdate = {
+            name: editDraft.name,
+            description: editDraft.description,
+            ...(isMessaging
+                ? { message_template_version_id: editDraft.templateId }
+                : { email_template_id: editDraft.templateId }),
+            ...(audienceChanged
+                ? {
+                      recipient_type: editDraft.recipientType,
+                      filter_criteria: buildCampaignEditFilterCriteria(editDraft),
+                  }
+                : {}),
+            ...(editDraft.includeUnsubscribed !== editDraft.openedIncludeUnsubscribed
+                ? { include_unsubscribed: editDraft.includeUnsubscribed }
+                : {}),
+            ...(scheduledAt ? { scheduled_at: scheduledAt } : {}),
+        }
+        try {
+            await updateCampaign.mutateAsync({ id: campaign.id, data })
+            toast.success("Campaign updated")
+            onClose()
+        } catch (error) {
+            const removedStatus =
+                editDraft.recipientType === "intended_parent" &&
+                error instanceof Error &&
+                error.message.startsWith("Stage filter not found")
+            // An empty option list means that the statuses did not load.
+            const noneCurrent =
+                editStageOptions.length > 0 &&
+                !editStageOptions.some((option) => editDraft.stages.includes(option.value))
+            const statusMessage = noneCurrent ? REMOVED_STATUS_MESSAGE : MIXED_STATUS_MESSAGE
+            toast.error(removedStatus ? statusMessage : "Failed to update campaign")
+        }
+    }
+
+    return (
+        <>
+            {/* A disabled fieldset does not reach the custom checkboxes; inert stops every control. */}
+            <DialogBody inert={updateCampaign.isPending} className="inert:opacity-50">
+                <section aria-labelledby="edit-campaign-setup" className="flex flex-col gap-4">
+                    <h3 id="edit-campaign-setup" className="text-sm font-semibold">Setup</h3>
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="edit-channel">Channel</Label>
+                        <Input
+                            id="edit-channel"
+                            value={campaign.channel === "messaging" ? "SMS / MMS" : "Email"}
+                            disabled
+                            readOnly
+                        />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="edit-name">Campaign name</Label>
+                        <Input
+                            id="edit-name"
+                            value={editDraft.name}
+                            onChange={(event) => dispatchEditDraft({ type: "changeName", value: event.target.value })}
+                        />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="edit-description">Description (optional)</Label>
+                        <Textarea
+                            id="edit-description"
+                            value={editDraft.description}
+                            onChange={(event) => dispatchEditDraft({ type: "changeDescription", value: event.target.value })}
+                        />
+                    </div>
+                </section>
+
+                <section aria-labelledby="edit-campaign-audience" className="flex flex-col gap-4 border-t pt-5">
+                    <h3 id="edit-campaign-audience" className="text-sm font-semibold">Audience</h3>
+                    <CampaignAudienceFields
+                        idPrefix="campaign-edit"
+                        channel={campaign.channel}
+                        recipientType={editDraft.recipientType}
+                        onRecipientTypeChange={(value) =>
+                            dispatchEditDraft({ type: "changeRecipientType", value })
+                        }
+                        stageOptions={editStageOptions}
+                        selectedStages={editDraft.stages}
+                        onSelectedStagesChange={(value, cleared = false) =>
+                            dispatchEditDraft({
+                                type: "setStages",
+                                value,
+                                cleared,
+                                available: editStageOptions.map((option) => option.value),
+                            })
+                        }
+                        selectedStates={editDraft.states}
+                        onSelectedStatesChange={(value) => dispatchEditDraft({ type: "setStates", value })}
+                        includeUnsubscribed={editDraft.includeUnsubscribed}
+                        onIncludeUnsubscribedChange={(value) =>
+                            dispatchEditDraft({ type: "toggleIncludeUnsubscribed", value })
+                        }
+                    />
+                </section>
+
+                <section aria-labelledby="edit-campaign-content" className="flex flex-col gap-4 border-t pt-5">
+                    <h3 id="edit-campaign-content" className="text-sm font-semibold">Content</h3>
+                    <div className="flex flex-col gap-2">
+                        <Label htmlFor="edit-template">{templateLabel}</Label>
+                        <Select
+                            aria-label={templateLabel}
+                            value={editDraft.templateId}
+                            onValueChange={(value) => {
+                                if (value) dispatchEditDraft({ type: "changeTemplate", value })
+                            }}
+                        >
+                            <SelectTrigger id="edit-template" aria-label={templateLabel} className="w-full">
+                                <SelectValue placeholder="Choose a template">
+                                    {(value: string | null) => {
+                                        if (!value) return "Choose a template"
+                                        const selected =
+                                            templates?.find(t => t.id === value) ??
+                                            (savedTemplate.id === value ? savedTemplate : undefined)
+                                        return selected?.name ?? "Choose a template"
+                                    }}
+                                </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent className="min-w-[300px]">
+                                {templates?.map((templateOption) => (
+                                    <SelectItem key={templateOption.id} value={templateOption.id}>
+                                        {templateOption.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </section>
+
+                {(campaign.status === "draft" || campaign.status === "scheduled") && (
+                    <section aria-labelledby="edit-campaign-schedule" className="flex flex-col gap-2 border-t pt-5">
+                        <h3 id="edit-campaign-schedule" className="text-sm font-semibold">Schedule</h3>
+                        <Label htmlFor="edit-scheduled-at">Send time (optional)</Label>
+                        <DateTimePicker
+                            triggerId="edit-scheduled-at"
+                            value={scheduledAtValue}
+                            onChange={(value) =>
+                                dispatchEditDraft({
+                                    type: "changeScheduledAt",
+                                    value: value ? toLocalDateTimeInput(value) : "",
+                                })
+                            }
+                            className="w-full sm:w-72"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            {campaign.status === "scheduled"
+                                ? "Changing it reschedules the pending send."
+                                : "Leave empty to send manually."}
+                        </p>
+                    </section>
+                )}
+            </DialogBody>
+
+            <DialogFooter>
+                <span role="status" className="sr-only">
+                    {updateCampaign.isPending ? "Saving…" : null}
+                </span>
+                <Button variant="outline" onClick={onClose} disabled={updateCampaign.isPending}>
+                    Cancel
+                </Button>
+                {/* Stays focusable while disabled so keyboard focus is not dropped during the save. */}
+                <Button
+                    ref={saveButtonRef}
+                    onClick={handleSave}
+                    disabled={updateCampaign.isPending}
+                    focusableWhenDisabled
+                    aria-label="Save changes"
+                >
+                    {updateCampaign.isPending ? (
+                        <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                        "Save changes"
+                    )}
+                </Button>
+            </DialogFooter>
+        </>
     )
 }
 
@@ -1185,12 +1351,9 @@ export default function CampaignDetailPage() {
     const [showSendDialog, setShowSendDialog] = useState(false)
     const [recipientFilter, setRecipientFilter] = useState("all")
     const [showTemplatePreview, setShowTemplatePreview] = useState(true)
-    const [showEditDialog, setShowEditDialog] = useState(false)
+    // Each opening gets a new session, so it mounts a new editor.
+    const [editor, setEditor] = useState({ session: 0, open: false })
     const [handledAutoEditRequest, setHandledAutoEditRequest] = useState<string | null>(null)
-    const [editDraft, dispatchEditDraft] = useReducer(
-        campaignEditDraftReducer,
-        initialCampaignEditDraft,
-    )
     // API hooks
     const campaignQuery = useCampaign(campaignId)
     const { data: campaign, isLoading } = campaignQuery
@@ -1214,51 +1377,34 @@ export default function CampaignDetailPage() {
     const { data: emailTemplate } = useEmailTemplate(
         campaign?.channel === "email" ? campaign.email_template_id : null,
     )
-    const { data: emailTemplates } = useEmailTemplates()
-    const { data: messagingTemplates } = useQuery({
-        queryKey: ["messaging-templates", "promotional", "published"],
-        queryFn: () => listMessagingTemplates({ purpose: "promotional", status: "published" }),
-        enabled: campaign?.channel === "messaging",
-    })
+    const { data: messagingTemplates } = usePromotionalMessagingTemplates(campaign?.channel === "messaging")
 
     const deleteCampaign = useDeleteCampaign()
     const duplicateCampaign = useDuplicateCampaign()
     const publishCampaign = usePublishCampaign()
     const cancelCampaign = useCancelCampaign()
     const sendCampaign = useSendCampaign()
-    const updateCampaign = useUpdateCampaign()
     const retryFailed = useRetryFailedCampaignRun()
     const { data: intendedParentStatuses } = useIntendedParentStatuses()
 
     const campaignPipelineEntityType = getCampaignPipelineEntityType(
         campaign?.recipient_type ?? "case",
     )
-    const editPipelineEntityType = getCampaignPipelineEntityType(editDraft.recipientType)
     const { data: campaignPipeline } = useQuery({
         queryKey: ["defaultPipeline", campaignPipelineEntityType],
         queryFn: () => getDefaultPipeline(campaignPipelineEntityType ?? "surrogate"),
         enabled: campaignPipelineEntityType !== null,
     })
-    const { data: editPipeline } = useQuery({
-        queryKey: ["defaultPipeline", editPipelineEntityType],
-        queryFn: () => getDefaultPipeline(editPipelineEntityType ?? "surrogate"),
-        enabled: editPipelineEntityType !== null,
-    })
     const campaignPipelineStages = campaignPipeline?.stages || []
     const intendedParentStageOptions = getIntendedParentStageOptions(
         intendedParentStatuses?.statuses,
     ).map((stage) => ({
-        id: stage.stage_slug,
+        id: stage.id,
         label: stage.label,
         color: stage.color,
         stage_key: stage.stage_key,
         stage_type: stage.stage_type,
     }))
-    const editStageOptions = campaignStageOptions(
-        editDraft.recipientType,
-        editPipeline?.stages,
-        intendedParentStatuses?.statuses,
-    )
     const canEdit =
         campaign?.can_edit === true && (campaign.status === "draft" || campaign.status === "scheduled")
     const shouldAutoOpenEdit = searchParams.get("edit") === "1"
@@ -1267,22 +1413,15 @@ export default function CampaignDetailPage() {
             ? `${campaign.id}:${searchParams.toString()}`
             : null
 
+    // An editor that is already open keeps its draft, also while it saves.
+    const openEditor = () =>
+        setEditor((current) => (current.open ? current : { session: current.session + 1, open: true }))
+
     if (!autoEditRequestKey && handledAutoEditRequest !== null) {
         setHandledAutoEditRequest(null)
-    } else if (
-        autoEditRequestKey &&
-        campaign &&
-        handledAutoEditRequest !== autoEditRequestKey
-    ) {
-        dispatchEditDraft({ type: "hydrate", draft: createCampaignEditDraft(campaign) })
-        setShowEditDialog(true)
+    } else if (autoEditRequestKey && handledAutoEditRequest !== autoEditRequestKey) {
+        openEditor()
         setHandledAutoEditRequest(autoEditRequestKey)
-    }
-
-    const openEditDialog = () => {
-        if (!campaign) return
-        dispatchEditDraft({ type: "hydrate", draft: createCampaignEditDraft(campaign) })
-        setShowEditDialog(true)
     }
 
     if (isLoading) {
@@ -1316,7 +1455,6 @@ export default function CampaignDetailPage() {
         (candidate) => candidate.id === campaign.message_template_version_id,
     )
     const template = campaign.channel === "messaging" ? messageTemplate : emailTemplate
-    const templates = campaign.channel === "messaging" ? messagingTemplates : emailTemplates?.filter((template) => template.scope !== "personal" || (campaign.scope === "personal" && template.owner_user_id === campaign.owner_user_id))
 
     // Calculate percentages
     const totalRecipients = campaign.total_recipients || 0
@@ -1326,11 +1464,10 @@ export default function CampaignDetailPage() {
     const openPercent = campaign.sent_count > 0 ? Math.round((openedCount / campaign.sent_count) * 100) : 0
     const clickPercent = campaign.sent_count > 0 ? Math.round((clickedCount / campaign.sent_count) * 100) : 0
     const filterCriteria = campaign.filter_criteria || {}
-    const rawStageFilters = campaign.recipient_type === "intended_parent"
-        ? (Array.isArray(filterCriteria.stage_slugs) ? filterCriteria.stage_slugs : [])
-        : (Array.isArray(filterCriteria.stage_ids) ? filterCriteria.stage_ids : [])
-    const selectedStageFilters = toSelectedStringSet(rawStageFilters)
-    const stageLabelsForFilter = campaign.recipient_type === "intended_parent"
+    const selectedStageFilters = toSelectedStringSet(getSelectedStageIds(campaign))
+    const stageLabelsForFilter = getSelectedStageIds(campaign).length === 0 && getUnresolvedStageSlugs(campaign).length > 0
+        ? ["No matching status"]
+        : campaign.recipient_type === "intended_parent"
         ? getSelectedLabels(intendedParentStageOptions, selectedStageFilters, (stage) => stage.id)
         : getSelectedLabels(campaignPipelineStages, selectedStageFilters, (stage) => stage.id)
     const stateFilters = Array.isArray(filterCriteria.states) ? filterCriteria.states : []
@@ -1341,23 +1478,18 @@ export default function CampaignDetailPage() {
     const {
         handleDelete,
         handleDuplicate,
-        handleEditSave,
         handleRetryFailed,
         handleCancel,
         handleSendNow,
     } = createCampaignDetailHandlers({
-        campaign,
         campaignId,
         latestRun,
-        editDraft,
         deleteCampaign,
         duplicateCampaign,
         cancelCampaign,
         sendCampaign,
-        updateCampaign,
         retryFailed,
         push,
-        setShowEditDialog,
     })
 
     return (
@@ -1366,7 +1498,7 @@ export default function CampaignDetailPage() {
                 campaign={campaign}
                 canEdit={canEdit}
                 cancelPending={cancelCampaign.isPending}
-                onEdit={openEditDialog}
+                onEdit={openEditor}
                 onSendNow={() => setShowSendDialog(true)}
                 onCancel={() => setShowCancelDialog(true)}
                 onDuplicate={handleDuplicate}
@@ -1466,23 +1598,14 @@ export default function CampaignDetailPage() {
                 </TabsContent>
             </Tabs>
 
-            <CampaignEditDialog
-                open={showEditDialog}
-                campaign={campaign}
-                editDraft={editDraft}
-                templates={templates}
-                editStageOptions={editStageOptions}
-                updatePending={updateCampaign.isPending}
-                dispatchEditDraft={dispatchEditDraft}
-                onOpenChange={(open) => {
-                    if (open) {
-                        openEditDialog()
-                    } else {
-                        setShowEditDialog(false)
-                    }
-                }}
-                onSave={handleEditSave}
-            />
+            {editor.session > 0 ? (
+                <CampaignEditDialog
+                    key={editor.session}
+                    campaignId={campaign.id}
+                    open={editor.open}
+                    onClose={() => setEditor((current) => ({ ...current, open: false }))}
+                />
+            ) : null}
 
             <CampaignConfirmationDialogs
                 campaignName={campaign.name}

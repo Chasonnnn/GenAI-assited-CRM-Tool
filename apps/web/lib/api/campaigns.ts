@@ -10,6 +10,7 @@ import api from '../api'
 export interface FilterCriteria {
     stage_ids?: string[]
     stage_keys?: string[]
+    /** Only in older campaigns. New filters use stage_ids. */
     stage_slugs?: string[]
     states?: string[]
     created_after?: string
@@ -68,6 +69,10 @@ export interface Campaign {
     message_template_name: string | null
     recipient_type: CampaignRecipientType
     filter_criteria: FilterCriteria
+    /** Current stages of an older filter that uses slugs; null when filter_criteria has them. */
+    selected_stage_ids?: string[] | null
+    /** Saved slugs of that older filter that match no current stage; null when selected_stage_ids is. */
+    unresolved_stage_slugs?: string[] | null
     scheduled_at: string | null
     status: "draft" | "scheduled" | "sending" | "completed" | "cancelled" | "failed"
     include_unsubscribed: boolean

@@ -231,19 +231,11 @@ function getTimeZoneAbbreviation(date: Date): string | undefined {
 }
 
 function buildCampaignFilterCriteria(
-    recipientType: RecipientType,
     selectedStages: readonly string[],
     selectedStates: readonly string[],
 ): FilterCriteria {
-    const stageFilters =
-        selectedStages.length > 0
-            ? recipientType === "intended_parent"
-                ? { stage_slugs: [...selectedStages] }
-                : { stage_ids: [...selectedStages] }
-            : {}
-
     return {
-        ...stageFilters,
+        ...(selectedStages.length > 0 ? { stage_ids: [...selectedStages] } : {}),
         ...(selectedStates.length > 0 ? { states: [...selectedStates] } : {}),
     }
 }
@@ -338,7 +330,7 @@ function useCampaignsPageController() {
     const { data: intendedParentStatuses } = useIntendedParentStatuses()
 
     const buildFilterCriteria = () =>
-        buildCampaignFilterCriteria(recipientType, selectedStages, selectedStates)
+        buildCampaignFilterCriteria(selectedStages, selectedStates)
 
     const pipelineEntityType = getCampaignPipelineEntityType(recipientType)
     const { data: pipeline } = useQuery({
