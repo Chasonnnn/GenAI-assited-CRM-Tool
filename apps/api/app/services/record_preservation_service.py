@@ -7,7 +7,15 @@ from uuid import UUID
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
-from app.db.models import InterviewNote, LegalHold, Match, Task
+from app.db.models import (
+    EntityNote,
+    InterviewNote,
+    LegalHold,
+    Match,
+    Surrogate,
+    SurrogateInterview,
+    Task,
+)
 
 LEGAL_HOLD_ENTITY_ALIASES = {
     "intended_parent": ("intended_parent", "ip"),
@@ -92,7 +100,7 @@ DELETE_HOLD_TYPES = {
 # Staff deletes also accept table names and the names used by the settings page.
 _DELETE_ALIASES = {
     **LEGAL_HOLD_ENTITY_ALIASES,
-    "interview_note": ("entity_notes", "note"),
+    "interview_note": LEGAL_HOLD_ENTITY_ALIASES["entity_note"],
     "surrogate_interview": ("interview",),
     "surrogate_activity_log": ("surrogate_activity",),
 }
@@ -154,6 +162,30 @@ def _is_held(db: Session, record, related: dict[str, set[UUID]] | None = None) -
         holds.setdefault(kind, set()).add(entity_id)
     if not holds:
         return False
+    surrogate_ids = holds.get("surrogate", set()) | holds.get("surrogates", set())
+    if surrogate_ids:
+        parent = None
+        if isinstance(record, (Task, SurrogateInterview)):
+            parent = record.surrogate_id
+        elif isinstance(record, EntityNote) and record.entity_type == "surrogate":
+            parent = record.entity_id
+        elif isinstance(record, InterviewNote):
+            parent = (
+                select(SurrogateInterview.surrogate_id)
+                .where(
+                    SurrogateInterview.organization_id == org_id,
+                    SurrogateInterview.id == record.interview_id,
+                )
+                .scalar_subquery()
+            )
+        if parent is not None:
+            query = select(Surrogate.id).where(
+                Surrogate.organization_id == org_id, Surrogate.id == parent
+            )
+            if None not in surrogate_ids:
+                query = query.where(Surrogate.id.in_(surrogate_ids))
+            if db.scalar(query) is not None:
+                return True
     for kind, ids in (related or {}).items():
         held = holds.get(kind, set()) | holds.get(kind + "s", set())
         if ids and (None in held or held.intersection(ids)):
@@ -187,15 +219,6 @@ def check_locked_record(
 ) -> None:
     if _is_held(db, record, related):
         raise PreservationDependencyError("Cannot delete a record under legal hold")
-
-
-def can_delete_automatically(db: Session, task: Task) -> bool:
-    # Jobs may already own row locks needed by a purge. Never wait in reverse order.
-    locked = db.scalar(
-        text("SELECT pg_try_advisory_xact_lock_shared(:namespace, :org_key)"),
-        _lock_key(task.organization_id),
-    )
-    return locked and not _is_held(db, task)
 
 
 def record_match_exists(model, entity_type: str):
