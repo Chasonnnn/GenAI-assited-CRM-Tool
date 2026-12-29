@@ -328,6 +328,7 @@ def _cleanup_on_hold_follow_up_task(
     surrogate: Surrogate,
 ) -> Task | None:
     task: Task | None = None
+    surrogate.paused_from_stage_id = None
     if surrogate.on_hold_follow_up_task_id:
         task = (
             db.query(Task)
@@ -337,17 +338,14 @@ def _cleanup_on_hold_follow_up_task(
             )
             .one_or_none()
         )
-        if (
-            task
-            and not task.is_completed
-            and record_preservation_service.can_delete_automatically(db, task)
-        ):
+        if task and not task.is_completed:
+            if not record_preservation_service.can_delete_automatically(db, task):
+                return None
             db.delete(task)
         else:
             task = None
 
     surrogate.on_hold_follow_up_task_id = None
-    surrogate.paused_from_stage_id = None
     return task
 
 

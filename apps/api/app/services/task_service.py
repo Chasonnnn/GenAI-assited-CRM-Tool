@@ -690,6 +690,10 @@ def delete_task(
 ) -> None:
     """Delete a task."""
     record_preservation_service.ensure_not_held(db, task)
+    if not task.donor_id and task.google_task_id:
+        _delete_task_from_google_best_effort(db, task)
+        # A token refresh can commit and release the lock before the local writes.
+        record_preservation_service.ensure_not_held(db, task)
     if request is not None:
         from app.db.enums import AuditEventType
         from app.services import audit_service
@@ -736,9 +740,6 @@ def delete_task(
         )
     db.delete(task)
     db.commit()
-    # A Google token refresh can commit and release the preservation lock.
-    if not task.donor_id:
-        _delete_task_from_google_best_effort(db, task)
     if emit_events:
         from app.services import dashboard_service
 

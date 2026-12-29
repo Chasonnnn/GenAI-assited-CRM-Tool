@@ -835,6 +835,7 @@ def set_field_mappings(
 def delete_form(db: Session, form: Form) -> None:
     """Delete a form after preserving holds and scheduling file erasure."""
     org_id = form.organization_id
+    record_preservation_service.lock_for_delete(db, org_id)
     submission_rows = (
         db.query(
             FormSubmission.id,
@@ -877,7 +878,7 @@ def delete_form(db: Session, form: Form) -> None:
             donor_ids.add(lead.promoted_donor_id)
         if lead.promoted_surrogate_id:
             surrogate_ids.add(lead.promoted_surrogate_id)
-    record_preservation_service.ensure_not_held(
+    record_preservation_service.check_locked_record(
         db,
         form,
         related={

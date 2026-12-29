@@ -39,9 +39,60 @@ class PreservationDependencyError(ValueError):
     """A record must remain available while preservation dependencies exist."""
 
 
+DELETE_HOLD_TYPES = {
+    "attachments": "attachment",
+    "consent_records": "consent_record",
+    "custom_field_values": "custom_field_value",
+    "email_log_attachments": "email_log_attachment",
+    "email_message_attachments": "email_message_attachment",
+    "embed_sessions": "embed_session",
+    "entity_activity_logs": "entity_activity_log",
+    "entity_notes": "entity_note",
+    "form_field_mappings": "form_field_mapping",
+    "form_intake_drafts": "form_intake_draft",
+    "form_intake_links": "form_intake_link",
+    "form_submission_drafts": "form_submission_draft",
+    "form_submission_files": "form_submission_file",
+    "form_submission_match_candidates": "form_submission_match_candidate",
+    "form_submissions": "form_submission",
+    "forms": "form",
+    "intended_parent_status_history": "intended_parent_status_history",
+    "intended_parents": "intended_parent",
+    "interview_attachments": "interview_attachment",
+    "interview_notes": "interview_note",
+    "interview_transcript_versions": "interview_transcript_version",
+    "journey_featured_images": "journey_featured_image",
+    "lead_attribution": "lead_attribution",
+    "match_attempts": "match_attempt",
+    "match_events": "match_event",
+    "matches": "match",
+    "medical_record_corrections": "medical_record_correction",
+    "medical_records": "medical_record",
+    "meta_form_legal_snapshots": "meta_form_legal_snapshot",
+    "meta_form_versions": "meta_form_version",
+    "meta_forms": "meta_form",
+    "published_intake_versions": "published_intake_version",
+    "record_collaborators": "record_collaborator",
+    "record_scope_migration_reviews": "record_scope_migration_review",
+    "record_ticket_links": "record_ticket_link",
+    "surrogate_activity_log": "surrogate_activity_log",
+    "surrogate_contact_attempts": "surrogate_contact_attempt",
+    "surrogate_email_contacts": "surrogate_email_contact",
+    "surrogate_interviews": "surrogate_interview",
+    "surrogate_profile_hidden_fields": "surrogate_profile_hidden_field",
+    "surrogate_profile_overrides": "surrogate_profile_override",
+    "surrogate_profile_states": "surrogate_profile_state",
+    "surrogate_status_history": "surrogate_status_history",
+    "surrogates": "surrogate",
+    "tasks": "task",
+    "ticket_surrogate_link_candidates": "ticket_surrogate_link_candidate",
+    "workflow_resume_jobs": "workflow_resume_job",
+}
+
 # Staff deletes also accept table names and the names used by the settings page.
 _DELETE_ALIASES = {
     **LEGAL_HOLD_ENTITY_ALIASES,
+    "interview_note": ("entity_notes", "note"),
     "surrogate_interview": ("interview",),
     "surrogate_activity_log": ("surrogate_activity",),
 }
@@ -59,7 +110,7 @@ def _cascade_keys():
 
 def _held_rows(table, rows, org_id, holds):
     """Yield existence checks only for tables named by an active hold."""
-    kind = "match" if table is Match.__table__ else table.name.removesuffix("s")
+    kind = DELETE_HOLD_TYPES[table.name]
     ids = set().union(
         *(holds.get(name, ()) for name in (kind, table.name, *_DELETE_ALIASES.get(kind, ())))
     )
@@ -113,19 +164,27 @@ def _is_held(db: Session, record, related: dict[str, set[UUID]] | None = None) -
     return bool(checks) and db.scalar(select(or_(*checks)))
 
 
-def ensure_not_held(
-    db: Session, record, *, related: dict[str, set[UUID]] | None = None, lock_record: bool = False
-) -> None:
+def lock_for_delete(db: Session, org_id: UUID) -> None:
     db.execute(
         text("SELECT pg_advisory_xact_lock_shared(:namespace, :org_key)"),
-        _lock_key(record.organization_id),
+        _lock_key(org_id),
     )
+
+
+def ensure_not_held(db: Session, record, *, lock_record: bool = False) -> None:
+    lock_for_delete(db, record.organization_id)
     if lock_record:
         # Take the advisory lock before the row lock that excludes new match references.
         model = type(record)
         db.query(model).filter(
             model.organization_id == record.organization_id, model.id == record.id
         ).populate_existing().with_for_update().one()
+    check_locked_record(db, record)
+
+
+def check_locked_record(
+    db: Session, record, *, related: dict[str, set[UUID]] | None = None
+) -> None:
     if _is_held(db, record, related):
         raise PreservationDependencyError("Cannot delete a record under legal hold")
 
