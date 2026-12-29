@@ -1358,6 +1358,37 @@ async def _sync_google_tasks_for_user_async(db: Session, *, user_id: UUID, org_i
         task_list_id = task_list_id_raw
         google_tasks = await _list_google_tasks(token, task_list_id)
 
+        # An edit during the provider request can link a new Google copy. Read those links
+        # now, so the copy is matched to its task and not imported as a second task.
+        known_ids = {google_task_id for _list_id, google_task_id in existing_by_key}
+        unmatched_ids = {
+            google_task_id
+            for google_task in google_tasks
+            if isinstance((google_task_id := google_task.get("id")), str)
+            and google_task_id not in known_ids
+            and not google_task.get("deleted")
+        }
+        if unmatched_ids:
+            relinked_tasks = (
+                db.query(Task)
+                .filter(
+                    Task.organization_id == org_id,
+                    Task.owner_type == OwnerType.USER.value,
+                    Task.owner_id == user_id,
+                    Task.google_task_id.in_(unmatched_ids),
+                )
+                .populate_existing()
+                .all()
+            )
+            for task in relinked_tasks:
+                if canonical_task_list_id(task.google_task_list_id) != task_list_id:
+                    continue
+                key = (task_list_id, task.google_task_id)
+                if task.donor_id and not can_view_donors:
+                    blocked_google_task_keys.add(key)
+                else:
+                    existing_by_key[key] = task
+
         correlated_by_id: dict[UUID, Task] = {}
         if can_view_donors:
             correlation_ids = {
@@ -1441,14 +1472,31 @@ async def _sync_google_tasks_for_user_async(db: Session, *, user_id: UUID, org_i
 
             is_deleted = bool(google_task.get("deleted"))
             if is_deleted:
-                if local:
-                    if _task_can_be_deleted_from_google_signal(local):
-                        db.delete(local)
-                    else:
-                        local.google_task_id = None
-                        local.google_task_list_id = None
-                        local.google_task_updated_at = None
-                    changed_count += 1
+                # Google never deletes a platform task. Deleted entries stay in the
+                # list response, so an already unlinked task needs no change.
+                if local and local.google_task_id == google_task_id:
+                    # A staff edit during the provider request can store a new Google
+                    # copy. Only unlink the row that still has the deleted one.
+                    unlinked = (
+                        db.query(Task)
+                        .filter(
+                            Task.id == local.id,
+                            Task.organization_id == org_id,
+                            Task.owner_type == OwnerType.USER.value,
+                            Task.owner_id == user_id,
+                            Task.google_task_id == google_task_id,
+                        )
+                        .update(
+                            {
+                                Task.google_task_id: None,
+                                Task.google_task_list_id: None,
+                                Task.google_task_updated_at: None,
+                            },
+                            synchronize_session=False,
+                        )
+                    )
+                    db.expire(local)
+                    changed_count += unlinked
                 continue
 
             title_raw = google_task.get("title")

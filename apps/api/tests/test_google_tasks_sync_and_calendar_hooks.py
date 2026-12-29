@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, update
 
 from app.core.encryption import hash_email
 from app.db.enums import OwnerType, TaskType
@@ -620,6 +620,218 @@ async def test_correlated_donor_tasks_are_locked_in_one_scoped_batch(db, test_au
     assert blocked_exact.title == "local-D81006"
     assert blocked_default.title == "local-D81007"
     assert malformed_remote.title == "local-D81008"
+
+
+@pytest.fixture
+def google_tasks_api(db, test_auth, monkeypatch):
+    """One Google list that keeps deleted entries, as the provider does."""
+    remotes: list[dict] = []
+    calls: list[str] = []
+
+    async def token(*_args):
+        return "token"
+
+    async def request(*, method, path, json_body=None, **_kwargs):
+        calls.append(method)
+        if path == "/users/@me/lists":
+            return 200, {"items": [{"id": "list-1"}]}
+        if path.startswith("/users/@me/lists/"):
+            return 200, {"id": "list-1"}
+        if method == "GET":
+            return 200, {"items": [dict(item) for item in remotes]}
+        assert method == "POST", f"unexpected request {method} {path}"
+        created = {
+            **json_body,
+            "id": f"remote-created-{len(remotes)}",
+            "updated": "2099-01-02T00:00:00Z",
+        }
+        remotes.append(created)
+        return 200, created
+
+    monkeypatch.setattr(
+        google_tasks_sync_service.oauth_service,
+        "get_user_integration",
+        lambda *_args: SimpleNamespace(granted_scopes=None),
+    )
+    monkeypatch.setattr(google_tasks_sync_service.oauth_service, "get_access_token_async", token)
+    monkeypatch.setattr(google_tasks_sync_service, "_google_request", request)
+
+    async def sync():
+        calls.clear()
+        return await google_tasks_sync_service._sync_google_tasks_for_user_async(
+            db, user_id=test_auth.user.id, org_id=test_auth.org.id
+        )
+
+    return SimpleNamespace(remotes=remotes, calls=calls, sync=sync)
+
+
+def _synced_task(test_auth, **overrides) -> Task:
+    return _make_task(
+        organization_id=test_auth.org.id,
+        created_by_user_id=test_auth.user.id,
+        owner_id=test_auth.user.id,
+        google_task_id="remote-1",
+        google_task_list_id="list-1",
+        google_task_updated_at=datetime(2026, 1, 1, tzinfo=UTC),
+        **overrides,
+    )
+
+
+@pytest.mark.asyncio
+async def test_task_without_linked_record_survives_google_deletion(db, test_auth, google_tasks_api):
+    task = _synced_task(test_auth, title="Call the clinic")
+    db.add(task)
+    db.commit()
+    task_id = task.id
+    google_tasks_api.remotes.append(
+        {"id": "remote-1", "deleted": True, "updated": "2099-01-01T00:00:00Z"}
+    )
+
+    assert await google_tasks_api.sync() == 1
+    db.expire_all()
+
+    kept = db.get(Task, task_id)
+    assert kept is not None
+    assert (kept.title, kept.description) == ("Call the clinic", "desc")
+    assert kept.is_completed is False
+    assert kept.google_task_id is None
+    assert kept.google_task_list_id is None
+    assert kept.google_task_updated_at is None
+
+    # Google keeps returning the deleted entry: later syncs change and send nothing.
+    for _ in range(2):
+        assert await google_tasks_api.sync() == 0
+        assert set(google_tasks_api.calls) == {"GET"}
+    assert db.query(Task).filter(Task.organization_id == test_auth.org.id).count() == 1
+
+
+@pytest.mark.asyncio
+async def test_edit_after_google_deletion_creates_one_google_copy(
+    authed_client, db, test_auth, google_tasks_api
+):
+    task = _synced_task(test_auth)
+    db.add(task)
+    db.commit()
+    google_tasks_api.remotes.append(
+        {"id": "remote-1", "deleted": True, "updated": "2099-01-01T00:00:00Z"}
+    )
+    await google_tasks_api.sync()
+
+    google_tasks_api.calls.clear()
+    response = await authed_client.patch(f"/tasks/{task.id}", json={"title": "Edited"})
+    assert response.status_code == 200, response.text
+    assert google_tasks_api.calls.count("POST") == 1
+    db.expire_all()
+    assert task.google_task_id == "remote-created-1"
+    assert google_tasks_api.remotes[1]["title"] == "Edited"
+
+    for _ in range(2):
+        assert await google_tasks_api.sync() == 0
+        assert set(google_tasks_api.calls) == {"GET"}
+    assert task.google_task_id == "remote-created-1"
+    assert len(google_tasks_api.remotes) == 2
+    assert db.query(Task).filter(Task.organization_id == test_auth.org.id).count() == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("live_first", [False, True])
+async def test_copy_created_during_the_sync_stays_linked_to_its_task(
+    db, test_auth, google_tasks_api, monkeypatch, live_first
+):
+    task = _synced_task(test_auth)
+    db.add(task)
+    db.commit()
+
+    async def list_tasks(_token, _list_id):
+        # A staff edit stores a new Google copy after the sync has read the task.
+        db.execute(
+            update(Task)
+            .where(Task.id == task.id)
+            .values(google_task_id="remote-2")
+            .execution_options(synchronize_session=False)
+        )
+        entries = [
+            {"id": "remote-1", "deleted": True, "updated": "2099-01-01T00:00:00Z"},
+            {"id": "remote-2", "title": "Task", "updated": "2026-01-01T00:00:00Z"},
+        ]
+        return entries[::-1] if live_first else entries
+
+    monkeypatch.setattr(google_tasks_sync_service, "_list_google_tasks", list_tasks)
+
+    for _ in range(2):
+        assert await google_tasks_api.sync() == 0
+        db.expire_all()
+        tasks = db.query(Task).filter(Task.organization_id == test_auth.org.id).all()
+        assert [item.id for item in tasks] == [task.id]
+        assert task.google_task_id == "remote-2"
+        assert task.google_task_list_id == "list-1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("foreign", ["organization", "owner"])
+async def test_sync_does_not_match_a_copy_linked_outside_its_scope(
+    db, test_auth, google_tasks_api, foreign
+):
+    other_org = Organization(name="Other sync org", slug=f"other-sync-{uuid4().hex}")
+    db.add(other_org)
+    db.flush()
+    scope = (
+        {"organization_id": other_org.id} if foreign == "organization" else {"owner_id": uuid4()}
+    )
+    outside = _synced_task(test_auth, title="Outside")
+    for name, value in scope.items():
+        setattr(outside, name, value)
+    db.add(outside)
+    db.commit()
+    google_tasks_api.remotes.append(
+        {"id": "remote-1", "title": "Remote title", "updated": "2099-01-01T00:00:00Z"}
+    )
+
+    assert await google_tasks_api.sync() == 1
+    db.expire_all()
+    assert (outside.title, outside.google_task_id) == ("Outside", "remote-1")
+    imported = (
+        db.query(Task)
+        .filter(Task.organization_id == test_auth.org.id, Task.owner_id == test_auth.user.id)
+        .one()
+    )
+    assert imported.title == "Remote title"
+
+
+@pytest.mark.asyncio
+async def test_unlinked_donor_task_is_not_changed_again_by_the_same_deletion(
+    db, test_auth, google_tasks_api
+):
+    pipeline = pipeline_service.get_or_create_default_pipeline(
+        db, test_auth.org.id, entity_type="egg_donor"
+    )
+    stage = pipeline_service.get_stage_by_key(db, pipeline.id, "new")
+    assert stage is not None
+    email = "unlinked-donor@example.com"
+    donor = Donor(
+        organization_id=test_auth.org.id,
+        donor_number="D81010",
+        donor_type="egg",
+        stage_id=stage.id,
+        full_name="D81010",
+        email=email,
+        email_hash=hash_email(email),
+    )
+    task = _synced_task(test_auth, donor=donor)
+    db.add(task)
+    db.commit()
+    google_tasks_api.remotes.append(
+        {
+            "id": "remote-1",
+            "deleted": True,
+            "notes": f"[Surrogacy Force task ID: {task.id}]",
+            "updated": "2099-01-01T00:00:00Z",
+        }
+    )
+
+    assert await google_tasks_api.sync() == 1
+    assert task.google_task_id is None
+    assert await google_tasks_api.sync() == 0
 
 
 @pytest.mark.asyncio
