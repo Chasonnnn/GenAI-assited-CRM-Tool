@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.91.94](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/compare/surrogacy-crm-platform-v0.91.93...surrogacy-crm-platform-v0.91.94) (2026-12-29)
+
+
+### Features
+
+* add a default-off switch for retention purges ([#896](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/896)) ([06a8fb5](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/06a8fb57708c17109cd085094cf23fe9d36c5c58))
+
+
+### Bug Fixes
+
+* keep records under legal hold when staff delete records ([#906](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/906)) ([d282399](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/d2823996da0c171957cd9002a3e3d6b9c6720b91))
+* keep saved campaign filters and load the campaign when the editor opens ([#907](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/907)) ([6699b98](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/6699b9869d126d1a15db309e171f5116d1988321))
+* keep tasks when their Google copy is deleted ([#904](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/904)) ([1b12922](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/1b12922572482df8d0949c39f9ebe65af243aade))
+* recognize short and polite opt-out replies ([#899](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/899)) ([025514b](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/025514bbff3798dd429d48bb0c9ad4009e2515eb))
+* reduce duplicate queries and requests on lists, permissions and notifications ([#893](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/893)) ([f7c2018](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/f7c2018612863ccbafc3c213f5fed81dc1425a7a))
+* send API reads without extra request headers ([#901](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/901)) ([a20f3a1](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/a20f3a164f6db4672c2fba12922b1e78d16580fa))
+* use one organization lookup for queue members ([#898](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/898)) ([1e39e60](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/1e39e60f958fc54a56039610100208b819dd626c))
+* use shared access checks for tasks and the journey PDF export ([#900](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/900)) ([41fe1f8](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/41fe1f84a4c7d7358957259990bccaa96079c034))
+
+
+### Maintenance
+
+* faster backend CI groups, isolated worker databases, and patched web packages ([#890](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/890)) ([60a8098](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/60a80981e5c7b66085bd72fb0306d15422ccfce5))
+* remove generated output files ([#895](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/895)) ([ad4e80e](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/ad4e80e29824a630ef27f6148052b4419697c4ce))
+* set the worker memory default to 1 GiB ([#903](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/903)) ([5b8d436](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/5b8d43630bbd773c410883d9b867055fabcd610e))
+* update dependencies, build with Turbopack and compress API responses ([#894](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/894)) ([7fc8393](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/7fc8393981f74573baecebab859a41ff90217402))
+* use the ZAP baseline exit code in CI ([#902](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/issues/902)) ([dcc709b](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/commit/dcc709b1baeac56bd9dae05b7c932ceaf05cf5e6))
+
 ## [0.91.93](https://github.com/Chasonnnn/GenAI-assited-CRM-Tool/compare/surrogacy-crm-platform-v0.91.92...surrogacy-crm-platform-v0.91.93) (2026-12-18)
 
 
