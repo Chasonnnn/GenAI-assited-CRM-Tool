@@ -29,6 +29,7 @@ from app.services import (
     donor_input_normalization_service,
     import_detection_service,
     queue_service,
+    record_preservation_service,
     task_service,
 )
 from app.utils.normalization import normalize_email
@@ -118,6 +119,7 @@ def delete_form(db: Session, org_id: UUID, form_id: UUID) -> bool:
     form = get_form(db, org_id, form_id)
     if not form:
         return False
+    record_preservation_service.ensure_not_held(db, form)
     db.delete(form)
     db.commit()
     return True

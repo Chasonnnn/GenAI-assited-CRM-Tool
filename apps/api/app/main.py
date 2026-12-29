@@ -131,6 +131,7 @@ from app.routers import (
     websocket as ws_router,
 )
 from app.services import alert_service, metrics_service
+from app.services.record_preservation_service import PreservationDependencyError
 
 _metrics_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="request-metrics")
 _metrics_capacity = BoundedSemaphore(1)
@@ -640,6 +641,11 @@ async def _log_client_error_code(request: Request, exc: StarletteHTTPException):
     if 400 <= exc.status_code < 500 and not getattr(request.state, "error_code", None):
         request.state.error_code = static_error_code(exc.detail)
     return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(PreservationDependencyError)
+async def _preservation_conflict(request: Request, exc: PreservationDependencyError):
+    return await _log_client_error_code(request, StarletteHTTPException(409, detail=str(exc)))
 
 
 # CORS middleware - must be added before routers

@@ -20,7 +20,7 @@ from app.db.models import (
     User,
 )
 from app.schemas.interview import InterviewCreate, InterviewUpdate
-from app.services import tiptap_service
+from app.services import record_preservation_service, tiptap_service
 from app.types import JsonObject
 
 if TYPE_CHECKING:
@@ -402,6 +402,7 @@ def delete_interview(
     interview: SurrogateInterview,
 ) -> None:
     """Delete interview and all related data (cascade)."""
+    record_preservation_service.ensure_not_held(db, interview)
     db.delete(interview)
     db.flush()
 

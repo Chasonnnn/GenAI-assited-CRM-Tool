@@ -325,24 +325,28 @@ def _cleanup_on_hold_follow_up_task(
     db: Session,
     *,
     surrogate: Surrogate,
+    actor_user_id: UUID | None,
 ) -> Task | None:
     task: Task | None = None
+    surrogate.paused_from_stage_id = None
     if surrogate.on_hold_follow_up_task_id:
         task = (
             db.query(Task)
             .filter(
                 Task.id == surrogate.on_hold_follow_up_task_id,
+                Task.surrogate_id == surrogate.id,
                 Task.organization_id == surrogate.organization_id,
             )
             .one_or_none()
         )
         if task and not task.is_completed:
-            db.delete(task)
+            from app.services import task_service
+
+            task_service.complete_task(db, task, actor_user_id, commit=False)
         else:
             task = None
 
     surrogate.on_hold_follow_up_task_id = None
-    surrogate.paused_from_stage_id = None
     return task
 
 
@@ -827,7 +831,7 @@ def apply_status_change(
         db, record=surrogate, kind="surrogate", target_stage=new_stage, actor_user_id=user_id
     )
     resolved_org_timezone = org_timezone_str or _get_org_timezone(db, surrogate.organization_id)
-    deleted_follow_up_task = None
+    completed_follow_up_task = None
     created_follow_up_task = None
     leaving_on_hold = bool(
         pipeline_service.stage_matches_key(current_stage, "on_hold")
@@ -835,7 +839,9 @@ def apply_status_change(
     )
 
     if leaving_on_hold:
-        deleted_follow_up_task = _cleanup_on_hold_follow_up_task(db, surrogate=surrogate)
+        completed_follow_up_task = _cleanup_on_hold_follow_up_task(
+            db, surrogate=surrogate, actor_user_id=approved_by_user_id or user_id
+        )
 
     surrogate.stage_id = new_stage.id
     surrogate.status_label = new_stage.label
@@ -958,14 +964,11 @@ def apply_status_change(
             )
 
     def sync_follow_up_tasks() -> None:
-        if deleted_follow_up_task is not None:
+        follow_up = completed_follow_up_task or created_follow_up_task
+        if follow_up is not None:
             from app.services import task_service
 
-            task_service._delete_task_from_google_best_effort(db, deleted_follow_up_task)
-        if created_follow_up_task is not None:
-            from app.services import task_service
-
-            task_service._sync_task_to_google_best_effort(db, created_follow_up_task)
+            task_service._sync_task_to_google_best_effort(db, follow_up)
 
     def dispatch_status_changed() -> None:
         from app.services import surrogate_events

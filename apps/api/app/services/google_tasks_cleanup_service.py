@@ -50,7 +50,15 @@ def _enqueue_validated_remote_deletion(
     source_task_id: UUID,
     google_task_id: str,
     google_task_list_id: str,
+    best_effort: bool = False,
 ) -> Job:
+    def reuse(job: Job) -> Job:
+        # A strict deletion sharing a remote identity must retain its disconnect guard.
+        if not best_effort and job.payload.get("best_effort"):
+            job.payload = {**job.payload, "best_effort": False}
+            db.flush()
+        return job
+
     google_task_id = _remote_id(google_task_id, field="google_task_id")
     google_task_list_id = _remote_id(
         google_task_list_id,
@@ -66,7 +74,7 @@ def _enqueue_validated_remote_deletion(
     if existing is not None:
         if existing.organization_id != org_id:
             raise ValueError("Google task cleanup job is outside the organization")
-        return existing
+        return reuse(existing)
 
     # A legacy @default job can already have a concrete payload while retaining
     # its old idempotency key after colliding with another historical tombstone.
@@ -82,7 +90,7 @@ def _enqueue_validated_remote_deletion(
         .first()
     )
     if existing_identity is not None:
-        return existing_identity
+        return reuse(existing_identity)
 
     if google_task_list_id != GOOGLE_DEFAULT_TASKLIST_ID:
         legacy_default_job = (
@@ -104,7 +112,7 @@ def _enqueue_validated_remote_deletion(
             }
             legacy_default_job.idempotency_key = idempotency_key
             db.flush()
-            return legacy_default_job
+            return reuse(legacy_default_job)
 
     payload = {
         "user_id": str(user_id),
@@ -112,6 +120,8 @@ def _enqueue_validated_remote_deletion(
         "google_task_id": google_task_id,
         "google_task_list_id": google_task_list_id,
     }
+    if best_effort:
+        payload["best_effort"] = True
     job = job_service.enqueue_job_if_absent(
         db,
         org_id=org_id,
@@ -126,19 +136,10 @@ def _enqueue_validated_remote_deletion(
     existing = db.query(Job).filter(Job.idempotency_key == idempotency_key).one()
     if existing.organization_id != org_id:
         raise ValueError("Google task cleanup job is outside the organization")
-    return existing
+    return reuse(existing)
 
 
-def enqueue_remote_deletion(
-    db: Session,
-    *,
-    org_id: UUID,
-    user_id: UUID,
-    source_task_id: UUID,
-    google_task_id: str,
-    google_task_list_id: str,
-) -> Job:
-    """Persist a remote-identity tombstone after validating organization membership."""
+def _lock_active_member(db: Session, org_id: UUID, user_id: UUID) -> bool:
     membership = (
         db.query(Membership.id)
         .join(User, User.id == Membership.user_id)
@@ -151,7 +152,56 @@ def enqueue_remote_deletion(
         .with_for_update(of=Membership)
         .first()
     )
-    if membership is None:
+    return membership is not None
+
+
+def lock_task_owner(db: Session, task: Task) -> bool:
+    """Fence disconnect before locking the task, in the same order as sync."""
+    return task.owner_type == OwnerType.USER.value and _lock_active_member(
+        db, task.organization_id, task.owner_id
+    )
+
+
+def enqueue_locked_task_deletion(db: Session, task: Task, *, active_owner: bool) -> None:
+    """The caller holds the membership and has refreshed the task under FOR UPDATE."""
+    if not task.google_task_id:
+        return
+    if task.donor_id:
+        if not active_owner:
+            raise ValueError("Synced donor task owner is outside the organization")
+    else:
+        from app.services import oauth_service
+        from app.services.google_tasks_sync_service import (
+            integration_scope_known_to_exclude_google_tasks,
+        )
+
+        if not active_owner:
+            return
+        integration = oauth_service.get_user_integration(db, task.owner_id, "google_calendar")
+        if not integration or integration_scope_known_to_exclude_google_tasks(integration):
+            return
+    _enqueue_validated_remote_deletion(
+        db,
+        org_id=task.organization_id,
+        user_id=task.owner_id,
+        source_task_id=task.id,
+        google_task_id=task.google_task_id,
+        google_task_list_id=task.google_task_list_id or GOOGLE_DEFAULT_TASKLIST_ID,
+        best_effort=task.donor_id is None,
+    )
+
+
+def enqueue_remote_deletion(
+    db: Session,
+    *,
+    org_id: UUID,
+    user_id: UUID,
+    source_task_id: UUID,
+    google_task_id: str,
+    google_task_list_id: str,
+) -> Job:
+    """Persist a remote-identity tombstone after validating organization membership."""
+    if not _lock_active_member(db, org_id, user_id):
         raise ValueError("Google task cleanup user is outside the organization")
     return _enqueue_validated_remote_deletion(
         db,
@@ -331,6 +381,10 @@ def has_unresolved_google_task_work_for_user_in_organizations(
             )
         ),
         Job.payload["user_id"].astext == str(user_id),
+        # Exhausted optional cleanup must not strand the user's credentials.
+        (Job.status != JobStatus.FAILED.value)
+        | (Job.job_type != JobType.GOOGLE_TASK_REMOTE_DELETE.value)
+        | Job.payload["best_effort"].astext.is_distinct_from("true"),
     )
     if org_ids is not None:
         query = query.filter(Job.organization_id.in_(org_ids))
@@ -429,19 +483,7 @@ def validate_cleanup_job_target(db: Session, job: Job) -> GoogleTaskCleanupTarge
     except (TypeError, ValueError) as exc:
         raise ValueError("Google task cleanup requires a valid user_id") from exc
 
-    membership = (
-        db.query(Membership.id)
-        .join(User, User.id == Membership.user_id)
-        .filter(
-            Membership.organization_id == job.organization_id,
-            Membership.user_id == user_id,
-            Membership.is_active.is_(True),
-            User.is_active.is_(True),
-        )
-        .with_for_update(of=Membership)
-        .first()
-    )
-    if membership is None:
+    if not _lock_active_member(db, job.organization_id, user_id):
         raise ValueError("Google task cleanup user is outside the job organization")
 
     return GoogleTaskCleanupTarget(

@@ -125,10 +125,6 @@ def test_google_task_payload_and_sync_predicates():
     workflow_task = _make_task(task_type=TaskType.WORKFLOW_APPROVAL.value)
     assert google_tasks_sync_service._should_sync_task_to_google(workflow_task) is False
 
-    assert google_tasks_sync_service._task_can_be_deleted_from_google_signal(task) is True
-    linked = _make_task(surrogate_id=uuid4())
-    assert google_tasks_sync_service._task_can_be_deleted_from_google_signal(linked) is False
-
 
 @pytest.mark.asyncio
 async def test_google_request_success_and_exception(monkeypatch):
@@ -303,8 +299,10 @@ async def test_google_upsert_delete_and_access_paths(monkeypatch, db):
     assert any(item.startswith("PATCH:") for item in calls)
     assert any(item.startswith("POST:") for item in calls)
 
-    deleted = await google_tasks_sync_service._delete_google_task_for_platform_task(task, db)
-    assert deleted is True
+    deleted_list = await google_tasks_sync_service.delete_google_task_for_cleanup(
+        db, user_id=task.owner_id, google_task_list_id="default", google_task_id="remote-1"
+    )
+    assert deleted_list == "default"
 
     monkeypatch.setattr(
         google_tasks_sync_service.oauth_service,
@@ -432,16 +430,6 @@ def test_sync_platform_task_wrappers(monkeypatch, db):
     google_tasks_sync_service.sync_platform_task_to_google(db, task)
     assert task.google_task_id == "new-remote"
     assert task.google_task_list_id == "default"
-
-    task.google_task_id = "remote-1"
-
-    def _run_async_fail(coro, timeout=30):
-        del timeout
-        coro.close()
-        raise RuntimeError("sync fail")
-
-    monkeypatch.setattr(google_tasks_sync_service, "run_async", _run_async_fail)
-    google_tasks_sync_service.delete_platform_task_from_google(db, task)
 
     remote_newer = google_tasks_sync_service._is_google_task_newer(
         task, datetime(2026, 1, 3, tzinfo=UTC)
@@ -675,6 +663,28 @@ def _synced_task(test_auth, **overrides) -> Task:
         google_task_updated_at=datetime(2026, 1, 1, tzinfo=UTC),
         **overrides,
     )
+
+
+@pytest.mark.asyncio
+async def test_duplicate_is_unlinked_and_stays_local(db, test_auth, google_tasks_api):
+    winner = _synced_task(test_auth)
+    duplicate = _synced_task(test_auth, title="Local copy")
+    duplicate.google_task_list_id = google_tasks_sync_service.GOOGLE_DEFAULT_TASKLIST_ID
+    db.add_all([winner, duplicate])
+    db.commit()
+    duplicate_id = duplicate.id
+    google_tasks_api.remotes.append({"id": "remote-1", "title": winner.title})
+
+    for _ in range(3):
+        await google_tasks_api.sync()
+        assert set(google_tasks_api.calls) == {"GET"}
+        db.expire_all()
+        assert winner.google_task_id == "remote-1"
+        kept = db.get(Task, duplicate_id)
+        assert kept is not None and kept.title == "Local copy"
+        assert kept.google_task_id is None
+        assert kept.google_task_list_id is None
+        assert kept.google_task_updated_at is None
 
 
 @pytest.mark.asyncio

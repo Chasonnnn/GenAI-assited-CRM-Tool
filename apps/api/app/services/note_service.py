@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.db.enums import EntityType
 from app.db.models import Donor, EntityNote, IntendedParent, Match, Surrogate
 from app.schemas.note import NoteRead
+from app.services import record_preservation_service
 
 logger = logging.getLogger(__name__)
 
@@ -279,6 +280,7 @@ def delete_note(
     commit: bool = True,
 ) -> None:
     """Delete a note and retain its activity in the same transaction."""
+    record_preservation_service.ensure_not_held(db, note)
     try:
         _record_note_activity(db, note, deleted=True, actor_user_id=actor_user_id)
         db.delete(note)

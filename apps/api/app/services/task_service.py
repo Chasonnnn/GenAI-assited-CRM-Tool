@@ -34,7 +34,12 @@ from app.schemas.task import (
     TaskRead,
     TaskUpdate,
 )
-from app.services import membership_service, permission_service, queue_service
+from app.services import (
+    membership_service,
+    permission_service,
+    queue_service,
+    record_preservation_service,
+)
 from app.utils.normalization import escape_like_string
 from app.utils.pagination import paginate_query_by_offset
 
@@ -218,18 +223,6 @@ def _sync_task_to_google_best_effort(db: Session, task: Task) -> None:
         google_tasks_sync_service.sync_platform_task_to_google(db, task)
     except Exception as exc:
         logger.warning("Task Google sync failed task=%s error=%s", task.id, exception_summary(exc))
-
-
-def _delete_task_from_google_best_effort(db: Session, task: Task) -> None:
-    """Best-effort deletion from Google Tasks."""
-    try:
-        from app.services import google_tasks_sync_service
-
-        google_tasks_sync_service.delete_platform_task_from_google(db, task)
-    except Exception as exc:
-        logger.warning(
-            "Task Google delete sync failed task=%s error=%s", task.id, exception_summary(exc)
-        )
 
 
 def create_task(
@@ -491,7 +484,7 @@ def update_task(
 def complete_task(
     db: Session,
     task: Task,
-    user_id: UUID,
+    user_id: UUID | None,
     commit: bool = True,
     *,
     emit_events: bool = False,
@@ -681,19 +674,64 @@ def delete_task(
     *,
     actor_user_id: UUID | None = None,
     emit_events: bool = False,
+    request: Request | None = None,
 ) -> None:
     """Delete a task."""
-    _record_shared_entity_activity(db, task, "task_deleted", actor_user_id)
-    if task.donor_id:
-        from app.services import google_tasks_cleanup_service
+    from app.services import google_tasks_cleanup_service
 
-        google_tasks_cleanup_service.enqueue_donor_task_remote_deletions(
-            db,
+    org_id = task.organization_id
+    record_preservation_service.lock_for_delete(db, org_id)
+    owner = (task.owner_type, task.owner_id)
+    active_owner = google_tasks_cleanup_service.lock_task_owner(db, task)
+    task = (
+        db.query(Task)
+        .filter(Task.organization_id == org_id, Task.id == task.id)
+        .populate_existing()
+        .with_for_update()
+        .one_or_none()
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if (task.owner_type, task.owner_id) != owner:
+        raise HTTPException(status_code=409, detail="Task owner changed. Retry deletion.")
+    record_preservation_service.check_locked_record(db, task)
+    google_tasks_cleanup_service.enqueue_locked_task_deletion(db, task, active_owner=active_owner)
+    if request is not None:
+        from app.db.enums import AuditEventType
+        from app.services import audit_service
+
+        if task.surrogate_id:
+            from app.services import activity_service
+
+            activity_service.log_task_deleted(
+                db=db,
+                surrogate_id=task.surrogate_id,
+                organization_id=task.organization_id,
+                actor_user_id=actor_user_id,
+                task_id=task.id,
+                title=task.title,
+            )
+
+        audit_service.log_event(
+            db=db,
             org_id=task.organization_id,
-            task_ids={task.id},
+            event_type=AuditEventType.TASK_DELETED,
+            actor_user_id=actor_user_id,
+            target_type="task",
+            target_id=task.id,
+            details={
+                "task_type": task.task_type,
+                "surrogate_id": str(task.surrogate_id) if task.surrogate_id else None,
+                "intended_parent_id": str(task.intended_parent_id)
+                if task.intended_parent_id
+                else None,
+                "donor_id": str(task.donor_id) if task.donor_id else None,
+                "owner_id": str(task.owner_id),
+                "owner_type": task.owner_type,
+            },
+            request=request,
         )
-    else:
-        _delete_task_from_google_best_effort(db, task)
+    _record_shared_entity_activity(db, task, "task_deleted", actor_user_id)
     db.delete(task)
     db.commit()
     if emit_events:

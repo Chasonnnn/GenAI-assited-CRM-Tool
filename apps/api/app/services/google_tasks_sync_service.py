@@ -660,17 +660,6 @@ async def _delete_google_task_with_token(
     return status_code in (200, 204, 404)
 
 
-async def _delete_google_task_for_platform_task(task: Task, db: Session) -> bool:
-    if not task.google_task_id:
-        return True
-    return await _delete_google_task_by_remote_identity(
-        db,
-        user_id=task.owner_id,
-        google_task_list_id=task.google_task_list_id or GOOGLE_DEFAULT_TASKLIST_ID,
-        google_task_id=task.google_task_id,
-    )
-
-
 async def delete_google_task_for_cleanup(
     db: Session,
     *,
@@ -1172,33 +1161,6 @@ def sync_platform_task_to_google(db: Session, task: Task) -> None:
                 )
 
 
-def delete_platform_task_from_google(db: Session, task: Task) -> None:
-    """Best-effort delete from Google Tasks when local task is deleted."""
-    if not _should_sync_task_to_google(task) or not task.google_task_id:
-        return
-
-    integration = oauth_service.get_user_integration(db, task.owner_id, "google_calendar")
-    if not integration:
-        return
-    if integration_scope_known_to_exclude_google_tasks(integration):
-        return
-
-    try:
-        run_async(_delete_google_task_for_platform_task(task, db), timeout=30)
-    except _GoogleTasksInsufficientScopeError:
-        _disable_google_tasks_after_scope_error(
-            db,
-            integration=integration,
-            user_id=task.owner_id,
-        )
-    except Exception as exc:
-        logger.warning(
-            "Platform delete→Google task sync failed task=%s error=%s",
-            task.id,
-            exception_summary(exc),
-        )
-
-
 def _is_google_task_newer(local: Task, remote_updated_at: datetime | None) -> bool:
     local_updated = _to_utc(local.google_task_updated_at)
     if remote_updated_at is None:
@@ -1206,16 +1168,6 @@ def _is_google_task_newer(local: Task, remote_updated_at: datetime | None) -> bo
     if local_updated is None:
         return True
     return remote_updated_at > local_updated
-
-
-def _task_can_be_deleted_from_google_signal(task: Task) -> bool:
-    return (
-        task.task_type == TaskType.OTHER.value
-        and task.surrogate_id is None
-        and task.intended_parent_id is None
-        and task.donor_id is None
-        and task.workflow_execution_id is None
-    )
 
 
 async def _sync_google_tasks_for_user_async(db: Session, *, user_id: UUID, org_id: UUID) -> int:
@@ -1334,12 +1286,9 @@ async def _sync_google_tasks_for_user_async(db: Session, *, user_id: UUID, org_i
                     else (incumbent, local_task)
                 )
                 existing_by_key[canonical_key] = winner
-                if _task_can_be_deleted_from_google_signal(duplicate):
-                    db.delete(duplicate)
-                else:
-                    duplicate.google_task_id = None
-                    duplicate.google_task_list_id = None
-                    duplicate.google_task_updated_at = None
+                duplicate.google_task_id = None
+                duplicate.google_task_list_id = None
+                duplicate.google_task_updated_at = None
                 changed_count += 1
             else:
                 existing_by_key[canonical_key] = local_task

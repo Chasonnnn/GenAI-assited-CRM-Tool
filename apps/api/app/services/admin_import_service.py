@@ -331,6 +331,11 @@ def import_org_config_zip(
         legal_holds_payload = _load_json(archive, "legal_holds.json", [])
         org_counters_payload = _load_json(archive, "org_counters.json", [])
 
+    if legal_holds_payload:
+        from app.services.record_preservation_service import lock_org_preservation
+
+        lock_org_preservation(db, org_id)
+
     # Normalize pre-release archives before any configuration writes. Unknown actions
     # still fail validation; only the two retired routing actions are discarded.
     warnings = []

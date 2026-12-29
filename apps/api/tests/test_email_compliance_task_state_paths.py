@@ -151,15 +151,11 @@ def test_email_template_sanitization_and_lifecycle(monkeypatch, db, test_org, te
 
 
 def test_task_service_state_paths(monkeypatch, db, test_org, test_user):
-    sync_calls = {"sync": 0, "delete": 0}
+    sync_calls = {"sync": 0}
 
     monkeypatch.setattr(
         "app.services.google_tasks_sync_service.sync_platform_task_to_google",
         lambda *_args, **_kwargs: sync_calls.__setitem__("sync", sync_calls["sync"] + 1),
-    )
-    monkeypatch.setattr(
-        "app.services.google_tasks_sync_service.delete_platform_task_from_google",
-        lambda *_args, **_kwargs: sync_calls.__setitem__("delete", sync_calls["delete"] + 1),
     )
 
     data = TaskCreate(title="Call client", description="desc", task_type=TaskType.OTHER)
@@ -178,10 +174,6 @@ def test_task_service_state_paths(monkeypatch, db, test_org, test_user):
     assert completed.is_completed is True
     uncompleted = task_service.uncomplete_task(db, task)
     assert uncompleted.is_completed is False
-
-    # Best-effort helpers should never raise.
-    task_service._delete_task_from_google_best_effort(db, task)
-    assert sync_calls["delete"] == 1
 
     assert task_service._coerce_task_type(None) == TaskType.OTHER
     assert task_service._coerce_task_type("unknown") == TaskType.OTHER
