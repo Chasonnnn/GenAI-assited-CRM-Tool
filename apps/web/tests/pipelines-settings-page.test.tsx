@@ -2051,10 +2051,12 @@ describe("PipelinesSettingsPage", () => {
         fireEvent.click(actionsButton)
         fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }))
         fireEvent.click(await screen.findByRole("button", { name: "Cancel" }))
-        await act(async () => {})
 
-        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-        expect(screen.getByRole("button", { name: "Stage actions" })).toHaveFocus()
+        // Focus can return shortly after the dialog closes.
+        await waitFor(() => {
+            expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+            expect(screen.getByRole("button", { name: "Stage actions" })).toHaveFocus()
+        })
     })
 
     it("focuses the next row's settings button after removing a stage from the drawer", async () => {
