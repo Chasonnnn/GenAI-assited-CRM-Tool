@@ -344,7 +344,14 @@ def test_interview_scheduled_creates_confirmed_interview_appointment(db, test_or
     assert scheduled_activity.created_at >= history.effective_at
 
 
-def test_on_hold_creates_follow_up_and_resume_cleans_up(db, test_org, test_user):
+def test_on_hold_resume_completes_follow_up_and_next_cycle_creates_another(
+    db, test_org, test_user, monkeypatch
+):
+    synced = []
+    monkeypatch.setattr(
+        "app.services.google_tasks_sync_service.sync_platform_task_to_google",
+        lambda db, task: synced.append((task.id, task.is_completed)),
+    )
     surrogate = _create_surrogate(db, test_org.id, test_user.id)
     new_unread_stage = _get_stage(db, test_org.id, "new_unread")
     on_hold_stage = _get_stage(db, test_org.id, "on_hold")
@@ -406,7 +413,26 @@ def test_on_hold_creates_follow_up_and_resume_cleans_up(db, test_org, test_user)
     assert surrogate.stage_id == new_unread_stage.id
     assert surrogate.paused_from_stage_id is None
     assert surrogate.on_hold_follow_up_task_id is None
-    assert db.query(Task).filter(Task.id == follow_up_task.id).one_or_none() is None
+    db.refresh(follow_up_task)
+    assert follow_up_task.is_completed
+    assert follow_up_task.completed_at is not None
+    assert follow_up_task.completed_by_user_id == test_user.id
+    assert synced[-1] == (follow_up_task.id, True)
+    next_cycle = surrogate_status_service.change_status(
+        db=db,
+        surrogate=surrogate,
+        new_stage_id=on_hold_stage.id,
+        user_id=test_user.id,
+        user_role=Role.DEVELOPER,
+        reason="New follow-up",
+        on_hold_follow_up_months=1,
+    )
+    assert next_cycle["status"] == "applied"
+    db.refresh(surrogate)
+    next_task = db.get(Task, surrogate.on_hold_follow_up_task_id)
+    assert next_task.id != follow_up_task.id
+    assert not next_task.is_completed
+    assert follow_up_task.is_completed
 
 
 def test_on_hold_follow_up_assigns_queue_owned_cases_to_actor(db, test_org, test_user):

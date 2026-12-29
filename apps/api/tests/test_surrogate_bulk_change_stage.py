@@ -260,7 +260,7 @@ async def test_bulk_change_stage_applies_valid_rows_and_collects_failures(
     assert resumed_row.stage_id == contacted_stage.id
     assert resumed_row.paused_from_stage_id is None
     assert resumed_row.on_hold_follow_up_task_id is None
-    assert db.get(Task, follow_up_task_id) is None
+    assert db.get(Task, follow_up_task_id).is_completed
 
 
 @pytest.mark.asyncio
