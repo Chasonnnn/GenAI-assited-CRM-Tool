@@ -29,8 +29,8 @@ const TERRITORY_OPTIONS = US_STATES.filter((state) => TERRITORY_CODES.has(state.
 const STATE_LABEL_BY_CODE = new Map<string, string>(US_STATES.map((state) => [state.value, state.label]))
 
 /**
- * Stage filter options for a campaign audience. Intended parents filter by status slug; every
- * other recipient type filters by the active stages of its own pipeline.
+ * Stage filter options for a campaign audience, by stage id. Intended parents list their
+ * statuses; every other recipient type lists the active stages of its own pipeline.
  */
 export function campaignStageOptions(
     recipientType: CampaignRecipientType,
@@ -40,7 +40,7 @@ export function campaignStageOptions(
     if (recipientType === "intended_parent") {
         return pipelineStageOptions(
             getIntendedParentStageOptions(intendedParentStatuses).map((status) => ({
-                id: status.stage_slug,
+                id: status.id,
                 label: status.label,
                 color: status.color,
                 order: status.order,
@@ -109,7 +109,8 @@ type CampaignAudienceFieldsProps = {
     onRecipientTypeChange: (value: CampaignRecipientType) => void
     stageOptions: readonly StageOption[]
     selectedStages: readonly string[]
-    onSelectedStagesChange: (next: string[]) => void
+    /** `cleared` is true only for the Clear button, not when the last stage is unticked. */
+    onSelectedStagesChange: (next: string[], cleared?: boolean) => void
     selectedStates: readonly string[]
     onSelectedStatesChange: (next: string[]) => void
     includeUnsubscribed: boolean
@@ -212,7 +213,7 @@ function CampaignStageFilter({
     allLabel: string
     options: readonly StageOption[]
     selected: readonly string[]
-    onSelectedChange: (next: string[]) => void
+    onSelectedChange: (next: string[], cleared?: boolean) => void
 }) {
     const labelId = `${idPrefix}-stage-filter-label`
     const selectedSet = new Set(selected)
@@ -239,8 +240,7 @@ function CampaignStageFilter({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() => onSelectedChange([])}
-                        disabled={selected.length === 0}
+                        onClick={() => onSelectedChange([], true)}
                     >
                         Clear
                     </Button>

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react"
 import { useQuery } from "@tanstack/react-query"
+import { toast } from "@/components/ui/toast"
 import type { Campaign } from "@/lib/api/campaigns"
 import { ApiError } from "@/lib/api"
 
@@ -18,6 +19,8 @@ const mockDeleteCampaign = vi.fn()
 const mockSendCampaign = vi.fn()
 const mockPublishCampaign = vi.fn()
 let mockCampaignError: Error | null = null
+let mockStatusesLoading = false
+let mockStatusGroups = false
 let mockSearchParams = new URLSearchParams()
 let mockPreviewData: {
     total_count: number
@@ -80,6 +83,7 @@ vi.mock("@/lib/hooks/use-campaigns", () => ({
         isFetching: false,
         refetch: vi.fn(),
     }),
+    useCampaignForEdit: () => ({ data: mockCampaignData, isError: false, refetch: vi.fn() }),
     useCampaignRuns: () => ({
         data: [
             {
@@ -142,7 +146,7 @@ vi.mock("@/lib/api/twilio", () => ({
 
 vi.mock("@/lib/hooks/use-metadata", () => ({
     useIntendedParentStatuses: () => ({
-        data: {
+        data: mockStatusesLoading ? undefined : {
             statuses: [
                 {
                     id: "stage-new",
@@ -154,10 +158,28 @@ vi.mock("@/lib/hooks/use-metadata", () => ({
                     color: "#3B82F6",
                     order: 1,
                 },
+                {
+                    id: "stage-ready",
+                    value: "ready_to_match",
+                    label: "Ready",
+                    stage_key: "ready_to_match",
+                    stage_slug: "ready-to-match",
+                    stage_type: mockStatusGroups ? "post_approval" : "intake",
+                    color: "#22C55E",
+                    order: 2,
+                },
             ],
         },
     }),
 }))
+
+/** The last update must keep the saved audience, so its keys are absent. */
+const expectNoAudience = () => {
+    const { data } = mockUpdateCampaign.mock.lastCall![0]
+    expect(data).not.toHaveProperty("filter_criteria")
+    expect(data).not.toHaveProperty("recipient_type")
+    expect(data).not.toHaveProperty("include_unsubscribed")
+}
 
 describe("CampaignDetailPage", () => {
     beforeEach(() => {
@@ -219,6 +241,8 @@ describe("CampaignDetailPage", () => {
         mockSendCampaign.mockReset()
         mockSendCampaign.mockResolvedValue({ run_id: "run2" })
         mockCampaignError = null
+        mockStatusesLoading = false
+        mockStatusGroups = false
         mockUseRunRecipients.mockReturnValue({ data: [] })
         mockPreviewData = { total_count: 0, sample_recipients: [] }
     })
@@ -276,13 +300,643 @@ describe("CampaignDetailPage", () => {
                     name: "Updated Campaign",
                     description: "Updated description",
                     email_template_id: "tmpl1",
-                    recipient_type: "case",
-                    filter_criteria: {
-                        stage_ids: ["stage-new"],
-                        states: ["CA"],
-                    },
                     include_unsubscribed: true,
                 },
+            })
+        })
+    })
+
+    it("keeps the status filter when an intended parent campaign is edited", async () => {
+        // The API stores stage ids and keys, never the slugs.
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: "intended_parent",
+            filter_criteria: { stage_ids: ["stage-new"], stage_keys: ["new"] },
+        }
+
+        render(<CampaignDetailPage />)
+        expect(screen.getAllByText("New").length).toBeGreaterThan(0)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        expect(screen.getByRole("checkbox", { name: "New" })).toBeChecked()
+        fireEvent.click(screen.getByRole("checkbox", { name: "Ready" }))
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+
+        await waitFor(() => {
+            expect(mockUpdateCampaign).toHaveBeenCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({
+                    recipient_type: "intended_parent",
+                    filter_criteria: { stage_ids: ["stage-new", "stage-ready"] },
+                }),
+            })
+        })
+    })
+
+    it("needs a new choice for an older status filter that selects no status", async () => {
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: "intended_parent",
+            // The saved ids and slugs have no status in common, so the campaign selects nobody.
+            filter_criteria: { stage_slugs: ["ready"], stage_ids: ["stage-new"] },
+            selected_stage_ids: [],
+            unresolved_stage_slugs: [],
+        }
+
+        const { unmount } = render(<CampaignDetailPage />)
+        expect(screen.getByText("No matching status")).toBeInTheDocument()
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        expect(screen.getByText("1 selected")).toBeInTheDocument()
+        fireEvent.click(screen.getByRole("checkbox", { name: "California" }))
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        expect(mockUpdateCampaign).not.toHaveBeenCalled()
+
+        fireEvent.click(screen.getByRole("checkbox", { name: "California" }))
+        fireEvent.click(screen.getByRole("checkbox", { name: "New" }))
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => {
+            expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ filter_criteria: { stage_ids: ["stage-new"] } }),
+            })
+        })
+
+        unmount()
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        fireEvent.click(screen.getAllByRole("button", { name: "Clear" })[0]!)
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => {
+            expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ filter_criteria: {} }),
+            })
+        })
+    })
+
+    it("shows the current statuses of an older slug filter", async () => {
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: "intended_parent",
+            filter_criteria: { stage_slugs: ["ready-to-match"] },
+            selected_stage_ids: ["stage-ready"],
+            unresolved_stage_slugs: [],
+        }
+
+        render(<CampaignDetailPage />)
+        expect(screen.getAllByText("Ready").length).toBeGreaterThan(0)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        expect(screen.getByRole("checkbox", { name: "Ready" })).toBeChecked()
+        expect(screen.getByRole("checkbox", { name: "New" })).not.toBeChecked()
+    })
+
+    it("replaces a removed status when a current status is selected", async () => {
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: "intended_parent",
+            filter_criteria: { stage_ids: ["stage-removed"], stage_keys: ["removed"] },
+        }
+
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        fireEvent.click(screen.getByRole("checkbox", { name: "New" }))
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => {
+            expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ filter_criteria: { stage_ids: ["stage-new"] } }),
+            })
+        })
+    })
+
+    it("does not empty the filter when only a removed status is left", async () => {
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: "intended_parent",
+            filter_criteria: { stage_ids: ["stage-removed", "stage-new"] },
+        }
+
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        fireEvent.click(screen.getByRole("checkbox", { name: "New" }))
+        expect(screen.getByText("1 selected")).toBeInTheDocument()
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => {
+            expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ filter_criteria: { stage_ids: ["stage-removed"] } }),
+            })
+        })
+    })
+
+    describe("intended parent filter with a removed status", () => {
+        const openEditor = (stageIds: string[]) => {
+            mockCampaignData = {
+                ...mockCampaignData,
+                status: "draft",
+                recipient_type: "intended_parent",
+                filter_criteria: { stage_ids: stageIds },
+            }
+            const view = render(<CampaignDetailPage />)
+            fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+            return view
+        }
+        const toggle = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }))
+        const clearStatuses = () => fireEvent.click(screen.getAllByRole("button", { name: "Clear" })[0]!)
+        const chooseRecipientType = async (name: string) => {
+            fireEvent.click(screen.getByRole("combobox", { name: "Recipient type" }))
+            fireEvent.mouseMove(await screen.findByRole("option", { name }))
+            fireEvent.click(screen.getByRole("option", { name }))
+            await waitFor(() =>
+                expect(screen.getByRole("combobox", { name: "Recipient type" })).toHaveTextContent(name),
+            )
+        }
+        const expectSaved = async (filterCriteria: Record<string, unknown>) => {
+            fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+            await waitFor(() => expect(mockUpdateCampaign).toHaveBeenCalledTimes(1))
+            expect(mockUpdateCampaign).toHaveBeenCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({
+                    recipient_type: "intended_parent",
+                    filter_criteria: filterCriteria,
+                }),
+            })
+        }
+
+        const expectFilterNotSent = async () => {
+            fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+            await waitFor(() => expect(mockUpdateCampaign).toHaveBeenCalledTimes(1))
+            expectNoAudience()
+        }
+
+        it("keeps the removed status when one current status is unticked", async () => {
+            openEditor(["stage-removed", "stage-new", "stage-ready"])
+            toggle("New")
+            await expectSaved({ stage_ids: ["stage-removed", "stage-ready"] })
+        })
+
+        it("keeps the removed status when every current status is unticked", async () => {
+            openEditor(["stage-removed", "stage-new", "stage-ready"])
+            toggle("New")
+            toggle("Ready")
+            expect(screen.getByText("1 selected")).toBeInTheDocument()
+            await expectSaved({ stage_ids: ["stage-removed"] })
+        })
+
+        it("replaces the removed status when a current status is ticked", async () => {
+            openEditor(["stage-removed", "stage-new"])
+            toggle("Ready")
+            await expectSaved({ stage_ids: ["stage-new", "stage-ready"] })
+        })
+
+        it("restores the removed status when the replacement is unticked", async () => {
+            openEditor(["stage-removed"])
+            toggle("New")
+            toggle("New")
+            expect(screen.getByText("1 selected")).toBeInTheDocument()
+            await expectFilterNotSent()
+        })
+
+        it("restores the removed status when Select all is unticked", async () => {
+            openEditor(["stage-removed"])
+            fireEvent.click(screen.getAllByRole("button", { name: "Select all" })[0]!)
+            toggle("New")
+            toggle("Ready")
+            expect(screen.getByText("1 selected")).toBeInTheDocument()
+            await expectFilterNotSent()
+        })
+
+        it.each(["Select all", "Intake"])("keeps the removed status when %s ticks nothing new", async (button) => {
+            mockStatusGroups = true
+            openEditor(["stage-removed", "stage-new", ...(button === "Select all" ? ["stage-ready"] : [])])
+            fireEvent.click(screen.getAllByRole("button", { name: button })[0]!)
+            toggle("California")
+            await expectSaved({
+                stage_ids: ["stage-removed", "stage-new", ...(button === "Select all" ? ["stage-ready"] : [])],
+                states: ["CA"],
+            })
+        })
+
+        it("replaces the removed status when a group button ticks a current status", async () => {
+            mockStatusGroups = true
+            openEditor(["stage-removed", "stage-ready"])
+            fireEvent.click(screen.getByRole("button", { name: "Intake" }))
+            await expectSaved({ stage_ids: ["stage-new"] })
+        })
+
+        it("empties the filter on Clear", async () => {
+            openEditor(["stage-removed", "stage-new"])
+            clearStatuses()
+            await expectSaved({})
+        })
+
+        it("empties the filter on Clear after the replacement is ticked", async () => {
+            openEditor(["stage-removed"])
+            toggle("New")
+            clearStatuses()
+            await expectSaved({})
+        })
+
+        it("does not restore the removed status after Clear", async () => {
+            openEditor(["stage-removed"])
+            clearStatuses()
+            toggle("New")
+            toggle("New")
+            await expectSaved({})
+        })
+
+        it("keeps the filter when it is saved while the statuses load", async () => {
+            mockStatusesLoading = true
+            openEditor(["stage-removed", "stage-new"])
+            expect(screen.queryByRole("checkbox", { name: "New" })).not.toBeInTheDocument()
+            toggle("California")
+            await expectSaved({ stage_ids: ["stage-removed", "stage-new"], states: ["CA"] })
+        })
+
+        it("keeps the removed status when the statuses load after the dialog opens", async () => {
+            mockStatusesLoading = true
+            const { rerender } = openEditor(["stage-removed", "stage-new", "stage-ready"])
+            mockStatusesLoading = false
+            rerender(<CampaignDetailPage />)
+            toggle("New")
+            toggle("Ready")
+            await expectSaved({ stage_ids: ["stage-removed"] })
+        })
+
+        it("restores the saved filter when the recipient type changes and changes back", async () => {
+            openEditor(["stage-removed", "stage-new"])
+            await chooseRecipientType("Surrogates")
+            expect(screen.getByText("All stages included")).toBeInTheDocument()
+            await chooseRecipientType("Intended Parents")
+            expect(screen.getByText("2 selected")).toBeInTheDocument()
+            await expectFilterNotSent()
+        })
+
+        it("sends the new recipient type with its filter", async () => {
+            openEditor(["stage-new"])
+            await chooseRecipientType("Surrogates")
+            fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+            await waitFor(() => expect(mockUpdateCampaign).toHaveBeenCalledTimes(1))
+            expect(mockUpdateCampaign).toHaveBeenCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ recipient_type: "case", filter_criteria: {} }),
+            })
+        })
+
+        it("keeps an older filter when its replacement is unticked", async () => {
+            mockCampaignData = {
+                ...mockCampaignData,
+                status: "draft",
+                recipient_type: "intended_parent",
+                filter_criteria: { stage_slugs: ["removed"] },
+                selected_stage_ids: [],
+                unresolved_stage_slugs: ["removed"],
+            }
+            render(<CampaignDetailPage />)
+            fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+            toggle("New")
+            toggle("New")
+            expect(screen.getByText("1 selected")).toBeInTheDocument()
+            await expectFilterNotSent()
+        })
+    })
+
+    describe("older slug filter with current and removed statuses", () => {
+        const openEditor = (current: Array<"new" | "ready">) => {
+            const slugs = { new: "new", ready: "ready-to-match" }
+            mockCampaignData = {
+                ...mockCampaignData,
+                status: "draft",
+                recipient_type: "intended_parent",
+                filter_criteria: { stage_slugs: ["removed", ...current.map((name) => slugs[name])] },
+                selected_stage_ids: current.map((name) => `stage-${name}`),
+                unresolved_stage_slugs: ["removed"],
+            }
+            render(<CampaignDetailPage />)
+            fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        }
+        const toggle = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }))
+        const save = () => fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        const expectSaved = async (filterCriteria: Record<string, unknown>) => {
+            save()
+            await waitFor(() => expect(mockUpdateCampaign).toHaveBeenCalledTimes(1))
+            expect(mockUpdateCampaign).toHaveBeenCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ filter_criteria: filterCriteria }),
+            })
+        }
+
+        it("blocks the save when the last current status is unticked", async () => {
+            const showError = vi.spyOn(toast, "error")
+            openEditor(["ready"])
+            toggle("Ready")
+            expect(screen.getByText("1 selected")).toBeInTheDocument()
+            save()
+            expect(showError).toHaveBeenCalledWith(
+                "The saved status filter matches no current status. Clear it or select a status.",
+            )
+            expect(mockUpdateCampaign).not.toHaveBeenCalled()
+            showError.mockRestore()
+
+            toggle("New")
+            await expectSaved({ stage_ids: ["stage-new"] })
+        })
+
+        it("saves only the current status that stays ticked", async () => {
+            openEditor(["new", "ready"])
+            toggle("New")
+            await expectSaved({ stage_ids: ["stage-ready"] })
+        })
+
+        it("saves only the current statuses when the state filter changes", async () => {
+            openEditor(["ready"])
+            expect(screen.queryByText("No matching status")).not.toBeInTheDocument()
+            toggle("California")
+            await expectSaved({ stage_ids: ["stage-ready"], states: ["CA"] })
+        })
+
+        it("empties the filter on Clear", async () => {
+            openEditor(["ready"])
+            fireEvent.click(screen.getAllByRole("button", { name: "Clear" })[0]!)
+            await expectSaved({})
+        })
+    })
+
+    it.each([
+        { stage_slugs: ["new"] },
+        { stage_slugs: ["ready-to-match"], stage_ids: ["stage-new"] },
+    ])("needs a new choice for slugs that the API does not resolve: %o", async (filterCriteria) => {
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: "intended_parent",
+            filter_criteria: filterCriteria,
+        }
+
+        const { unmount } = render(<CampaignDetailPage />)
+        expect(screen.getByText("No matching status")).toBeInTheDocument()
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        expect(screen.getByText("1 selected")).toBeInTheDocument()
+        fireEvent.click(screen.getByRole("checkbox", { name: "California" }))
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        expect(mockUpdateCampaign).not.toHaveBeenCalled()
+
+        fireEvent.click(screen.getByRole("checkbox", { name: "California" }))
+        fireEvent.click(screen.getByRole("checkbox", { name: "New" }))
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => {
+            expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ filter_criteria: { stage_ids: ["stage-new"] } }),
+            })
+        })
+
+        unmount()
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        fireEvent.click(screen.getAllByRole("button", { name: "Clear" })[0]!)
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => {
+            expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ filter_criteria: {} }),
+            })
+        })
+    })
+
+    it.each([
+        ["intended_parent", "The saved status filter matches no current status. Clear it or select a status."],
+        ["case", "Failed to update campaign"],
+        ["egg_donor", "Failed to update campaign"],
+        ["sperm_donor", "Failed to update campaign"],
+    ] as const)("shows the refused stage filter message for %s", async (recipientType, message) => {
+        const showError = vi.spyOn(toast, "error")
+        mockUpdateCampaign.mockRejectedValue(
+            new ApiError(400, "Bad Request", "Stage filter not found in pipeline"),
+        )
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: recipientType,
+            filter_criteria: { stage_ids: ["stage-removed"] },
+        }
+
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        fireEvent.click(screen.getByRole("checkbox", { name: "California" }))
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => expect(showError).toHaveBeenCalledWith(message))
+        showError.mockRestore()
+    })
+
+    it("does not claim that no status is current when the statuses did not load", async () => {
+        const showError = vi.spyOn(toast, "error")
+        mockUpdateCampaign.mockRejectedValue(
+            new ApiError(400, "Bad Request", "Stage filter not found in pipeline"),
+        )
+        mockStatusesLoading = true
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: "intended_parent",
+            filter_criteria: { stage_ids: ["stage-removed", "stage-new"] },
+        }
+
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        fireEvent.click(screen.getByRole("checkbox", { name: "California" }))
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() =>
+            expect(showError).toHaveBeenCalledWith(
+                "This filter includes a removed status. Clear it and select the statuses again.",
+            ),
+        )
+        showError.mockRestore()
+    })
+
+    it.each(["case", "egg_donor"] as const)(
+        "keeps a removed stage of a %s campaign when a checkbox changes",
+        async (recipientType) => {
+            const stage = (id: string, label: string) => ({
+                id,
+                label,
+                color: "#7C3AED",
+                stage_key: id,
+                stage_type: "intake",
+                is_active: true,
+            })
+            vi.mocked(useQuery).mockImplementation(({ queryKey }) => ({
+                data: queryKey[0] === "defaultPipeline"
+                    ? { stages: [stage("stage-1", "First"), stage("stage-2", "Second")] }
+                    : null,
+                isLoading: false,
+                error: null,
+                refetch: vi.fn(),
+            }) as never)
+            mockCampaignData = {
+                ...mockCampaignData,
+                status: "draft",
+                recipient_type: recipientType,
+                filter_criteria: { stage_ids: ["stage-removed", "stage-1"] },
+            }
+
+            render(<CampaignDetailPage />)
+            fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+            fireEvent.click(screen.getByRole("checkbox", { name: "Second" }))
+            fireEvent.click(screen.getByRole("checkbox", { name: "First" }))
+            fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+            await waitFor(() => {
+                expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                    id: "camp1",
+                    data: expect.objectContaining({
+                        filter_criteria: { stage_ids: ["stage-removed", "stage-2"] },
+                    }),
+                })
+            })
+        },
+    )
+
+    it.each([
+        ["case", { stage_ids: ["stage-removed"], states: ["CA"] }],
+        ["egg_donor", { stage_ids: ["stage-removed"], states: ["CA"] }],
+        ["sperm_donor", { stage_ids: ["stage-removed"], states: ["CA"] }],
+        ["intended_parent", { stage_ids: ["stage-removed", "stage-new"], states: ["CA"] }],
+        ["intended_parent", { stage_slugs: ["removed"] }],
+        ["case", { stage_slugs: ["older-stage"] }],
+    ] as const)("does not send the audience of a %s campaign that is only renamed: %o", async (recipientType, criteria) => {
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: recipientType,
+            filter_criteria: criteria as unknown as Campaign["filter_criteria"],
+        }
+
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        fireEvent.change(screen.getByLabelText(/campaign name/i), { target: { value: "Renamed" } })
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => expect(mockUpdateCampaign).toHaveBeenCalledTimes(1))
+        expect(mockUpdateCampaign.mock.lastCall![0].data.name).toBe("Renamed")
+        expectNoAudience()
+    })
+
+    it.each(["case", "egg_donor", "sperm_donor", "intended_parent"] as const)(
+        "sends the empty filter of a %s campaign after Clear",
+        async (recipientType) => {
+            mockCampaignData = {
+                ...mockCampaignData,
+                status: "draft",
+                recipient_type: recipientType,
+                filter_criteria: { stage_ids: ["stage-1"], states: ["CA"] },
+            }
+
+            render(<CampaignDetailPage />)
+            fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+            for (const clear of screen.getAllByRole("button", { name: "Clear" })) fireEvent.click(clear)
+            fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+            await waitFor(() => {
+                expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                    id: "camp1",
+                    data: expect.objectContaining({ recipient_type: recipientType, filter_criteria: {} }),
+                })
+            })
+        },
+    )
+
+    it.each([
+        ["case", { stage_slugs: ["older-stage"] }],
+        ["case", {}],
+        ["intended_parent", {}],
+    ] as const)("sends the empty filter of a %s campaign when Clear is pressed with nothing ticked: %o", async (recipientType, criteria) => {
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: recipientType,
+            filter_criteria: criteria as unknown as Campaign["filter_criteria"],
+        }
+
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        const clear = screen.getAllByRole("button", { name: "Clear" })[0]!
+        expect(clear).toBeEnabled()
+        fireEvent.click(clear)
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => {
+            expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ recipient_type: recipientType, filter_criteria: {} }),
+            })
+        })
+    })
+
+    it.each([
+        { opened: {}, clicks: ["New", "Clear"], sent: {} },
+        { opened: { stage_ids: ["stage-new"] }, clicks: ["Clear", "New"], sent: { stage_ids: ["stage-new"] } },
+    ])("sends the selection that is left after Clear: $clicks", async ({ opened, clicks, sent }) => {
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: "intended_parent",
+            filter_criteria: opened,
+        }
+
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        for (const name of clicks) {
+            fireEvent.click(
+                name === "Clear"
+                    ? screen.getAllByRole("button", { name })[0]!
+                    : screen.getByRole("checkbox", { name }),
+            )
+        }
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => {
+            expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ filter_criteria: sent }),
+            })
+        })
+    })
+
+    it("sends the unsubscribed option without the filter when the user turns it off", async () => {
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            include_unsubscribed: true,
+            filter_criteria: { states: ["CA"] },
+        }
+
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        fireEvent.click(screen.getByRole("checkbox", { name: /include unsubscribed recipients/i }))
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => expect(mockUpdateCampaign).toHaveBeenCalledTimes(1))
+        const { data } = mockUpdateCampaign.mock.lastCall![0]
+        expect(data.include_unsubscribed).toBe(false)
+        expect(data).not.toHaveProperty("filter_criteria")
+        expect(data).not.toHaveProperty("recipient_type")
+    })
+
+    it("keeps the stage ids of a surrogate campaign that also has an older slug", async () => {
+        mockCampaignData = {
+            ...mockCampaignData,
+            status: "draft",
+            recipient_type: "case",
+            filter_criteria: { stage_ids: ["stage1"], stage_slugs: ["removed-stage"] },
+        }
+
+        render(<CampaignDetailPage />)
+        fireEvent.click(screen.getByRole("button", { name: /^edit$/i }))
+        fireEvent.click(screen.getByRole("checkbox", { name: "California" }))
+        fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
+        await waitFor(() => {
+            expect(mockUpdateCampaign).toHaveBeenLastCalledWith({
+                id: "camp1",
+                data: expect.objectContaining({ filter_criteria: { stage_ids: ["stage1"], states: ["CA"] } }),
             })
         })
     })
@@ -350,9 +1004,6 @@ describe("CampaignDetailPage", () => {
                     name: "Test Campaign",
                     description: "",
                     message_template_version_id: "msg-tmpl-1",
-                    recipient_type: "case",
-                    filter_criteria: {},
-                    include_unsubscribed: false,
                 },
             })
         })
@@ -427,15 +1078,8 @@ describe("CampaignDetailPage", () => {
         expect(screen.getByRole("combobox", { name: "Recipient type" })).toBeInTheDocument()
         fireEvent.click(screen.getByRole("button", { name: /save changes/i }))
 
-        await waitFor(() => {
-            expect(mockUpdateCampaign).toHaveBeenCalledWith(expect.objectContaining({
-                id: "camp1",
-                data: expect.objectContaining({
-                    recipient_type: "egg_donor",
-                    filter_criteria: { stage_ids: ["egg-stage-1"] },
-                }),
-            }))
-        })
+        await waitFor(() => expect(mockUpdateCampaign).toHaveBeenCalledTimes(1))
+        expectNoAudience()
     })
 
     it("keeps Duplicate and Delete in the kebab and confirms delete by name", async () => {

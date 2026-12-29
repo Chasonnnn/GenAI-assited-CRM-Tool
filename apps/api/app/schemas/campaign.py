@@ -98,6 +98,9 @@ class CampaignResponse(BaseModel):
     message_template_name: str | None = None
     recipient_type: CampaignRecipientType
     filter_criteria: dict
+    # Both fields are None unless an older intended parent filter uses slugs.
+    selected_stage_ids: list[str] | None = None
+    unresolved_stage_slugs: list[str] | None = None
     scheduled_at: datetime | None
     status: str
     include_unsubscribed: bool = False

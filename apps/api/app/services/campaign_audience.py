@@ -67,13 +67,41 @@ def recipient_entity_model(recipient_type: str):
     raise ValueError(f"Unknown recipient type: {recipient_type}")
 
 
+def validate_stage_ids(
+    db: Session, org_id: UUID, recipient_type: str, stage_ids: list[UUID]
+) -> dict[UUID, PipelineStage]:
+    """Require active stages in the organization's default recipient pipeline."""
+    stages = (
+        db.query(PipelineStage)
+        .join(Pipeline, Pipeline.id == PipelineStage.pipeline_id)
+        .filter(
+            PipelineStage.id.in_(stage_ids),
+            Pipeline.organization_id == org_id,
+            PipelineStage.is_active.is_(True),
+            Pipeline.entity_type == RECIPIENT_PIPELINE_ENTITY_TYPES[recipient_type],
+            Pipeline.is_default.is_(True),
+        )
+        .all()
+    )
+    by_id = {stage.id: stage for stage in stages}
+    if any(stage_id not in by_id for stage_id in stage_ids):
+        raise ValueError(f"Stage filter not found in {recipient_type.replace('_', ' ')} pipeline")
+    return by_id
+
+
 def normalize_filter_criteria(
     db: Session,
     org_id: UUID,
     recipient_type: str,
     criteria: dict | FilterCriteria | None,
+    *,
+    submitted: bool = False,
 ) -> dict:
-    """Persist stage filters in stage-id/key form so slug edits stay safe."""
+    """Persist stage filters in stage-id/key form so slug edits stay safe.
+
+    A stage that was removed since the user chose it must fail a submitted intended parent
+    filter. Dropping it could widen the campaign to every intended parent.
+    """
     payload = (
         criteria.model_dump(mode="json")
         if isinstance(criteria, FilterCriteria)
@@ -90,6 +118,7 @@ def normalize_filter_criteria(
     stage_ids: list[UUID] = []
     raw_stage_ids = normalized.get("stage_ids") or []
     donor_recipient = recipient_type in DONOR_RECIPIENT_TYPES
+    require_stages = donor_recipient or (submitted and recipient_type == "intended_parent")
     parsed_stage_ids: list[UUID] = []
     for value in raw_stage_ids:
         try:
@@ -97,28 +126,21 @@ def normalize_filter_criteria(
         except ValueError:
             continue
     stage_by_id: dict[UUID, PipelineStage] = {}
-    if parsed_stage_ids:
-        query = (
+    if parsed_stage_ids and require_stages:
+        stage_by_id = validate_stage_ids(db, org_id, recipient_type, parsed_stage_ids)
+    elif parsed_stage_ids:
+        stages = (
             db.query(PipelineStage)
             .join(Pipeline, Pipeline.id == PipelineStage.pipeline_id)
             .filter(
                 PipelineStage.id.in_(parsed_stage_ids),
                 Pipeline.organization_id == org_id,
             )
+            .all()
         )
-        if donor_recipient:
-            query = query.filter(
-                PipelineStage.is_active.is_(True),
-                Pipeline.entity_type == pipeline_entity_type,
-                Pipeline.is_default.is_(True),
-            )
-        stage_by_id = {stage.id: stage for stage in query.all()}
+        stage_by_id = {stage.id: stage for stage in stages}
     for stage_id in parsed_stage_ids:
         stage = stage_by_id.get(stage_id)
-        if donor_recipient and stage is None:
-            raise ValueError(
-                f"Stage filter not found in {recipient_type.replace('_', ' ')} pipeline"
-            )
         if stage and stage.is_active and stage_id not in stage_ids:
             stage_ids.append(stage_id)
 
@@ -137,7 +159,7 @@ def normalize_filter_criteria(
     )
     if stage_refs and default_pipeline_id is None:
         default_pipeline_id = pipeline_service.get_or_create_default_pipeline(
-            db, org_id, entity_type=pipeline_entity_type
+            db, org_id, entity_type=pipeline_entity_type, commit=False
         ).id
     resolved_stages = (
         pipeline_service.resolve_stages_bulk(db, org_id, default_pipeline_id, stage_refs)
@@ -146,7 +168,7 @@ def normalize_filter_criteria(
     )
     for stage in resolved_stages:
         if stage is None:
-            if donor_recipient:
+            if require_stages:
                 raise ValueError(
                     f"Stage filter not found in {recipient_type.replace('_', ' ')} pipeline"
                 )
@@ -165,6 +187,45 @@ def normalize_filter_criteria(
     normalized["stage_keys"] = stage_keys
     normalized.pop("stage_slugs", None)
     return normalized
+
+
+def resolve_campaign_stage_filter(
+    db: Session, campaign: Campaign
+) -> tuple[list[str], list[str]] | tuple[None, None]:
+    """Return selected stage IDs and unresolved slugs for an older intended parent filter.
+
+    Saved IDs narrow the selection but do not affect whether a slug resolves.
+    """
+    criteria = campaign.filter_criteria if isinstance(campaign.filter_criteria, dict) else {}
+    slugs = criteria.get("stage_slugs")
+    if campaign.recipient_type != "intended_parent" or not slugs:
+        return None, None
+
+    from app.services import pipeline_service
+
+    # Only look the pipeline up: a read must not create or change it.
+    pipeline_id = (
+        db.query(Pipeline.id)
+        .filter(
+            Pipeline.organization_id == campaign.organization_id,
+            Pipeline.entity_type == RECIPIENT_PIPELINE_ENTITY_TYPES["intended_parent"],
+            Pipeline.is_default.is_(True),
+        )
+        .scalar()
+    )
+    if pipeline_id is None:
+        return [], list(slugs)
+    keys = criteria.get("stage_keys") or []
+    refs = [*keys, *slugs]
+    stages = pipeline_service.resolve_stages_bulk(db, campaign.organization_id, pipeline_id, refs)
+    unresolved = [
+        slug
+        for slug, stage in zip(slugs, stages[len(keys) :], strict=True)
+        if stage is None or not stage.is_active
+    ]
+    stage_ids = dict.fromkeys(str(stage.id) for stage in stages if stage and stage.is_active)
+    selected = {str(stage_id) for stage_id in criteria.get("stage_ids") or stage_ids}
+    return [value for value in stage_ids if value in selected], unresolved
 
 
 def remap_campaign_stage_references(

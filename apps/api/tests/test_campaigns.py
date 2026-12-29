@@ -201,6 +201,365 @@ def test_campaign_preview_filters_intended_parent_status(db, test_org):
     assert preview.sample_recipients[0].entity_id == ip_matched.id
 
 
+def _intended_parent_stage(db, org_id, key):
+    from app.services import pipeline_service
+
+    pipeline = pipeline_service.get_or_create_default_pipeline(
+        db, org_id, entity_type="intended_parent"
+    )
+    return pipeline_service.get_stage_by_key(db, pipeline.id, key)
+
+
+async def test_intended_parent_campaign_rejects_a_removed_status(
+    authed_client, db, test_org, test_template
+):
+    from app.db.models import Campaign
+
+    new, matched = (_intended_parent_stage(db, test_org.id, key) for key in ("new", "matched"))
+    payload = {
+        "name": "Parents",
+        "email_template_id": str(test_template.id),
+        "recipient_type": "intended_parent",
+        "filter_criteria": {"stage_ids": [str(matched.id)]},
+    }
+    created = await authed_client.post("/campaigns", json=payload)
+    assert created.status_code == 201, created.text
+    assert created.json()["selected_stage_ids"] is None
+    assert created.json()["unresolved_stage_slugs"] is None
+    campaign_id = created.json()["id"]
+    matched.is_active = False
+    db.flush()
+
+    # Each request must fail. A dropped stage would select every intended parent.
+    for criteria in (payload["filter_criteria"], {"stage_slugs": ["not-a-status"]}):
+        data = {**payload, "name": f"Parents {uuid4()}", "filter_criteria": criteria}
+        assert (await authed_client.post("/campaigns", json=data)).status_code == 400
+        changed = await authed_client.patch(
+            f"/campaigns/{campaign_id}", json={"filter_criteria": criteria}
+        )
+        assert changed.status_code == 400, changed.text
+    assert db.query(Campaign).filter(Campaign.organization_id == test_org.id).count() == 1
+    assert db.query(Campaign).one().filter_criteria["stage_ids"] == [str(matched.id)]
+
+    allowed = await authed_client.patch(
+        f"/campaigns/{campaign_id}", json={"filter_criteria": {"stage_ids": [str(new.id)]}}
+    )
+    assert allowed.status_code == 200, allowed.text
+
+
+async def test_rejected_status_does_not_save_other_campaign_changes(
+    authed_client, db, test_campaign
+):
+    test_campaign.recipient_type = "intended_parent"
+    db.commit()
+    name = test_campaign.name
+
+    # The organization has no intended parent pipeline yet, so the request also creates it.
+    response = await authed_client.patch(
+        f"/campaigns/{test_campaign.id}",
+        json={"name": "Changed", "filter_criteria": {"stage_slugs": ["not-a-status"]}},
+    )
+
+    assert response.status_code == 400, response.text
+    db.refresh(test_campaign)
+    assert test_campaign.name == name
+
+
+@pytest.mark.parametrize(
+    ("ids", "slugs", "shown"),
+    [
+        ([], ["matched"], ["matched"]),
+        (["new", "matched"], ["matched"], ["matched"]),
+        (["new"], ["matched"], []),
+        ([], ["not-a-status"], []),
+    ],
+)
+async def test_older_slug_filter_is_returned_unchanged_beside_its_current_stages(
+    authed_client, db, test_org, test_campaign, ids, slugs, shown
+):
+    from app.core.encryption import hash_email
+    from app.db.models import IntendedParent, Organization
+
+    other = Organization(id=uuid4(), name="Other", slug=f"other-{uuid4().hex[:8]}")
+    db.add(other)
+    db.flush()
+    foreign = _intended_parent_stage(db, other.id, "matched")
+    stages = {key: _intended_parent_stage(db, test_org.id, key) for key in ("new", "matched")}
+    test_campaign.recipient_type = "intended_parent"
+    test_campaign.filter_criteria = {
+        "stage_ids": [str(stages[key].id) for key in ids],
+        "stage_slugs": slugs,
+    }
+    saved = dict(test_campaign.filter_criteria)
+    for number, (key, stage) in enumerate(stages.items()):
+        email = f"older-filter-{key}@example.com"
+        db.add(
+            IntendedParent(
+                organization_id=test_org.id,
+                intended_parent_number=f"I2000{number}",
+                full_name=key,
+                email=email,
+                email_hash=hash_email(email),
+                stage_id=stage.id,
+                status=key,
+            )
+        )
+    db.flush()
+
+    response = await authed_client.get(f"/campaigns/{test_campaign.id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["filter_criteria"] == saved
+    assert response.json()["selected_stage_ids"] == [str(stages[key].id) for key in shown]
+    unresolved = [slug for slug in slugs if slug not in stages]
+    assert response.json()["unresolved_stage_slugs"] == unresolved
+    # The returned filter selects the same people as the saved campaign.
+    campaign_preview = await authed_client.get(f"/campaigns/{test_campaign.id}/preview")
+    filter_preview = await authed_client.post(
+        "/campaigns/preview-filters",
+        json={
+            "recipient_type": "intended_parent",
+            "filter_criteria": response.json()["filter_criteria"],
+        },
+    )
+    assert filter_preview.status_code == 200, filter_preview.text
+    for preview in (campaign_preview.json(), filter_preview.json()):
+        assert [item["name"] for item in preview["sample_recipients"]] == shown
+        assert preview["total_count"] == len(shown)
+    denied = await authed_client.patch(
+        f"/campaigns/{test_campaign.id}",
+        json={"filter_criteria": {"stage_ids": [str(foreign.id)]}},
+    )
+    assert denied.status_code == 400, denied.text
+
+
+@pytest.mark.parametrize("repeat_filter", [False, True], ids=["omitted", "equal"])
+@pytest.mark.parametrize("disjoint", [False, True], ids=["unresolved", "disjoint"])
+async def test_campaign_patch_preserves_unchanged_legacy_audience(
+    authed_client, db, test_org, test_campaign, repeat_filter, disjoint
+):
+    from app.db.models import IntendedParent
+
+    stage = _intended_parent_stage(db, test_org.id, "new")
+    email = "parent@example.com"
+    db.add(
+        IntendedParent(
+            organization_id=test_org.id,
+            intended_parent_number="I30001",
+            full_name="Parent",
+            email=email,
+            email_hash=hash_email(email),
+            stage_id=stage.id,
+            status="new",
+        )
+    )
+    saved = (
+        {
+            "stage_ids": [str(stage.id)],
+            "stage_slugs": ["matched"],
+            "created_before": "2100-01-01T00:00:00+00:00",
+        }
+        if disjoint
+        else {"stage_slugs": ["unknown"]}
+    )
+    test_campaign.recipient_type = "intended_parent"
+    test_campaign.filter_criteria = saved
+    db.flush()
+    url = f"/campaigns/{test_campaign.id}"
+    payload = {"name": "Updated", "recipient_type": "intended_parent"}
+    if repeat_filter:
+        payload["filter_criteria"] = saved
+
+    response = await authed_client.patch(url, json=payload)
+
+    assert response.status_code == 200, response.text
+    db.refresh(test_campaign)
+    assert test_campaign.name == "Updated"
+    assert test_campaign.filter_criteria == saved
+    preview = await authed_client.get(f"{url}/preview")
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["total_count"] == 0
+    assert preview.json()["sample_recipients"] == []
+
+
+async def test_campaign_patch_replaces_unreadable_saved_filter(authed_client, db, test_campaign):
+    test_campaign.filter_criteria = {"created_before": "invalid"}
+    db.flush()
+
+    response = await authed_client.patch(
+        f"/campaigns/{test_campaign.id}", json={"filter_criteria": {"states": ["CA"]}}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["filter_criteria"]["states"] == ["CA"]
+
+
+@pytest.mark.parametrize("recipient_type", ["intended_parent", "egg_donor", "sperm_donor"])
+async def test_campaign_patch_validates_removed_stage_only_when_submitted(
+    authed_client, db, test_org, test_campaign, recipient_type
+):
+    from app.services import pipeline_service
+
+    pipeline = pipeline_service.get_or_create_default_pipeline(
+        db, test_org.id, entity_type=recipient_type
+    )
+    stage = pipeline_service.get_stage_by_key(db, pipeline.id, "new")
+    saved = {"stage_ids": [str(stage.id)], "stage_keys": ["new"], "has_email": True}
+    test_campaign.recipient_type = recipient_type
+    test_campaign.filter_criteria = saved
+    stage.is_active = False
+    db.flush()
+    url = f"/campaigns/{test_campaign.id}"
+
+    rejected = await authed_client.patch(url, json={"name": "Changed", "filter_criteria": saved})
+    assert rejected.status_code == 400, rejected.text
+    assert "Stage filter not found" in rejected.text
+    db.refresh(test_campaign)
+    assert test_campaign.name != "Changed"
+
+    renamed = await authed_client.patch(url, json={"name": "Renamed"})
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "Renamed"
+    assert renamed.json()["filter_criteria"] == saved
+
+
+@pytest.mark.parametrize("recipient_type", ["intended_parent", "egg_donor", "sperm_donor"])
+async def test_campaign_channel_change_rejects_equal_removed_stage_id(
+    authed_client, db, test_org, test_user, test_campaign, recipient_type
+):
+    from app.services import pipeline_service
+    from tests.test_campaign_workflow_messaging import _published_message_template
+
+    pipeline = pipeline_service.get_or_create_default_pipeline(
+        db, test_org.id, entity_type=recipient_type
+    )
+    stage = pipeline_service.get_stage_by_key(db, pipeline.id, "new")
+    stage.is_active = False
+    saved = {"stage_ids": [str(stage.id)]}
+    test_campaign.recipient_type = recipient_type
+    test_campaign.filter_criteria = saved
+    template = _published_message_template(
+        db, test_org, test_user, purpose="promotional", body="Test message"
+    )
+    # Switch to email so donor messaging restrictions cannot mask the stage error.
+    email_template_id = test_campaign.email_template_id
+    test_campaign.channel = "messaging"
+    test_campaign.email_template_id = None
+    test_campaign.message_template_version_id = template.id
+    db.flush()
+
+    response = await authed_client.patch(
+        f"/campaigns/{test_campaign.id}",
+        json={
+            "channel": "email",
+            "email_template_id": str(email_template_id),
+            "filter_criteria": saved,
+        },
+    )
+
+    assert response.status_code == 400, response.text
+    assert "Stage filter not found" in response.text
+    db.refresh(test_campaign)
+    assert test_campaign.channel == "messaging"
+
+
+async def test_campaign_channel_change_preserves_equal_legacy_slugs(
+    authed_client, db, test_org, test_user, test_campaign
+):
+    from tests.test_campaign_workflow_messaging import _published_message_template
+
+    template = _published_message_template(
+        db, test_org, test_user, purpose="promotional", body="Test message"
+    )
+    saved = {"stage_slugs": ["unknown"]}
+    test_campaign.recipient_type = "intended_parent"
+    test_campaign.filter_criteria = saved
+    db.flush()
+
+    response = await authed_client.patch(
+        f"/campaigns/{test_campaign.id}",
+        json={
+            "channel": "messaging",
+            "message_template_version_id": str(template.id),
+            "filter_criteria": saved,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["channel"] == "messaging"
+    assert response.json()["filter_criteria"] == saved
+
+
+async def test_older_surrogate_filter_is_returned_unchanged(
+    authed_client, db, test_campaign, default_stage
+):
+    criteria = {"stage_ids": [str(default_stage.id)], "stage_slugs": ["not-a-stage"]}
+    test_campaign.recipient_type = "case"
+    test_campaign.filter_criteria = criteria
+    db.flush()
+
+    response = await authed_client.get(f"/campaigns/{test_campaign.id}")
+
+    assert response.status_code == 200, response.text
+    returned = response.json()["filter_criteria"]
+    assert {key: returned.get(key) for key in criteria} == criteria
+    assert response.json()["selected_stage_ids"] is None
+    assert response.json()["unresolved_stage_slugs"] is None
+
+
+async def test_older_slug_filter_excludes_soft_deleted_status(
+    authed_client, db, test_org, test_campaign
+):
+    stage = _intended_parent_stage(db, test_org.id, "matched")
+    test_campaign.recipient_type = "intended_parent"
+    test_campaign.filter_criteria = {"stage_slugs": [stage.slug]}
+    stage.is_active = False
+    db.flush()
+
+    response = await authed_client.get(f"/campaigns/{test_campaign.id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["filter_criteria"] == {"stage_slugs": [stage.slug]}
+    assert response.json()["selected_stage_ids"] == []
+    assert response.json()["unresolved_stage_slugs"] == [stage.slug]
+
+
+async def test_older_slug_filter_returns_unresolved_slugs_in_saved_order(
+    authed_client, db, test_org, test_campaign
+):
+    current = _intended_parent_stage(db, test_org.id, "new")
+    removed = _intended_parent_stage(db, test_org.id, "matched")
+    removed.is_active = False
+    test_campaign.recipient_type = "intended_parent"
+    slugs = ["unknown", current.slug, removed.slug]
+    test_campaign.filter_criteria = {"stage_slugs": slugs.copy()}
+    db.flush()
+
+    response = await authed_client.get(f"/campaigns/{test_campaign.id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["filter_criteria"] == {"stage_slugs": slugs}
+    assert response.json()["selected_stage_ids"] == [str(current.id)]
+    assert response.json()["unresolved_stage_slugs"] == ["unknown", removed.slug]
+
+
+async def test_reading_an_older_filter_does_not_create_a_pipeline(
+    authed_client, db, test_org, test_campaign
+):
+    from app.db.models import Pipeline
+
+    test_campaign.recipient_type = "intended_parent"
+    test_campaign.filter_criteria = {"stage_slugs": ["matched"]}
+    db.flush()
+
+    response = await authed_client.get(f"/campaigns/{test_campaign.id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["filter_criteria"]["stage_slugs"] == ["matched"]
+    assert response.json()["unresolved_stage_slugs"] == ["matched"]
+    assert db.query(Pipeline).filter(Pipeline.entity_type == "intended_parent").count() == 0
+
+
 def test_campaign_service_list_skips_count_for_short_first_page(
     db, test_org, test_campaign, monkeypatch
 ):

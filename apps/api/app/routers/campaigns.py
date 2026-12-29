@@ -668,6 +668,9 @@ def _campaign_to_response(db: Session, campaign, session=None) -> CampaignRespon
     if latest_run is not None:
         latest_run = campaign_run_service.campaign_run_response(db, latest_run, session)
 
+    selected_stage_ids, unresolved_stage_slugs = campaign_audience.resolve_campaign_stage_filter(
+        db, campaign
+    )
     return CampaignResponse(
         scope=campaign.scope,
         owner_user_id=campaign.owner_user_id,
@@ -686,6 +689,8 @@ def _campaign_to_response(db: Session, campaign, session=None) -> CampaignRespon
         ),
         recipient_type=campaign.recipient_type,
         filter_criteria=campaign.filter_criteria,
+        selected_stage_ids=selected_stage_ids,
+        unresolved_stage_slugs=unresolved_stage_slugs,
         scheduled_at=campaign.scheduled_at,
         status=campaign.status,
         include_unsubscribed=getattr(campaign, "include_unsubscribed", False),

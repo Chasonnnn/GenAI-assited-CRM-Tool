@@ -1,7 +1,8 @@
 /**
  * Campaign hooks using TanStack Query
  */
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useIsMutating, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
     listCampaigns,
     getCampaign,
@@ -44,6 +45,7 @@ const campaignKeys = {
         const base = [...campaignKeys.run(campaignId, runId), "recipients"] as const
         return params ? [...base, params] : base
     },
+    update: () => [...campaignKeys.all, "update"] as const,
     suppressions: ["suppressions"] as const,
 };
 
@@ -79,6 +81,28 @@ export function useCampaign(id: string | undefined) {
         queryKey: campaignKeys.detail(id!),
         queryFn: () => getCampaign(id!),
         enabled: !!id,
+    });
+}
+
+/**
+ * Loads the campaign for one opening of the editor. Each mount has its own key, so it never
+ * reads the cache or shares a request, and an invalidation does not reach it.
+ */
+export function useCampaignForEdit(id: string, open: boolean) {
+    const [loadId] = useState(() => crypto.randomUUID());
+    // A save of an editor that was left can still change the campaign, so the load waits for it.
+    const pendingSaves = useIsMutating({
+        mutationKey: campaignKeys.update(),
+        predicate: ({ state }) => (state.variables as { id: string } | undefined)?.id === id,
+    });
+    return useQuery({
+        queryKey: ["campaign-editor", id, loadId],
+        queryFn: () => getCampaign(id),
+        enabled: open && pendingSaves === 0,
+        // Offline, the load must fail and not wait.
+        networkMode: "always",
+        staleTime: Infinity,
+        gcTime: 0,
     });
 }
 
@@ -175,9 +199,14 @@ export function useUpdateCampaign() {
     const queryClient = useQueryClient();
 
     return useMutation({
+        mutationKey: campaignKeys.update(),
+        // The editor is locked during the save, so an offline save must fail and not wait.
+        networkMode: "always",
         mutationFn: ({ id, data }: { id: string; data: CampaignUpdate }) =>
             updateCampaign(id, data),
-        onSuccess: (_, { id }) => {
+        onSuccess: async (_, { id }) => {
+            // A detail request that started before the save must not land after it.
+            await queryClient.cancelQueries({ queryKey: campaignKeys.detail(id), exact: true });
             void queryClient.invalidateQueries({ queryKey: campaignKeys.detail(id) });
             void queryClient.invalidateQueries({ queryKey: campaignKeys.lists() });
         },
