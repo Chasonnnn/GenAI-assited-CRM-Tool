@@ -225,18 +225,6 @@ def _sync_task_to_google_best_effort(db: Session, task: Task) -> None:
         logger.warning("Task Google sync failed task=%s error=%s", task.id, exception_summary(exc))
 
 
-def _delete_task_from_google_best_effort(db: Session, task: Task) -> None:
-    """Best-effort deletion from Google Tasks."""
-    try:
-        from app.services import google_tasks_sync_service
-
-        google_tasks_sync_service.delete_platform_task_from_google(db, task)
-    except Exception as exc:
-        logger.warning(
-            "Task Google delete sync failed task=%s error=%s", task.id, exception_summary(exc)
-        )
-
-
 def create_task(
     db: Session,
     org_id: UUID,
@@ -496,7 +484,7 @@ def update_task(
 def complete_task(
     db: Session,
     task: Task,
-    user_id: UUID,
+    user_id: UUID | None,
     commit: bool = True,
     *,
     emit_events: bool = False,
@@ -689,11 +677,25 @@ def delete_task(
     request: Request | None = None,
 ) -> None:
     """Delete a task."""
-    record_preservation_service.ensure_not_held(db, task)
-    if not task.donor_id and task.google_task_id:
-        _delete_task_from_google_best_effort(db, task)
-        # A token refresh can commit and release the lock before the local writes.
-        record_preservation_service.ensure_not_held(db, task)
+    from app.services import google_tasks_cleanup_service
+
+    org_id = task.organization_id
+    record_preservation_service.lock_for_delete(db, org_id)
+    owner = (task.owner_type, task.owner_id)
+    active_owner = google_tasks_cleanup_service.lock_task_owner(db, task)
+    task = (
+        db.query(Task)
+        .filter(Task.organization_id == org_id, Task.id == task.id)
+        .populate_existing()
+        .with_for_update()
+        .one_or_none()
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if (task.owner_type, task.owner_id) != owner:
+        raise HTTPException(status_code=409, detail="Task owner changed. Retry deletion.")
+    record_preservation_service.check_locked_record(db, task)
+    google_tasks_cleanup_service.enqueue_locked_task_deletion(db, task, active_owner=active_owner)
     if request is not None:
         from app.db.enums import AuditEventType
         from app.services import audit_service
@@ -730,14 +732,6 @@ def delete_task(
             request=request,
         )
     _record_shared_entity_activity(db, task, "task_deleted", actor_user_id)
-    if task.donor_id:
-        from app.services import google_tasks_cleanup_service
-
-        google_tasks_cleanup_service.enqueue_donor_task_remote_deletions(
-            db,
-            org_id=task.organization_id,
-            task_ids={task.id},
-        )
     db.delete(task)
     db.commit()
     if emit_events:

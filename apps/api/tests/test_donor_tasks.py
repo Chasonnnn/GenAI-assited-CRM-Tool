@@ -71,7 +71,6 @@ def _create_donor_task(db, *, org_id, user_id, donor: Donor, **overrides) -> Tas
 def test_manual_synced_donor_task_delete_persists_cleanup_tombstone(
     db,
     test_auth,
-    monkeypatch,
 ):
     donor = _create_donor(db, org_id=test_auth.org.id)
     task = _create_donor_task(
@@ -84,17 +83,9 @@ def test_manual_synced_donor_task_delete_persists_cleanup_tombstone(
     )
     db.commit()
     task_id = task.id
-    direct_deletes: list[uuid.UUID] = []
-    monkeypatch.setattr(
-        google_tasks_sync_service,
-        "delete_platform_task_from_google",
-        lambda _db, deleted_task: direct_deletes.append(deleted_task.id),
-    )
-
     task_service.delete_task(db, task)
 
     assert db.get(Task, task_id) is None
-    assert direct_deletes == []
     cleanup_job = (
         db.query(Job)
         .filter(
@@ -107,15 +98,28 @@ def test_manual_synced_donor_task_delete_persists_cleanup_tombstone(
     assert cleanup_job.payload["google_task_id"] == "manual-delete-remote"
 
 
-def test_manual_synced_generic_task_delete_preserves_best_effort_google_delete(
-    db,
-    test_auth,
-    monkeypatch,
-):
+@pytest.mark.parametrize("reason", ["missing", "inactive", "queue", "calendar", "no_scope"])
+def test_generic_task_delete_skips_unusable_google_cleanup(db, test_auth, reason):
+    from app.db.models import UserIntegration
+
+    if reason != "missing":
+        scopes = {"calendar": ["https://www.googleapis.com/auth/calendar"], "no_scope": []}
+        db.add(
+            UserIntegration(
+                user_id=test_auth.user.id,
+                integration_type="google_calendar",
+                access_token_encrypted="synthetic",
+                granted_scopes=scopes.get(reason, ["https://www.googleapis.com/auth/tasks"]),
+            )
+        )
+    if reason == "inactive":
+        db.query(Membership).filter_by(
+            organization_id=test_auth.org.id, user_id=test_auth.user.id
+        ).one().is_active = False
     task = Task(
         organization_id=test_auth.org.id,
         created_by_user_id=test_auth.user.id,
-        owner_type="user",
+        owner_type="queue" if reason == "queue" else "user",
         owner_id=test_auth.user.id,
         title="Generic synced task",
         task_type=TaskType.OTHER.value,
@@ -125,17 +129,9 @@ def test_manual_synced_generic_task_delete_preserves_best_effort_google_delete(
     db.add(task)
     db.commit()
     task_id = task.id
-    direct_deletes: list[uuid.UUID] = []
-    monkeypatch.setattr(
-        google_tasks_sync_service,
-        "delete_platform_task_from_google",
-        lambda _db, deleted_task: direct_deletes.append(deleted_task.id),
-    )
-
     task_service.delete_task(db, task)
 
     assert db.get(Task, task_id) is None
-    assert direct_deletes == [task_id]
     assert (
         db.query(Job).filter(Job.job_type == JobType.GOOGLE_TASK_REMOTE_DELETE.value).count() == 0
     )

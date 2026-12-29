@@ -660,17 +660,6 @@ async def _delete_google_task_with_token(
     return status_code in (200, 204, 404)
 
 
-async def _delete_google_task_for_platform_task(task: Task, db: Session) -> bool:
-    if not task.google_task_id:
-        return True
-    return await _delete_google_task_by_remote_identity(
-        db,
-        user_id=task.owner_id,
-        google_task_list_id=task.google_task_list_id or GOOGLE_DEFAULT_TASKLIST_ID,
-        google_task_id=task.google_task_id,
-    )
-
-
 async def delete_google_task_for_cleanup(
     db: Session,
     *,
@@ -1170,33 +1159,6 @@ def sync_platform_task_to_google(db: Session, task: Task) -> None:
                     google_task_list_id=task_list_id,
                     google_task_id=remote_task_id,
                 )
-
-
-def delete_platform_task_from_google(db: Session, task: Task) -> None:
-    """Best-effort delete from Google Tasks when local task is deleted."""
-    if not _should_sync_task_to_google(task) or not task.google_task_id:
-        return
-
-    integration = oauth_service.get_user_integration(db, task.owner_id, "google_calendar")
-    if not integration:
-        return
-    if integration_scope_known_to_exclude_google_tasks(integration):
-        return
-
-    try:
-        run_async(_delete_google_task_for_platform_task(task, db), timeout=30)
-    except _GoogleTasksInsufficientScopeError:
-        _disable_google_tasks_after_scope_error(
-            db,
-            integration=integration,
-            user_id=task.owner_id,
-        )
-    except Exception as exc:
-        logger.warning(
-            "Platform delete→Google task sync failed task=%s error=%s",
-            task.id,
-            exception_summary(exc),
-        )
 
 
 def _is_google_task_newer(local: Task, remote_updated_at: datetime | None) -> bool:

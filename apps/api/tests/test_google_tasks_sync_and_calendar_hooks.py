@@ -299,8 +299,10 @@ async def test_google_upsert_delete_and_access_paths(monkeypatch, db):
     assert any(item.startswith("PATCH:") for item in calls)
     assert any(item.startswith("POST:") for item in calls)
 
-    deleted = await google_tasks_sync_service._delete_google_task_for_platform_task(task, db)
-    assert deleted is True
+    deleted_list = await google_tasks_sync_service.delete_google_task_for_cleanup(
+        db, user_id=task.owner_id, google_task_list_id="default", google_task_id="remote-1"
+    )
+    assert deleted_list == "default"
 
     monkeypatch.setattr(
         google_tasks_sync_service.oauth_service,
@@ -428,16 +430,6 @@ def test_sync_platform_task_wrappers(monkeypatch, db):
     google_tasks_sync_service.sync_platform_task_to_google(db, task)
     assert task.google_task_id == "new-remote"
     assert task.google_task_list_id == "default"
-
-    task.google_task_id = "remote-1"
-
-    def _run_async_fail(coro, timeout=30):
-        del timeout
-        coro.close()
-        raise RuntimeError("sync fail")
-
-    monkeypatch.setattr(google_tasks_sync_service, "run_async", _run_async_fail)
-    google_tasks_sync_service.delete_platform_task_from_google(db, task)
 
     remote_newer = google_tasks_sync_service._is_google_task_newer(
         task, datetime(2026, 1, 3, tzinfo=UTC)
